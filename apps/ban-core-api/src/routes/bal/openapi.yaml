@@ -1,0 +1,112 @@
+paths:
+  /bal/file:
+    post:
+      summary: Mettre un fichier BAL en file de traitement
+      description: |
+        Transmet le contenu UTF-8 du fichier et son nom d'origine au pipeline BAL.
+        La réponse 202 confirme la publication, sans garantir la validité du CSV
+        ni la réussite de son traitement ou de sa persistance.
+      tags:
+        - BAL
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Fichier CSV BAL, lu en UTF-8.
+      responses:
+        "202":
+          description: Le fichier a été transmis au pipeline BAL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, source]
+                properties:
+                  status:
+                    type: string
+                    const: queued
+                  source:
+                    type: string
+                    const: file
+              example:
+                status: queued
+                source: file
+        "400":
+          description: Aucun fichier n'a été reçu dans le champ file.
+          content:
+            text/html:
+              schema:
+                type: string
+                const: No file uploaded
+              example: No file uploaded
+        "500":
+          $ref: "#/components/responses/BalProcessingError"
+  /bal/text:
+    post:
+      summary: Mettre un contenu BAL textuel en file de traitement
+      description: |
+        Transmet le corps textuel tel quel au pipeline BAL avec le nom
+        via-text-body.csv. Utiliser Content-Type text/plain pour le CSV brut.
+        La réponse 202 confirme la publication, sans garantir la validité du CSV
+        ni la réussite de son traitement ou de sa persistance.
+      tags:
+        - BAL
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              minLength: 1
+              description: Contenu CSV BAL brut.
+      responses:
+        "202":
+          description: Le contenu textuel a été transmis au pipeline BAL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, source]
+                properties:
+                  status:
+                    type: string
+                    const: queued
+                  source:
+                    type: string
+                    const: text
+              example:
+                status: queued
+                source: text
+        "400":
+          description: Le corps textuel analysé est vide.
+          content:
+            text/html:
+              schema:
+                type: string
+                const: No BAL data provided
+              example: No BAL data provided
+        "500":
+          $ref: "#/components/responses/BalProcessingError"
+components:
+  responses:
+    BalProcessingError:
+      description: Échec de traitement ou de publication du message BAL.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+                const: Erreur traitement BAL
+          example:
+            error: Erreur traitement BAL
