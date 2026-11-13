@@ -6,6 +6,8 @@ info:
 paths:
   /ping:
     $ref: "./src/routes/health/openapi.yaml#/paths/~1ping"
+  /health:
+    $ref: "./src/routes/health/openapi.yaml#/paths/~1health"
   /bal/file:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1file"
   /bal/text:
