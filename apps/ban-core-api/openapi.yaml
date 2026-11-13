@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /ping:
+    $ref: "./src/routes/health/openapi.yaml#/paths/~1ping"
   /bal/file:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1file"
   /bal/text:
