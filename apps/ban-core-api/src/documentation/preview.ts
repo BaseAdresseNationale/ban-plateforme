@@ -30,37 +30,39 @@ const html = `<!doctype html>
 </html>`
 
 const browserScript = `
-let previousDocument;
-let loading = false;
+let previousDocument
+let loading = false
 async function refreshDocumentation() {
-  if (loading) return;
-  loading = true;
-  const error = document.getElementById('documentation-error');
-  const viewer = document.getElementById('swagger-ui');
+  if (loading) return
+  loading = true
+  const error = document.getElementById('documentation-error')
+  const viewer = document.getElementById('swagger-ui')
   try {
-    const response = await fetch('/openapi.json', { cache: 'no-store' });
-    if (!response.ok) throw new Error('OpenAPI invalide ou indisponible. Lancer docs:check pour les détails.');
-    const spec = await response.json();
-    const serialized = JSON.stringify(spec);
+    const response = await fetch('/openapi.json', { cache: 'no-store' })
+    if (!response.ok) {
+      throw new Error('OpenAPI invalide ou indisponible. Lancer docs:check pour les détails.')
+    }
+    const spec = await response.json()
+    const serialized = JSON.stringify(spec)
     if (serialized !== previousDocument) {
       SwaggerUIBundle({
         spec, dom_id: '#swagger-ui', deepLinking: true,
         validatorUrl: null, supportedSubmitMethods: [], persistAuthorization: false,
-      });
-      previousDocument = serialized;
+      })
+      previousDocument = serialized
     }
-    error.hidden = true;
-    viewer.hidden = false;
+    error.hidden = true
+    viewer.hidden = false
   } catch (failure) {
-    error.textContent = failure.message;
-    error.hidden = false;
-    viewer.hidden = true;
+    error.textContent = failure.message
+    error.hidden = false
+    viewer.hidden = true
   } finally {
-    loading = false;
+    loading = false
   }
 }
-refreshDocumentation();
-setInterval(refreshDocumentation, 2000);
+refreshDocumentation()
+setInterval(refreshDocumentation, 2000)
 `
 
 // Un serveur documentaire indépendant : aucun import de l'application métier,
@@ -107,7 +109,9 @@ export function parseDocumentationPort(args: string[]) {
     throw new Error('Usage : docs:dev [--port 0..65535]')
   }
   const port = Number(args[1])
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Port invalide')
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('Port invalide')
+  }
   return port
 }
 

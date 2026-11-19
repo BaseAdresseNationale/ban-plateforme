@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { bundleOpenApi } from '../documentation/openapi.js'
 
 // Contrat transversal : montages Express, document assemblé et schémas d'exports.
-// Les assertions textuelles historiques sont conservées sur le contenu de famille.
+// Les assertions textuelles acceptent les deux styles de guillemets YAML.
 const rootDir = path.resolve(import.meta.dirname, '../..')
 const openApiPath = path.join(rootDir, 'src/routes/data/exports/openapi.yaml')
 const apiIndexPath = path.join(rootDir, 'src/index.ts')
@@ -72,8 +72,8 @@ describe('OpenAPI export contract', () => {
 
     expect(openApi).toContain('summary: Demander un export FULL asynchrone')
     expect(openApi).toContain('summary: Demander un export differentiel asynchrone')
-    expect(openApi).toContain("'202':")
-    expect(openApi).toContain("$ref: '#/components/schemas/AsyncExportAcceptedResponse'")
+    expect(openApi).toMatch(/['"]202['"]:/)
+    expect(openApi).toMatch(/\$ref: ['"]#\/components\/schemas\/AsyncExportAcceptedResponse['"]/)
     expect(openApi).toContain('exportType: full')
     expect(openApi).toContain('exportType: diff')
     expect(openApi).toContain('- pending')
@@ -88,9 +88,9 @@ describe('OpenAPI export contract', () => {
     expectPathDocumented(openApi, '/api/reports/exports/{token}')
     expect(openApi).not.toContain('/api/data/exports/{token}')
     expect(openApi).toContain("summary: Consulter le rapport d'une demande d'export")
-    expect(openApi).toContain("'200':")
-    expect(openApi).toContain("'404':")
-    expect(openApi).toContain("$ref: '#/components/schemas/AsyncExportStatusResponse'")
+    expect(openApi).toMatch(/['"]200['"]:/)
+    expect(openApi).toMatch(/['"]404['"]:/)
+    expect(openApi).toMatch(/\$ref: ['"]#\/components\/schemas\/AsyncExportStatusResponse['"]/)
   })
 
   it('documents the export report statuses and output payload', async () => {

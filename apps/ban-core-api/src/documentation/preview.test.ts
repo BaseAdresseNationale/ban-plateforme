@@ -8,32 +8,30 @@ import { createDocumentationApp, parseDocumentationPort } from './preview.js'
 
 // Passage par le vrai routeur Express, sans socket ni dépendance métier.
 async function request(app: ReturnType<typeof express>, url: string, method = 'GET') {
-  return new Promise<{ status: number; body: any; type?: string; allow?: string }>(
-    (resolve, reject) => {
-      const req = Object.assign(new EventEmitter(), { url, method, headers: {} }) as Request
-      const headers = new Map<string, string>()
-      const res = Object.assign(new EventEmitter(), {
-        statusCode: 200,
-        setHeader: (name: string, value: string) => headers.set(name.toLowerCase(), value),
-        getHeader: (name: string) => headers.get(name.toLowerCase()),
-        removeHeader: (name: string) => headers.delete(name.toLowerCase()),
-        end(this: Response, body?: string) {
-          const type = headers.get('content-type')
-          const text = body?.toString() ?? ''
-          resolve({
-            status: this.statusCode,
-            body: type?.startsWith('application/json') ? JSON.parse(text || 'null') : text,
-            type,
-            allow: headers.get('allow'),
-          })
-        },
-      }) as unknown as Response
-      app(req, res, (error?: unknown) => {
-        if (error) reject(error)
-        else resolve({ status: 404, body: '' })
-      })
-    },
-  )
+  type Result = { status: number; body: string; type?: string; allow?: string }
+  return new Promise<Result>((resolve, reject) => {
+    const req = Object.assign(new EventEmitter(), { url, method, headers: {} }) as Request
+    const headers = new Map<string, string>()
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      setHeader: (name: string, value: string) => headers.set(name.toLowerCase(), value),
+      getHeader: (name: string) => headers.get(name.toLowerCase()),
+      removeHeader: (name: string) => headers.delete(name.toLowerCase()),
+      end(this: Response, body?: string) {
+        const type = headers.get('content-type')
+        resolve({
+          status: this.statusCode,
+          body: body?.toString() ?? '',
+          type,
+          allow: headers.get('allow'),
+        })
+      },
+    }) as unknown as Response
+    app(req, res, (error?: unknown) => {
+      if (error) reject(error)
+      else resolve({ status: 404, body: '' })
+    })
+  })
 }
 
 describe('local documentation preview', () => {
@@ -49,18 +47,18 @@ describe('local documentation preview', () => {
     expect(script.body).toContain('setInterval(refreshDocumentation, 2000)')
   })
 
-  it('reloads the contract and reports invalid edits instead of returning a stale success', async () => {
+  it('reloads the contract and reports invalid edits without a stale success', async () => {
     const load = vi
       .fn()
       .mockResolvedValueOnce({ openapi: '3.1.0', paths: {} })
       .mockRejectedValueOnce(new Error('private diagnostic'))
       .mockResolvedValueOnce({ openapi: '3.1.0', paths: { '/new': {} } })
     const app = createDocumentationApp(load)
-    expect((await request(app, '/openapi.json')).body.paths).toEqual({})
+    expect(JSON.parse((await request(app, '/openapi.json')).body).paths).toEqual({})
     const invalid = await request(app, '/openapi.json')
     expect(invalid.status).toBe(503)
     expect(JSON.stringify(invalid.body)).not.toContain('private diagnostic')
-    expect((await request(app, '/openapi.json')).body.paths).toEqual({ '/new': {} })
+    expect(JSON.parse((await request(app, '/openapi.json')).body).paths).toEqual({ '/new': {} })
   })
 
   it('does not expose arbitrary files, business routes or write methods', async () => {
@@ -76,12 +74,13 @@ describe('local documentation preview', () => {
   it('chooses a free port by default and accepts only an explicit valid port', () => {
     expect(parseDocumentationPort([])).toBe(0)
     expect(parseDocumentationPort(['--port', '8123'])).toBe(8123)
-    for (const args of [
+    const invalidArgs = [
       ['--host', '0.0.0.0'],
       ['--port', '-1'],
       ['--port', '65536'],
       ['--port', '3.5'],
-    ]) {
+    ]
+    for (const args of invalidArgs) {
       expect(() => parseDocumentationPort(args)).toThrow()
     }
   })

@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 
 import SwaggerParser from '@apidevtools/swagger-parser'
-import express, { type Request, type Response } from 'express'
+import type { Request, Response } from 'express'
+import express from 'express'
 import { describe, expect, it } from 'vitest'
 
 import { bundleOpenApi } from '../../documentation/openapi.js'
@@ -59,7 +60,7 @@ describe('health router', () => {
     expect((await request('/missing')).status).toBe(404)
   })
 
-  it('matches the documented ping response and mounts the router at the application root', async () => {
+  it('matches the ping contract and mounts the router at the application root', async () => {
     const document = await SwaggerParser.dereference(await bundleOpenApi(), {
       resolve: { http: false },
     })

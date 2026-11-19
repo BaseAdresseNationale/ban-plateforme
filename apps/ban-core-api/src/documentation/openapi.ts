@@ -27,9 +27,8 @@ async function main() {
   switch (process.argv[2]) {
     case 'check': {
       const document = await bundleOpenApi()
-      console.log(
-        `OpenAPI valide : ${Object.keys(document.paths ?? {}).length} chemins documentés.`,
-      )
+      const pathCount = Object.keys(document.paths ?? {}).length
+      console.log(`OpenAPI valide : ${pathCount} chemins documentés.`)
       break
     }
     case 'build':
