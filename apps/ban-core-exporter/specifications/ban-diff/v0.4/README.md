@@ -7,10 +7,9 @@ Le format de publication est `ban-standard`. Les descriptions des schémas
 proposent des équivalents français inspirés du Standard Adresse CNIG.
 Voir les [correspondances du modèle](./analyse/CORRESPONDANCES_STANDARD_ADRESSE.md).
 
-Dans la stack, `feat/ban-diff-v0.4` définit le contrat et valide ses exemples
-sans modifier le comportement des services hérités. Son implémentation et les
-tests qui importent le générateur sont dans `codex/ban-diff-v0.4-exporter`.
-Le [guide de relecture](../../../../../STACK_REVIEW.md) distingue ces périmètres.
+Les schémas et fixtures de ce dossier définissent le contrat et permettent de
+valider ses exemples indépendamment des services. L’implémentation du générateur
+et ses tests se trouvent dans [`src/export`](../../../src/export).
 
 La source normative est
 [`specifications/SPECIFICATION_BAN_DIFF_V0.4.md`](./specifications/SPECIFICATION_BAN_DIFF_V0.4.md).

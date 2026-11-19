@@ -1,6 +1,6 @@
 # POC de documentation JSON Schema
 
-Branche de départ : `codex/export-streaming-storage`. Le POC ne requiert ni
+Le générateur de documentation ne requiert ni
 `.env`, ni PostgreSQL, ni RabbitMQ, ni S3. Il ne lance pas le microservice.
 
 Depuis la racine du dépôt, avec Node.js 24 et pnpm 10 :
