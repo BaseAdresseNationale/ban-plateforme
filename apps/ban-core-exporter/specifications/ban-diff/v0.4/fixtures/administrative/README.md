@@ -65,8 +65,7 @@ pnpm --filter @ban/ban-core-exporter test
 pnpm --filter @ban/ban-core-exporter build
 ```
 
-Dans la branche enfant `codex/ban-diff-v0.4-exporter`,
-`src/export/administrative-contract.test.ts` vérifie les cinq fichiers : schémas de
+Le test `src/export/administrative-contract.test.ts` vérifie les cinq fichiers : schémas de
 ligne, cadrage, compteurs, périodes contiguës, sérialisation,
 ordre et références, états après/avant, reconstruction des vues actives et
 création désactivée. Le consommateur de test rejette aussi l'application des
@@ -80,7 +79,7 @@ de production, avec un curseur simulé. Les tests comparent son résultat aux
 fichiers versionnés ; modifier une règle exige de relire les exemples associés.
 La date de génération des exemples est fixe afin de les rendre déterministes.
 
-Sur l'étage contrat seul, `src/export/specification-validation.test.ts` valide
+Le test autonome `src/export/specification-validation.test.ts` valide
 les schémas de ligne et le cadrage/compteurs des fichiers versionnés. Les
 constructeurs de scénario ne sont pas nécessaires à cette validation autonome.
 
