@@ -40,16 +40,22 @@ describe('OpenAPI assembly', () => {
   })
 
   it('fails on unresolved file references', async () => {
-    const source = await fixture(
-      "openapi: 3.1.0\ninfo: { title: Test, version: '1' }\npaths:\n  /missing:\n    $ref: './missing.yaml#/path'\n",
-    )
+    const source = await fixture(`openapi: 3.1.0
+info: { title: Test, version: '1' }
+paths:
+  /missing:
+    $ref: './missing.yaml#/path'
+`)
     await expect(bundleOpenApi(source)).rejects.toThrow()
   })
 
   it('refuses remote references without making an HTTP request', async () => {
-    const source = await fixture(
-      "openapi: 3.1.0\ninfo: { title: Test, version: '1' }\npaths:\n  /remote:\n    $ref: 'https://example.invalid/remote.yaml'\n",
-    )
+    const source = await fixture(`openapi: 3.1.0
+info: { title: Test, version: '1' }
+paths:
+  /remote:
+    $ref: 'https://example.invalid/remote.yaml'
+`)
     await expect(bundleOpenApi(source)).rejects.toThrow()
   })
 })
