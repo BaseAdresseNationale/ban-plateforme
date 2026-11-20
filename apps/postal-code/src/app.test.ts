@@ -24,7 +24,9 @@ async function request(
 ) {
   return new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
     const req = Object.assign(new EventEmitter(), {
-      url, method, headers: authorization ? { authorization } : {},
+      url,
+      method,
+      headers: authorization ? { authorization } : {},
     }) as Request
     const headers = new Map<string, string>()
     const res = Object.assign(new EventEmitter(), {
@@ -47,11 +49,15 @@ describe('postal HTTP contract', () => {
   it('preserves the success envelope and adds paired labels', async () => {
     const lookup = vi.fn().mockResolvedValue(result)
     const app = createPostalApp({ lookup, tokens: [token], now })
-    expect(await request(app)).toEqual({ status: 200, body: {
-      date: now().toISOString(), status: 'success',
-      message: '[postal-code-service] Postal code request processed successfully',
-      response: result,
-    } })
+    expect(await request(app)).toEqual({
+      status: 200,
+      body: {
+        date: now().toISOString(),
+        status: 'success',
+        message: '[postal-code-service] Postal code request processed successfully',
+        response: result,
+      },
+    })
     expect(lookup).toHaveBeenCalledWith({ inseeCom: '96001' })
   })
 
@@ -77,10 +83,8 @@ describe('postal HTTP contract', () => {
     expect(lookup).not.toHaveBeenCalled()
   })
 
-  it.each([404, 409, 503] as const)('returns an explicit domain failure %s', async status => {
-    const lookup = vi.fn().mockRejectedValue(
-      new PostalError(status, 'Public postal error'),
-    )
+  it.each([404, 409, 503] as const)('returns an explicit domain failure %s', async (status) => {
+    const lookup = vi.fn().mockRejectedValue(new PostalError(status, 'Public postal error'))
     const response = await request(createPostalApp({ lookup, tokens: [token] }))
     expect(response.status).toBe(status)
     expect(response.body).toMatchObject({ status: 'error', response: {} })
@@ -94,13 +98,11 @@ describe('postal HTTP contract', () => {
     expect(JSON.stringify(response.body)).not.toContain('private SQL diagnostic')
   })
 
-  it('does not expose writes, admin routes, files or broken positional aliases', async () => {
+  it('keeps writes disabled by default and hides files and broken positional aliases', async () => {
     const lookup = vi.fn().mockResolvedValue(result)
     const app = createPostalApp({ lookup, tokens: [token] })
     expect((await request(app, undefined, undefined, 'POST')).status).toBe(404)
-    const excluded = [
-      '/.env', '/postal-code/postal-area', '/postal-code/long-lat-insee-com/96001',
-    ]
+    const excluded = ['/.env', '/postal-code/postal-area', '/postal-code/long-lat-insee-com/96001']
     for (const url of excluded) {
       expect((await request(app, url)).status).toBe(404)
     }
@@ -114,8 +116,14 @@ describe('postal HTTP contract', () => {
     })
     const operation = document.paths?.['/postal-code/long-lat-insee-com']?.get
     expect(operation?.security).toEqual([{ PostalToken: [] }])
-    expect(Object.keys(operation?.responses ?? {}).sort())
-      .toEqual(['200', '400', '401', '404', '409', '503'])
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual([
+      '200',
+      '400',
+      '401',
+      '404',
+      '409',
+      '503',
+    ])
     expect(operation?.parameters).toHaveLength(3)
   })
 })
