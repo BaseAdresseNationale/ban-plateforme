@@ -18,15 +18,19 @@ const fixture = () => {
 describe('confirmed and routed publication', () => {
   it('waits for success and sends headers', async () => {
     const test = fixture()
-    const task = publishConfirmed(test.broker, 'test', {}, { attempt: 2 })
+    const completed = vi.fn()
+    const task = publishConfirmed(test.broker, 'test', {}, { attempt: 2 }).then(completed)
     await Promise.resolve()
     expect(test.broker.publish).toHaveBeenCalledWith(
       'test',
       {},
       { options: { headers: { attempt: 2 } } },
     )
+    expect(completed).not.toHaveBeenCalled()
     test.session.emit('success')
     await task
+    expect(completed).toHaveBeenCalledOnce()
+    test.session.emit('error', new Error('late error'))
     expect(test.session.listenerCount('success')).toBe(0)
   })
 
@@ -38,6 +42,7 @@ describe('confirmed and routed publication', () => {
       const assertion = expect(task).rejects.toBeInstanceOf(PublicationFailed)
       await Promise.resolve()
       test.session.emit(event, new Error('private details'))
+      test.session.emit('success')
       await assertion
       test.session.emit('error', new Error('late error'))
     },

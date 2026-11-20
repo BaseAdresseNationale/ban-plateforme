@@ -1,69 +1,100 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 
-import type { BalMessage } from '@ban/rabbitmq'
+import type { Pool } from 'pg'
+import type rascal from 'rascal'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({
-  publish: vi.fn(),
-  subscribe: vi.fn(),
-  on: vi.fn(),
-  create: vi.fn(),
-}))
+vi.mock('@ban/prisma-client', () => {
+  throw new Error('Database import is not allowed')
+})
+vi.mock('dotenv', () => {
+  throw new Error('Environment-file loading is not allowed')
+})
 
-vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create: mocks.create } } }))
-vi.mock('./rabbitmq.config.js', () => ({
-  rabbitmqConfig: {},
-  subscriptions: { balToTargetKey: 'balToTargetKey' },
-  publications: { withTargetKey: 'withTargetKey' },
-}))
-
-async function enrich(row: BalMessage['rows'][number]) {
-  await import('./index.js')
-  const handle = mocks.on.mock.calls[0][1] as (
-    message: unknown,
-    content: BalMessage,
-    ack: () => void,
-  ) => Promise<void>
-  const ack = vi.fn()
-  await handle({}, { id: 'import-fictif', rows: [row] }, ack)
-  expect(mocks.publish).toHaveBeenCalledOnce()
-  expect(mocks.publish.mock.calls[0][0]).toBe('withTargetKey')
-  expect(mocks.publish.mock.calls[0][2]).toEqual({ options: { contentType: 'application/json' } })
-  expect(mocks.publish.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
-  expect(ack).toHaveBeenCalledExactlyOnceWith()
-  return JSON.parse(mocks.publish.mock.calls[0][1]) as BalMessage
-}
-
-const row = { commune_insee: '96001', id_voie: '0123', numero: '12', voie_nom: 'Voie fictive' }
-
-describe('target-key BAL consumer', () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.resetAllMocks()
-    mocks.create.mockResolvedValue({ publish: mocks.publish, subscribe: mocks.subscribe })
-    mocks.subscribe.mockResolvedValue({ on: mocks.on })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+describe('target-key explicit bootstrap', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('imports without loading configuration, a pool or a network listener', async () => {
+    const module = await import('./index.js')
+    expect(module.startTargetKey).toBeTypeOf('function')
   })
 
-  it('omits unavailable legacy keys for a BAL without id_voie or cle_interop', async () => {
-    const result = await enrich({ ...row, id_voie: undefined })
-    expect(result.rows[0]).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
-    expect(result.rows[0].ban_enrich_ban_target_keys_toponym).toEqual(['96001~VOIE-FICTIVE'])
+  it('rejects missing runtime settings before accessing a database', async () => {
+    vi.stubEnv('RABBITMQ_PORT', '')
+    const { startTargetKey } = await import('./index.js')
+    await expect(startTargetKey({})).rejects.toThrow('Missing target-key runtime configuration')
   })
 
-  it('keeps a supplied legacy key instead of synthesizing undefined', async () => {
-    const result = await enrich({ ...row, id_voie: undefined, cle_interop: 'cle-fournie' })
-    expect(result.rows[0].ban_enrich_deprecated_cle_interop).toBe('cle-fournie')
-  })
-
-  it('preserves a complete BAL 1.4 legacy key and normalized suffix', async () => {
-    const result = await enrich({ ...row, suffixe: 'bis', cle_interop: 'autre-cle-presente' })
-    expect(result.id).toBe('import-fictif')
-    expect(result.rows[0]).toMatchObject({
-      ...row,
-      ban_enrich_deprecated_cle_interop: '96001_0123_12.BIS',
-      ban_enrich_ban_target_keys_address: ['96001~VOIE-FICTIVE~12.BIS'],
-      ban_enrich_ban_target_keys_toponym: ['96001~VOIE-FICTIVE'],
-      ban_enrich_ban_target_keys_district: ['96001'],
+  const runtime = () => {
+    for (const [key, value] of Object.entries({
+      RABBITMQ_PORT: '5672',
+      RABBITMQ_HOST: '127.0.0.1',
+      RABBITMQ_USER: 'test',
+      RABBITMQ_PASSWORD: 'test-only',
+      PG_URL: 'postgresql://test:test@127.0.0.1:1/test',
+    }))
+      vi.stubEnv(key, value)
+    const end = vi.fn(async () => {})
+    const pool = { end } as unknown as Pool
+    const subscription = new EventEmitter()
+    const broker = Object.assign(new EventEmitter(), {
+      shutdown: vi.fn(async () => {}),
+      subscribe: vi.fn(async () => subscription),
     })
+    const createBroker = vi.fn(
+      async () => broker,
+    ) as unknown as typeof rascal.BrokerAsPromised.create
+    return { end, broker, createBroker, loadPool: vi.fn(async () => pool) }
+  }
+
+  it.each([
+    '',
+    'not-a-url',
+    'http://127.0.0.1/test',
+    'postgresql://127.0.0.1',
+    'postgresql:///test',
+    'postgresql://127.0.0.1/%20',
+  ])('rejects an invalid database destination before loading any pool (%s)', async (value) => {
+    const fixture = runtime()
+    vi.stubEnv('PG_URL', value)
+    const { startTargetKey } = await import('./index.js')
+    await expect(startTargetKey(fixture)).rejects.toThrow(
+      'Invalid target-key database configuration',
+    )
+    expect(fixture.loadPool).not.toHaveBeenCalled()
+    expect(fixture.createBroker).not.toHaveBeenCalled()
+  })
+
+  it('closes its resources once on explicit shutdown', async () => {
+    const fixture = runtime()
+    const { startTargetKey } = await import('./index.js')
+    const stop = await startTargetKey(fixture)
+    await Promise.all([stop(), stop()])
+    expect(fixture.end).toHaveBeenCalledOnce()
+    expect(fixture.broker.shutdown).toHaveBeenCalledOnce()
+  })
+
+  it('closes its pool and broker when subscription setup fails', async () => {
+    const fixture = runtime()
+    fixture.broker.subscribe.mockRejectedValueOnce(new Error('synthetic failure'))
+    const { startTargetKey } = await import('./index.js')
+    await expect(startTargetKey(fixture)).rejects.toThrow('Target-key startup failed')
+    expect(fixture.end).toHaveBeenCalledOnce()
+    expect(fixture.broker.shutdown).toHaveBeenCalledOnce()
+  })
+
+  it('closes the partial broker attached by Rascal when creation rejects', async () => {
+    const fixture = runtime()
+    const symbol = Symbol('broker-as-promised')
+    const error = Object.assign(new Error('synthetic setup failure'), { broker: symbol })
+    Object.defineProperty(error, symbol, { value: fixture.broker })
+    const createBroker = vi.fn(async () => {
+      throw error
+    })
+    const { startTargetKey } = await import('./index.js')
+    await expect(startTargetKey({ ...fixture, createBroker })).rejects.toThrow(
+      'Target-key startup failed',
+    )
+    expect(fixture.end).toHaveBeenCalledOnce()
+    expect(fixture.broker.shutdown).toHaveBeenCalledOnce()
   })
 })

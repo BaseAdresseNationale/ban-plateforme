@@ -1,30 +1,10 @@
 # target-key
 
-Ce service enrichit les lignes BAL normalisées avec leurs clés de ciblage avant
-publication sur RabbitMQ. Les libellés internes `voie_nom` sont déjà adaptés par
-bal-parser, quel que soit le format CSV d'origine.
-
-La clé d'interopérabilité dépréciée conserve la composition historique lorsque
-le code commune, `id_voie` et le numéro sont disponibles, avec le suffixe normalisé.
-Sinon, une `cle_interop` fournie est conservée. Quand ces informations manquent,
-notamment sur une BAL 1.5, aucune clé legacy n'est inventée à partir de valeurs
-`undefined`. Les clés de ciblage habituelles restent calculées.
-
-Depuis la racine du dépôt, après installation des dépendances verrouillées et
-compilation des packages utilisés :
-
-```sh
-pnpm --filter @ban/target-key test
-pnpm --filter @ban/target-key build
-pnpm --filter @ban/target-key typecheck
-```
-
-Les tests ne nécessitent ni broker ni base de données. Le démarrage réel utilise
-la configuration du [guide RabbitMQ](../../RABBITMQ.md).
+Enrichit `bal.parsed` avant écriture BAN et publie `bal.enriched.target-key`.
+Les clés de ciblage existantes restent inchangées. Le registre PostgreSQL `target_key`
+conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 
 ## Clés et registre
-
-Les fonctions de préparation et le registre PostgreSQL peuvent être testés séparément avec `RUN_TARGET_KEY_POSTGRES_TESTS=1 pnpm --filter @ban/target-key test:postgres` sur Docker local. Le consommateur actuel conserve son comportement.
 
 - `cle_interop` reste la source brute. Une clé BAL prise en charge, conforme et non `x…`
   est redistribuée exactement dans `ban_enrich_retained_cle_interop`.
@@ -61,3 +41,64 @@ Les `DEPRECATED_cleInterop*` des parents, copiés depuis la dernière adresse du
 sont omis pour le flux enrichi. La projection Mongo d’une BAL sans UUID déjà prise
 en charge continue de lire les champs de compatibilité lorsque l’enrichissement est absent.
 Les `DEPRECATED_id` existants restent inchangés.
+
+## Démarrage
+
+Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir
+explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
+`RABBITMQ_USER`, `RABBITMQ_PASSWORD` et éventuellement `RABBITMQ_VHOST` (défaut `/`).
+Aucun `.env` chargé par ce service. Construire Prisma et RabbitMQ avant le service :
+
+```sh
+pnpm --filter @ban/prisma-client build
+pnpm --filter @ban/rabbitmq build
+pnpm --filter @ban/target-key build
+node apps/target-key/dist/index.js
+```
+
+La migration additive `0014_target_key_registry` est requise. Le transfert des codes
+historiques et l'initialisation explicite des communes sont un chantier distinct,
+obligatoire avant allocation en production. Le service ne les initialise jamais depuis
+une BAL ; une commune absente/non initialisée bloque seulement son fallback.
+
+## Reprises et limites
+
+Confirmation persistante et routable avant ACK. Trois reprises via
+`ban.target-key.retry`, puis `ban.target-key.dead-letter`. La file de reprise
+est de type quorum. Après 30 s, elle renvoie le message vers la seule file d'entrée
+par l'échange par défaut, avec un transfert au moins une fois. Si la destination
+est indisponible, RabbitMQ conserve le message jusqu'à confirmation du retour.
+Une redélivrance peut survenir. La configuration suppose RabbitMQ 3.13 et la
+fonctionnalité `stream_queue` active. Validation ou ambiguïté mène directement en
+quarantaine. Si le transfert échoue, l'original est remis en file.
+
+Au premier démarrage, le service crée `ban.target-key.retry` directement en
+quorum et conserve les arguments de la file d'entrée. Si un vhost de recette
+contient déjà une file classique du même nom, utiliser un vhost jetable neuf.
+RabbitMQ refuse la redéclaration d'une file classique en quorum.
+
+Le merger attend l’enrichissement réussi avant de préparer l’écriture. Une BAL en
+quarantaine nécessite d’abord la correction du problème, puis un rejeu explicite.
+Le rejeu conserve les allocations ; même id avec un autre contenu est refusé.
+Le registre et le journal sont conservés sans purge automatique.
+
+Choix du 20 novembre 2026 : génération directe sans recherche FANTOIR ; priorité à la clé
+BAL permanente. Source du pseudo-code : `ban-plateforme`, référence
+`37c5b9bf706e19a78ab98b13052e1e1283ce1ae5`, `lib/util/base36.cjs` et
+`lib/pseudo-codes-voies.cjs`. Format nominal conservé ; cas RNG 0/exponentiel corrigés.
+Validation syntaxique locale BAL 1.4 (code de 4 caractères, pseudo-code de 6 caractères,
+UUID et suffixes multi-segments),
+sans prétendre valider un référentiel national ni imposer la même commune à la clé.
+`quater`/`quinquies` fournis ne sont pas prioritaires : BAL attend `qua`/`qui`.
+Le suffixe source et le calcul historique ne sont pas normalisés silencieusement.
+
+`@nivalis/normadresse` passe de 2.0.1 à **3.2.0**, version exacte partagée avec
+`beautifier`. La version précédente cherchait son CSV via une API Bun incompatible
+Node.js ; 3.2.0 embarque ses règles, sans dépendance runtime ni patch local.
+Les API `normalize`/`clearRulesCache` et les résultats de 14 exemples fictifs restent
+identiques à 2.0.1 corrigée, sans prétendre à une équivalence exhaustive. La limite
+nominale de 32 caractères et le repli si le normaliseur rend une chaîne vide restent
+inchangés. [Version NPM](https://registry.npmjs.org/@nivalis%2Fnormadresse/3.2.0), publiée
+le 27 février 2026, vérifiée le 20 novembre 2026 ; noms/suffixes longs testés sous Node.js 24.
+
+Tests et environnement jetable : [TESTING.md](TESTING.md).
