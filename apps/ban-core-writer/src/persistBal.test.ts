@@ -1,6 +1,8 @@
 import type { Pool } from 'pg'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { BalRow } from '@ban/rabbitmq'
+
 import { InvalidBalError } from './errors.js'
 import { BalLifecycleRegressionError, persistBal } from './persistBal.js'
 
@@ -16,7 +18,7 @@ const query = vi.fn()
 const release = vi.fn()
 const publish = vi.fn()
 const pool = { connect: async () => ({ query, release }) } as unknown as Pool
-const run = (rows = [row]) => persistBal(pool, { id: 'synthetic-bal', rows }, publish)
+const run = (rows: BalRow[] = [row]) => persistBal(pool, { id: 'synthetic-bal', rows }, publish)
 
 describe('BAL persistence policy', () => {
   beforeEach(() => {
@@ -27,7 +29,7 @@ describe('BAL persistence policy', () => {
       rowCount: 1,
     }))
   })
-  it.each(['', '0', '12', '99998', '99999'])(
+  it.each(['', '0', 0, '12', '99998', '99999'])(
     'persists complete IDs and distinguishes number %s',
     async (numero) => {
       await run([{ ...row, numero }])
