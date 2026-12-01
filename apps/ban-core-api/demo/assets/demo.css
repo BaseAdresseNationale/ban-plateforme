@@ -1,3 +1,4 @@
+.fr-btn[hidden] { display: none !important; }
 .demo-access {
   border-bottom: 1px solid var(--border-default-grey);
   padding-bottom: 1rem;

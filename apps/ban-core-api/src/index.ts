@@ -8,10 +8,10 @@ import multer from 'multer';
 import { logger } from '@ban/tools';
 import { ChangeReportRepository, pgPool } from '@ban/api';
 
+import { createReportDemoRouter, demoPrefix } from './demo/router.js';
 import { parseBalForBan } from './parseBalForBan.js';
 import { publications, rabbitmqConfig } from './rabbitmq.config.js';
 import { setRabbitMqBroker } from './rabbitmq.broker.js';
-import { createReportDemoRouter, demoPrefix } from './demo/router.js';
 
 import dataRoutes from './routes/data/index.js';
 import reportRoutes from './routes/reports/index.js';

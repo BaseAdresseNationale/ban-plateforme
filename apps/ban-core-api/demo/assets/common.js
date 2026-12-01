@@ -25,7 +25,8 @@ export function token() {
 export function initialize() {
   const view = location.pathname.split('/').filter(Boolean).at(-1);
   const page = ['reports', 'report', 'exports'].includes(view) ? view : 'submit';
-  document.querySelector('#page').append(document.querySelector(`#${page}-view`).content.cloneNode(true));
+  const template = document.querySelector(`#${page}-view`);
+  document.querySelector('#page').append(template.content.cloneNode(true));
   document.title = `${document.querySelector('h1').textContent} — Démonstration BAN`;
   for (const link of document.querySelectorAll('.fr-nav__link')) {
     if (link.pathname.endsWith(`/${page}`)) link.setAttribute('aria-current', 'page');
@@ -33,7 +34,8 @@ export function initialize() {
   const input = document.querySelector('#token');
   const update = () => {
     input.value = token();
-    document.querySelector('#token-state').textContent = token() ? 'token renseigné' : 'token non renseigné';
+    document.querySelector('#token-state').textContent = token()
+      ? 'token renseigné' : 'token non renseigné';
   };
   document.querySelector('#token-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -114,10 +116,12 @@ export async function api(url, options = {}, binary = false) {
   }
   if (!response.ok) {
     const errors = { 400: 'Vérifiez les informations saisies.',
-      401: 'Le token est absent, invalide ou révoqué.', 403: 'Ce token ne dispose pas du droit nécessaire.',
+      401: 'Le token est absent, invalide ou révoqué.',
+      403: 'Ce token ne dispose pas du droit nécessaire.',
       404: 'Ressource introuvable ou inaccessible avec ce token.',
       409: 'Le résultat n’est pas encore disponible en téléchargement local.',
-      413: 'Le fichier dépasse la limite de 20 Mio.', 415: 'Le format du fichier n’est pas accepté.',
+      413: 'Le fichier dépasse la limite de 20 Mio.',
+      415: 'Le format du fichier n’est pas accepté.',
       503: 'Le service est temporairement indisponible. Réessayez.' };
     throw new Error(errors[response.status] || 'Le service n’a pas pu traiter la demande.');
   }

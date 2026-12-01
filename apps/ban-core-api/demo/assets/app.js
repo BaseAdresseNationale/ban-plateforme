@@ -1,4 +1,6 @@
-import { api, badge, element, initialize, labels, message, metadata, prefix, table } from './common.js';
+import {
+  api, badge, element, initialize, labels, message, metadata, prefix, table,
+} from './common.js';
 import { comparison, displayValue, operations, operationTotal, types } from './models.js';
 
 const page = initialize();
@@ -99,7 +101,8 @@ async function follow(kind, id) {
         download.type = 'button';
         download.addEventListener('click', () => {
           void perform(area, async () => {
-            const blob = await api(`${prefix}/exports/${encodeURIComponent(id)}/download`, {}, true);
+            const urlPath = `${prefix}/exports/${encodeURIComponent(id)}/download`;
+            const blob = await api(urlPath, {}, true);
             if (current !== revision) return;
             const link = element('a');
             const url = URL.createObjectURL(blob);
@@ -124,8 +127,9 @@ if (page === 'submit') {
   form('#upload-form', async () => {
     const file = $('#csv').files[0];
     if (file.size > 20 * 1024 * 1024) throw new Error('Le fichier dépasse la limite de 20 Mio.');
-    const data = new FormData(); data.append('file', file); data.append('format', 'csv');
-    const job = await api('/api/change-reports/imports', { method: 'POST', body: data });
+    const job = await api('/api/change-reports/imports', {
+      method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: file,
+    });
     await follow('import', job.id);
   });
   form('#import-form', () => follow('import', $('#import-id').value.trim()));
@@ -180,9 +184,11 @@ if (page === 'report') {
     const report = await api(`/api/change-reports/${encodeURIComponent(id)}`);
     remember('id', id);
     const area = $('#report-result');
-    area.replaceChildren(element('h2', `${labels[report.operation]} — ${labels[report.type]}`, 'fr-h3'),
+    const title = `${labels[report.operation]} — ${labels[report.type]}`;
+    area.replaceChildren(element('h2', title, 'fr-h3'),
       badge(report.status), metadata([['Signalement', report.id], ['Objet ciblé', report.targetId],
-        ['Source', report.sourceId], ['Auteur déclaré', report.author], ['Révision', report.revision],
+        ['Source', report.sourceId], ['Auteur déclaré', report.author],
+        ['Révision', report.revision],
         ['Date du signalement', report.reportedAt], ['Réception', report.receivedAt],
         ['Dernière mise à jour', report.updatedAt]]));
     area.append(element('h3', 'Comparer les valeurs', 'fr-h4'),
