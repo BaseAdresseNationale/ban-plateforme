@@ -25,6 +25,7 @@
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
+    "@gouvfr/dsfr": "1.15.4",
     "dotenv": "catalog:",
     "express": "^5.3.0",
     "mongodb": "catalog:",

@@ -1,0 +1,46 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import express from 'express';
+
+import type { ReportAuthenticator, ReportSqlClient } from '../routes/change-reports/types.js';
+
+export const demoPrefix = '/demo/change-reports';
+export const apiDirectory = fileURLToPath(new URL('../../', import.meta.url));
+
+export interface DemoOptions {
+  enabled: boolean;
+  authenticate: ReportAuthenticator;
+  sql: ReportSqlClient;
+  exportDirectory?: string;
+}
+
+/** No listener, database connection or demo route is created when disabled. */
+export const createReportDemoRouter = (options: DemoOptions) => {
+  const router = express.Router();
+  if (!options.enabled) {
+    router.use((_req, res) => { res.sendStatus(404); });
+    return router;
+  }
+  const require = createRequire(import.meta.url);
+  const dsfr = path.join(path.dirname(require.resolve('@gouvfr/dsfr/package.json')), 'dist');
+  router.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+  router.use('/dsfr', express.static(dsfr, { index: false, dotfiles: 'deny' }));
+  router.use('/assets', express.static(path.join(apiDirectory, 'demo/assets'), {
+    index: false, dotfiles: 'deny',
+  }));
+  router.get('/example.csv', (_req, res) => {
+    res.download(path.resolve(apiDirectory,
+      '../bal-parser/src/reports/fixtures/reports-cocorico.1.5.csv'));
+  });
+  router.get(['/', '/submit', '/reports', '/report', '/exports'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(apiDirectory, 'demo/index.html'));
+  });
+  return router;
+};
