@@ -99,5 +99,5 @@ pnpm --filter @ban/ban-core-writer test
 pnpm --filter @ban/ban-core-writer test:reports:postgres
 
 # Après construction : qualifier les quatre services avec PostgreSQL et RabbitMQ jetables.
-pnpm exec tsx tests/contracts/change-reports.pipeline.mts
+RUN_REPORT_PIPELINE_TESTS=1 pnpm exec tsx tests/contracts/change-reports.pipeline.mts
 ```
