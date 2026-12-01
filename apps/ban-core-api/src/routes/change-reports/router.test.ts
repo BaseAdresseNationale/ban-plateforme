@@ -99,6 +99,20 @@ describe('change report router', () => {
     expect(oversized.repository.createImport).not.toHaveBeenCalled()
   })
 
+  it('mounts private export status before the individual report route', async () => {
+    const result = await invoke({
+      method: 'GET',
+      path: `/api/change-reports/exports/${id}`,
+      authorization: `Bearer ${token}`,
+    })
+    expect(result.status).toBe(404)
+    expect(result.query).toHaveBeenCalledWith(expect.stringContaining('ban.report_export'), [
+      id,
+      'demo-01',
+    ])
+    expect(result.repository.get).not.toHaveBeenCalled()
+  })
+
   it('mounts the paginated list', async () => {
     const result = await invoke({
       method: 'GET',
