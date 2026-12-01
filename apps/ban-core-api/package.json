@@ -10,6 +10,7 @@
     "dev": "tsx watch src/index.ts || true",
     "build": "tsc --project tsconfig.json",
     "test": "vitest run",
+    "reports:tokens": "tsx scripts/report-tokens.ts",
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
