@@ -27,7 +27,7 @@ vi.mock('@aws-sdk/client-s3', async importOriginal => {
 vi.mock('@ban/tools', async importOriginal => ({
   ...await importOriginal<typeof import('@ban/tools')>(), logger: { warn: mocks.warn },
 }));
-const { getExportStorageConfig, streamExport } = await import('./storage.js');
+const { getExportStorageConfig, streamArtifact, streamExport } = await import('./storage.js');
 const params = { dataTypes: ['address'], departements: ['31'], at: '2026-05-31T22:00:00Z',
   address_ids: null, common_toponym_ids: null, district_ids: null };
 const selection = { token: 'job', exportType: 'full' as const, params };
@@ -228,6 +228,28 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
       await writeChunk(out, content.toString(), signal);
     })).rejects.toMatchObject({ code: 'EEXIST' });
     expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'utf8')).toBe('previous export');
+  });
+
+  it('stores report artifacts with their own filename and S3 format metadata', async () => {
+    process.env.EXPORT_STORAGE = 'both';
+    const reportName = 'reports-diff--dep-31--fixture.ndjson';
+    const { output } = await streamArtifact({
+      token: 'fixture', exportType: 'diff', fileName: reportName, format: 'ban-change-reports',
+      referenceDate: '2026-12-01', referenceMonth: '2026-12',
+    }, async (out, signal) => { await writeChunk(out, content.toString(), signal); });
+    expect(output).toMatchObject({ storage: 'both', key: `exports/2026-12/diff_2026-12-01/${reportName}`,
+      sha256: sha(content), size: content.length });
+    expect(mocks.objects.get(`exports/2026-12/diff_2026-12-01/${reportName}`)?.metadata)
+      .toEqual({ token: 'fixture', 'export-type': 'diff', format: 'ban-change-reports' });
+    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, reportName))).toEqual(content);
+  });
+
+  it('refuses artifact names escaping the configured directory', async () => {
+    await expect(streamArtifact({
+      token: 'fixture', exportType: 'full', fileName: '../outside.ndjson',
+      format: 'ban-change-reports', referenceDate: '2026-12-01', referenceMonth: '2026-12',
+    }, async () => undefined)).rejects.toThrow('Invalid export artifact filename');
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 });
 
