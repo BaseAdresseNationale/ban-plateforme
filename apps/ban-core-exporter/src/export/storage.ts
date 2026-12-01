@@ -26,7 +26,7 @@ type S3StorageConfig = {
   forcePathStyle: boolean;
   publicBaseUrl?: string;
 };
-type ExportStorageConfig = LocalStorageConfig | S3StorageConfig;
+export type ExportStorageConfig = LocalStorageConfig | S3StorageConfig;
 
 const trimSlashes = (value: string) => value.replace(/^\/+|\/+$/g, '');
 
@@ -50,13 +50,25 @@ export const getExportStorageConfig = (): ExportStorageConfig => {
   return { storage: 'local' };
 };
 
+export interface ExportArtifact {
+  token: string;
+  exportType: DataExportType;
+  fileName: string;
+  format: string;
+  referenceMonth: string;
+  referenceDate: string;
+}
+
 /** One producer, bounded fan-out: every destination acknowledges each chunk. */
-export const streamExport = async <T>({ token, exportType, params }: {
-  token: string; exportType: DataExportType; params: DataExportParams;
-}, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig()): Promise<{
+export const streamArtifact = async <T>({
+  token, exportType, fileName: name, format, referenceMonth, referenceDate,
+}: ExportArtifact,
+produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig()): Promise<{
   value: T; output: ExportStorageOutput;
 }> => {
-  const name = getExportFileName(token, exportType, params);
+  if (!/^[A-Za-z0-9_+.\-]+\.ndjson$/.test(name) || name.length > 255) {
+    throw new Error('Invalid export artifact filename');
+  }
   const controller = new AbortController();
   const sinks: Writable[] = [];
   const completions: Promise<void>[] = [];
@@ -106,8 +118,8 @@ export const streamExport = async <T>({ token, exportType, params }: {
       addSink(createWriteStream(`${filePath}.partial`, { flags: 'wx' }));
     }
     if (config.storage !== 'local') {
-      key = [config.prefix, getExportReferenceMonth(exportType, params),
-        ...(exportType === 'diff' ? [`diff_${getExportReferenceDate(exportType, params)}`] : []), name]
+      key = [config.prefix, referenceMonth,
+        ...(exportType === 'diff' ? [`diff_${referenceDate}`] : []), name]
         .map(trimSlashes).filter(Boolean).join('/');
       client = new S3Client({ endpoint: config.endpoint, region: config.region, forcePathStyle: config.forcePathStyle,
         maxAttempts: 2, requestHandler: { connectionTimeout: 10_000, requestTimeout: 30_000 },
@@ -116,7 +128,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       addSink(body);
       upload = new Upload({ client, queueSize: 2, partSize: 8 * 1024 * 1024, leavePartsOnError: false,
         params: { Bucket: config.bucket, Key: key, Body: body, ContentType: 'application/x-ndjson',
-          ChecksumAlgorithm: 'SHA256', Metadata: { token, 'export-type': exportType, format: BAN_EXPORT_FORMAT } },
+          ChecksumAlgorithm: 'SHA256', Metadata: { token, 'export-type': exportType, format } },
       });
       uploadDone = upload.done();
       void uploadDone.catch(fail);
@@ -134,7 +146,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       const head = await client!.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }));
       if (head.ContentLength !== size) throw new Error('S3 export size mismatch');
       if (uploaded?.ETag && head.ETag !== uploaded.ETag) throw new Error('S3 export ETag changed after upload');
-      for (const [field, expected] of Object.entries({ token, 'export-type': exportType, format: BAN_EXPORT_FORMAT })) {
+      for (const [field, expected] of Object.entries({ token, 'export-type': exportType, format })) {
         if (head.Metadata?.[field] !== expected) throw new Error(`S3 export metadata mismatch: ${field}`);
       }
     }
@@ -170,3 +182,16 @@ export const streamExport = async <T>({ token, exportType, params }: {
     client?.destroy();
   }
 };
+
+/** Existing BAN exports retain their naming, metadata and storage contract. */
+export const streamExport = <T>({ token, exportType, params }: {
+  token: string; exportType: DataExportType; params: DataExportParams;
+}, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig()) =>
+  streamArtifact({
+    token,
+    exportType,
+    fileName: getExportFileName(token, exportType, params),
+    format: BAN_EXPORT_FORMAT,
+    referenceMonth: getExportReferenceMonth(exportType, params),
+    referenceDate: getExportReferenceDate(exportType, params),
+  }, produce, config);

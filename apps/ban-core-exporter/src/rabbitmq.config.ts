@@ -10,6 +10,8 @@ import {
   type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq';
 
+import { reportRabbitConfig } from './reports/rabbitmq.config.js';
+
 const commandsExchangeName = rabbitExchanges.commands;
 const eventsExchangeName = rabbitExchanges.events;
 const queueName = rabbitQueues.service('exporter');
@@ -32,12 +34,14 @@ export const rabbitmqConfig = {
         [eventsExchangeName]: exchangesConfig.events,
       },
       queues: {
+        ...reportRabbitConfig.queues,
         [queueName]: {
           assert: true,
           options: queueOptions,
         },
       },
       bindings: {
+        ...reportRabbitConfig.bindings,
         [`${commandsExchangeName}[${routingKeys.exportRequested}] -> ${queueName}`]: {
           source: commandsExchangeName,
           destination: queueName,
@@ -45,12 +49,14 @@ export const rabbitmqConfig = {
         },
       },
       subscriptions: {
+        ...reportRabbitConfig.subscriptions,
         [subscriptions.exportRequested]: {
           queue: queueName,
           ...subscriptionDefaults,
         },
       },
       publications: {
+        ...reportRabbitConfig.publications,
         [publications.exportCompleted]: {
           exchange: eventsExchangeName,
           routingKey: routingKeys.exportCompleted,
