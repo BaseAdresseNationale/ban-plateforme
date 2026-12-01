@@ -2,6 +2,8 @@ import rascal from 'rascal'
 
 import parseBalForBan from './parseBalForBan.js'
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
+import { handleReportImport } from './reports/consumer.js'
+import { reportSubscriptions } from './reports/rabbitmq.js'
 
 type BalUploadedMessage = {
   id: string
@@ -32,6 +34,10 @@ function assertBalUploadedMessage(content: unknown): asserts content is BalUploa
 async function main() {
   try {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+    const reportSubscription = await broker.subscribe(reportSubscriptions.imports)
+    reportSubscription.on('message', async (message, content, ackOrNack) => {
+      await handleReportImport(broker, content, ackOrNack, message.properties.headers ?? {})
+    })
     const subscription = await broker.subscribe(subscriptions.balUploaded)
     subscription.on('message', async (_message, content, ackOrNack) => {
       try {
