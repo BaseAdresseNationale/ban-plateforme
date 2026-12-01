@@ -10,7 +10,8 @@
     "dev": "tsx watch src/index.ts || true",
     "build": "tsc --project tsconfig.json",
     "test": "vitest run",
-    "lint": "biome lint"
+    "lint": "biome lint",
+    "reports:tokens": "tsx scripts/report-tokens.ts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",
