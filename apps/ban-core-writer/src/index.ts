@@ -1,12 +1,15 @@
 import rascal from 'rascal';
+import type { Recovery } from 'rascal';
 import { MongoClient } from 'mongodb';
 
 import { env } from '@ban/config';
-import {getPrismaClient, writeInMongoDb, writeInPgDb, type MongoCollections} from '@ban/api';
+import {getPrismaClient, pgPool, writeInMongoDb, writeInPgDb, type MongoCollections} from '@ban/api';
 import { logger } from '@ban/tools';
 
 import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBanObjectsFromBalRows } from './helper.js';
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js';
+import { startReportService } from './reports/service.js';
+import type { ReportProjectionCollection } from './reports/projection.js';
 
 const prismaPg = getPrismaClient();
 
@@ -16,7 +19,6 @@ const mongoUrl =
   env.MONGO.username && env.MONGO.password
     ? `mongodb+srv://${env.MONGO.username}:${env.MONGO.password}@${env.MONGO.host}?replicaSet=replicaset&tls=true&authSource=admin&readPreference=primary`
     : `mongodb://${env.MONGO.host}:${env.MONGO.port}`;
-logger.info(`[writer] Mongo URL: ${mongoUrl}`);
 const mongoDbName = env.MONGO.db;
 
 async function main() {
@@ -31,9 +33,30 @@ async function main() {
   } as unknown as MongoCollections;
 
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig);
+  const reportService = await startReportService(pgPool, {
+    protocol: 'amqp', hostname: env.RABBIT.host, port: env.RABBIT.port,
+    user: env.RABBIT.user, password: env.RABBIT.password,
+  }, {
+    collection: process.env.REPORT_MONGO_ENABLED === 'true'
+      ? mongoDb.collection('changeReports') as unknown as ReportProjectionCollection : undefined,
+    onError: stage => logger.error(`[writer] report ${stage} failed; queued work retained`),
+  });
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    await reportService.stop();
+    await broker.shutdown();
+    await mongoClient.close();
+    await prismaPg.$disconnect();
+    await pgPool.end();
+  };
+  process.once('SIGINT', () => { void stop(); });
+  process.once('SIGTERM', () => { void stop(); });
   const subscription = await broker.subscribe(subscriptions.balReady);
 
-  subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
+  subscription.on('message', async (_message: any, content: any,
+    ackOrNack: (error?: Error, recovery?: Recovery) => unknown) => {
     try {
       const parsed = typeof content === 'string' ? JSON.parse(content) : content;
 
@@ -69,8 +92,9 @@ async function main() {
 
       ackOrNack();
     } catch (err) {
-      logger.error('[writer] erreur de traitement message :', err);
-      ackOrNack();
+      logger.error('[writer] erreur de traitement; message conservé pour reprise');
+      ackOrNack(new Error('BAL persistence requires retry'),
+        { strategy: 'nack', requeue: true, defer: 5_000 });
     }
   });
 
