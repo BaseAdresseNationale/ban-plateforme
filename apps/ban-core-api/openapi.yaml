@@ -10,8 +10,14 @@ paths:
     $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1imports'
   /api/change-reports/imports/{importId}:
     $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1imports~1{importId}'
+  /api/change-reports/exports/{exportId}:
+    $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1exports~1{exportId}'
   /api/change-reports/{reportId}:
     $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1{reportId}'
+  /api/data/change-reports/full/{dep}:
+    $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1data~1change-reports~1full~1{dep}'
+  /api/data/change-reports/diff/{dep}:
+    $ref: './docs/change-reports/openapi.yaml#/paths/~1api~1data~1change-reports~1diff~1{dep}'
   /api/data/full/{dep}:
     get:
       summary: Demander un export FULL asynchrone

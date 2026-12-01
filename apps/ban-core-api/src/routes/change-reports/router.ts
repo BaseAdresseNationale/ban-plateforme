@@ -6,6 +6,7 @@ import { reportLimits } from '@ban/shared-lib';
 
 import { authenticateReport, reportError, requireReportPermission } from './auth.js';
 import { createReportHandlers } from './handlers.js';
+import { createReportExportHandlers } from './exports.js';
 import type { ReportAuthenticator, ReportRepository, ReportSqlClient } from './types.js';
 
 export const reportBodyError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
@@ -37,6 +38,8 @@ export const createChangeReportRouter = (options: {
     express.raw({ type: ['text/csv', 'application/x-ndjson', 'application/ndjson'],
       limit: reportLimits.bytes }), handlers.upload);
   router.get('/imports/:importId', requireReportPermission('read'), handlers.getImport);
+  router.get('/exports/:exportId', requireReportPermission('read'),
+    createReportExportHandlers(options.sql).get);
   router.get('/', requireReportPermission('read'), handlers.list);
   router.get('/:reportId', requireReportPermission('read'), handlers.get);
   router.use(reportBodyError);

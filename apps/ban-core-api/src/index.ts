@@ -15,6 +15,7 @@ import { setRabbitMqBroker } from './rabbitmq.broker.js';
 import dataRoutes from './routes/data/index.js';
 import reportRoutes from './routes/reports/index.js';
 import { createReportAuthenticator } from './routes/change-reports/auth.js';
+import { createReportExportRouter } from './routes/change-reports/exports.js';
 import { createChangeReportRouter } from './routes/change-reports/router.js';
 
 const upload = multer({ dest: 'uploads/' });
@@ -27,6 +28,9 @@ let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>;
 const authenticateReports = createReportAuthenticator(pgPool);
 app.use('/api/change-reports', createChangeReportRouter({
   repository: new ChangeReportRepository(pgPool), authenticate: authenticateReports, sql: pgPool,
+}));
+app.use('/api/data/change-reports', createReportExportRouter({
+  sql: pgPool, authenticate: authenticateReports,
 }));
 
 app.use(express.json({limit: '20mb'}))
