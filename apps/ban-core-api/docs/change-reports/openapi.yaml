@@ -6,7 +6,7 @@ info:
     Collecte de propositions sans application aux objets BAN ni parcours de décision.
     Le producteur est imposé par le token. L'auteur est une information déclarative.
     Un token read peut consulter les signalements de tous les producteurs ; les suivis
-    d'import sont réservés au producteur qui a soumis la demande.
+    d'import et d'export sont réservés au producteur qui a soumis la demande.
     Les paramètres de requête non documentés sont refusés.
 security:
   - ReportBearer: []
@@ -240,12 +240,119 @@ paths:
           $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/data/change-reports/full/{dep}:
+    get:
+      operationId: requestChangeReportFull
+      summary: Demander une photographie FULL des signalements
+      description: Droit read. État courant uniquement, aucune reconstruction à une date passée.
+      security:
+        - ReportBearer: []
+      parameters:
+        - $ref: "#/components/parameters/Departments"
+      responses:
+        "202":
+          $ref: "#/components/responses/ExportAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/data/change-reports/diff/{dep}:
+    get:
+      operationId: requestChangeReportDiff
+      summary: Demander les écarts proposés face aux objets BAN actifs
+      description: |
+        Droit read. Le DIFF contient des propositions, pas les événements d'une
+        fenêtre temporelle. Aucun paramètre from, to ou at n'est accepté.
+      security:
+        - ReportBearer: []
+      parameters:
+        - $ref: "#/components/parameters/Departments"
+      responses:
+        "202":
+          $ref: "#/components/responses/ExportAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/change-reports/exports/{exportId}:
+    get:
+      operationId: getChangeReportExport
+      summary: Consulter le résultat d'un export de signalements
+      description: Droit read et producteur propriétaire. Utiliser la localisation retournée dans report.output.
+      security:
+        - ReportBearer: []
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/UuidV4"
+      responses:
+        "200":
+          description: État de génération et localisation du fichier lorsqu'il est disponible.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      response:
+                        type: object
+                        required: [id, exportType, status, report, createdAt, updatedAt]
+                        properties:
+                          id:
+                            $ref: "#/components/schemas/UuidV4"
+                          exportType:
+                            type: string
+                            enum: [full, diff]
+                          status:
+                            type: string
+                            enum: [pending, processing, success, error]
+                          report:
+                            type: object
+                            additionalProperties: true
+                            description: Résultat du worker avec output et stats ou indication d'échec.
+                          createdAt:
+                            type: string
+                            format: date-time
+                          updatedAt:
+                            type: string
+                            format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 components:
   securitySchemes:
     ReportBearer:
       type: http
       scheme: bearer
       description: Secret opaque de 32 caractères, fourni hors CSV et hors URL. HTTPS requis hors loopback.
+  parameters:
+    Departments:
+      name: dep
+      in: path
+      required: true
+      description: De 1 à 10 codes département séparés par des virgules. Aucun paramètre de requête admis.
+      schema:
+        type: string
+        maxLength: 39
+        pattern: "^(?:[0-9]{2,3}|2[AB])(?:,(?:[0-9]{2,3}|2[AB])){0,9}$"
+      example: "96"
   responses:
     ImportAccepted:
       description: Demande persistée en attente de traitement, pas encore un signalement enregistré.
@@ -266,6 +373,25 @@ components:
                       format:
                         type: string
                         enum: [csv, json, ndjson]
+    ExportAccepted:
+      description: Demande persistée en attente de génération asynchrone.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - properties:
+                  response:
+                    type: object
+                    required: [id, status, exportType]
+                    properties:
+                      id:
+                        $ref: "#/components/schemas/UuidV4"
+                      status:
+                        const: pending
+                      exportType:
+                        type: string
+                        enum: [full, diff]
     BadRequest:
       description: Requête, filtre, enveloppe ou contenu invalide. Les valeurs privées ne sont pas réémises dans l'erreur.
       content:
