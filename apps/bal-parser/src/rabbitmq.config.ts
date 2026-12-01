@@ -10,6 +10,8 @@ import {
   type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq';
 
+import { reportTopology } from './reports/rabbitmq.js';
+
 const exchangeName = rabbitExchanges.pipeline;
 const queueName = rabbitQueues.service('parser');
 
@@ -27,14 +29,17 @@ export const rabbitmqConfig = {
       connection: connectionConfig,
       exchanges: {
         [exchangeName]: exchangesConfig.pipeline,
+        ...reportTopology.exchanges,
       },
       queues: {
         [queueName]: {
           assert: true,
           options: queueOptions,
         },
+        ...reportTopology.queues,
       },
       bindings: {
+        ...reportTopology.bindings,
         [`${exchangeName}[${routingKeys.balUploaded}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
@@ -42,12 +47,14 @@ export const rabbitmqConfig = {
         },
       },
       subscriptions: {
+        ...reportTopology.subscriptions,
         [subscriptions.balUploaded]: {
           queue: queueName,
           ...subscriptionDefaults,
         },
       },
       publications: {
+        ...reportTopology.publications,
         [publications.balParsed]: {
           exchange: exchangeName,
           routingKey: routingKeys.balParsed,
