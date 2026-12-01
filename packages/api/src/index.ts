@@ -30,3 +30,5 @@ export type { MongoCollections } from './recovery/api-mongo-ban.js';
 export { writeInMongoDb } from './recovery/api-mongo-ban.js';
 export { writeInPgDb, getFromPgDb } from './recovery/api-pg-ban.js';
 export type { BanObjects } from './api/ban-generic.shema.js';
+export { ChangeReportRepository, reportFromRow, reportTable } from './reports/repository.js';
+export type { ReportImportJob } from './reports/repository.js';
