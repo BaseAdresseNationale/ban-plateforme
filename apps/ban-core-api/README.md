@@ -2,6 +2,12 @@
 
 Service API minimaliste pour envoyer des fichiers BAL dans RabbitMQ.
 
+La collecte et la consultation des signalements disposent d'un contrat séparé :
+[API et tokens producteurs](docs/change-reports/api.md),
+[format CSV](docs/change-reports/csv.md) et
+[OpenAPI des signalements](docs/change-reports/openapi.yaml).
+Le contrat principal [openapi.yaml](openapi.yaml) référence ces nouvelles routes.
+
 ## Endpoints
 
 - `POST /upload-bal`  

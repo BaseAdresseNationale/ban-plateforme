@@ -1,25 +1,39 @@
+import { randomUUID } from 'node:crypto'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import rascal, { type BrokerAsPromised } from 'rascal'
+
 import express from 'express'
 import multer from 'multer'
+import rascal, { type BrokerAsPromised } from 'rascal'
 
+import { ChangeReportRepository, pgPool } from '@ban/api'
 import type { BalRow } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
 import { parseBalForBan } from './parseBalForBan.js'
-import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
-
+import { publications, rabbitmqConfig } from './rabbitmq.config.js'
+import { createReportAuthenticator } from './routes/change-reports/auth.js'
+import { createChangeReportRouter } from './routes/change-reports/router.js'
 import dataRoutes from './routes/data/index.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
 const app = express()
-const port = process.env.PORT || 3000
+const port = Number(process.env.PORT || 3000)
+const host = process.env.HOST || '0.0.0.0'
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
+
+const authenticateReports = createReportAuthenticator(pgPool)
+app.use(
+  '/api/change-reports',
+  createChangeReportRouter({
+    repository: new ChangeReportRepository(pgPool),
+    authenticate: authenticateReports,
+    sql: pgPool,
+  }),
+)
 
 app.use(express.json({ limit: '20mb' }))
 
@@ -123,7 +137,7 @@ app.post('/bal/text', express.text(), async (req, res) => {
   }
 })
 
-app.listen(port, async () => {
+app.listen(port, host, async () => {
   try {
     broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
     setRabbitMqBroker(broker)
