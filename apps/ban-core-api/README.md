@@ -3,6 +3,12 @@
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
 Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
 
+La collecte et la consultation des signalements disposent d'un contrat séparé :
+[API et tokens producteurs](docs/change-reports/api.md),
+[format CSV](docs/change-reports/csv.md) et
+[OpenAPI des signalements](docs/change-reports/openapi.yaml).
+Le contrat principal [openapi.yaml](openapi.yaml) référence ces nouvelles routes.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

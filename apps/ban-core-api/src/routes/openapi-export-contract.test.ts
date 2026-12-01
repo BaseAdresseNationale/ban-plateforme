@@ -48,8 +48,18 @@ describe('OpenAPI export contract', () => {
         openapi: '3.1.0',
         info: { title: 'Exports', version: 'test' },
         paths: {},
-        components: {},
         ...family,
+        components: {
+          ...(family.components as Record<string, unknown>),
+          securitySchemes: {
+            ReportBearer: {
+              type: 'http',
+              scheme: 'bearer',
+              description:
+                'Token producteur opaque de 32 caractères, droits submit/read distincts.',
+            },
+          },
+        },
       },
       { resolve: { http: false } },
     )
