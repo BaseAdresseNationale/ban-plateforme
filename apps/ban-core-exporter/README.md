@@ -1,5 +1,8 @@
 # @ban/ban-core-exporter
 
+Les exports dédiés de signalements et leur déclenchement hebdomadaire/mensuel sont
+documentés dans [Exports de signalements](docs/change-reports.md).
+
 Microservice charge de traiter les demandes d'export de donnees BAN.
 
 Il consomme les commandes `export.requested`, génère un flux NDJSON vers les destinations choisies, puis met à jour le statut de la demande dans `ban.job_status`.
