@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="fr" data-fr-scheme="system">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#000091">
+    <title>
+      Signalements — Démonstration BAN
+    </title>
+    <link rel="icon" href="/demo/change-reports/dsfr/favicon/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/demo/change-reports/dsfr/dsfr.min.css">
+    <link rel="stylesheet" href="/demo/change-reports/dsfr/utility/utility.min.css">
+    <link rel="stylesheet" href="/demo/change-reports/assets/demo.css">
+    <script type="module" src="/demo/change-reports/dsfr/dsfr.module.min.js">
+    </script>
+    <script type="module" src="/demo/change-reports/assets/app.js">
+    </script>
+  </head>
+  <body>
+    <div class="fr-skiplinks">
+      <nav class="fr-container" aria-label="Accès rapide">
+        <ul class="fr-skiplinks__list">
+          <li>
+            <a class="fr-link" href="#content">
+              Aller au contenu
+            </a>
+          </li>
+          <li>
+            <a class="fr-link" href="#navigation">
+              Aller au menu
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+    <header role="banner" class="fr-header">
+      <div class="fr-header__body">
+        <div class="fr-container">
+          <div class="fr-header__body-row">
+            <div class="fr-header__brand fr-enlarge-link">
+              <div class="fr-header__brand-top">
+                <div class="fr-header__logo">
+                  <p class="fr-logo">
+                    République
+                    <br>
+                    Française
+                  </p>
+                </div>
+                <div class="fr-header__navbar">
+                  <button
+                    class="fr-btn--menu fr-btn"
+                    data-fr-opened="false"
+                    aria-controls="header-menu"
+                    title="Menu"
+                    id="menu-button"
+                  >
+                    Menu
+                  </button>
+                </div>
+              </div>
+              <div class="fr-header__service">
+                <a href="/demo/change-reports/submit">
+                  <p class="fr-header__service-title">
+                    Signalements BAN
+                    <span class="fr-badge fr-badge--sm fr-badge--purple-glycine">
+                      Démo
+                    </span>
+                  </p>
+                </a>
+                <p class="fr-header__service-tagline">
+                  Proposer une correction, consulter les signalements
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="fr-header__menu fr-modal" id="header-menu" aria-labelledby="menu-button">
+        <div class="fr-container">
+          <button class="fr-btn--close fr-btn" aria-controls="header-menu" title="Fermer">
+            Fermer
+          </button>
+          <nav class="fr-nav" id="navigation" role="navigation" aria-label="Menu principal">
+            <ul class="fr-nav__list">
+              <li class="fr-nav__item">
+                <a class="fr-nav__link" href="/demo/change-reports/submit">
+                  Déposer un CSV
+                </a>
+              </li>
+              <li class="fr-nav__item">
+                <a class="fr-nav__link" href="/demo/change-reports/reports">
+                  Signalements d’une commune
+                </a>
+              </li>
+              <li class="fr-nav__item">
+                <a class="fr-nav__link" href="/demo/change-reports/report">
+                  Suivre un signalement
+                </a>
+              </li>
+              <li class="fr-nav__item">
+                <a class="fr-nav__link" href="/demo/change-reports/exports">
+                  Exports
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </header>
+    <div class="fr-notice fr-notice--info">
+      <div class="fr-container">
+        <div class="fr-notice__body">
+          <p class="fr-notice__title">
+            Démonstration : les signalements sont des propositions. Ils ne modifient pas les données
+            BAN actives.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div class="fr-container fr-pt-3w">
+      <details class="demo-access">
+        <summary>
+          Accès producteur —
+          <span id="token-state">
+            token non renseigné
+          </span>
+        </summary>
+        <form id="token-form" class="fr-mt-2w">
+          <div class="fr-input-group">
+            <label class="fr-label" for="token">
+              Token producteur
+              <span class="fr-hint-text">
+                Droits nécessaires : contribution pour envoyer, lecture pour consulter et exporter.
+                Conservé uniquement dans la session de cet onglet.
+              </span>
+            </label>
+            <input
+              class="fr-input"
+              id="token"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="32"
+              pattern="[A-Za-z0-9_-]{32}"
+              required
+            >
+          </div>
+          <ul class="fr-btns-group fr-btns-group--inline-md">
+            <li>
+              <button class="fr-btn" type="submit">
+                Utiliser ce token
+              </button>
+            </li>
+            <li>
+              <button class="fr-btn fr-btn--secondary" id="forget-token" type="button">
+                Effacer le token
+              </button>
+            </li>
+          </ul>
+        </form>
+        <p id="token-feedback" class="fr-text--sm" role="status">
+        </p>
+      </details>
+    </div>
+    <main id="content" class="fr-container fr-py-5w" tabindex="-1">
+      <noscript>
+        <p class="fr-alert fr-alert--info">
+          Activez JavaScript pour utiliser cette démonstration.
+        </p>
+      </noscript>
+      <div id="page">
+      </div>
+      <div id="message" class="fr-mt-3w" role="alert" hidden>
+      </div>
+    </main>
+    <footer role="contentinfo" class="fr-footer">
+      <div class="fr-container">
+        <div class="fr-footer__bottom">
+          <p class="fr-text--sm fr-mb-0">
+            Base Adresse Nationale — Interface temporaire de démonstration.
+          </p>
+        </div>
+      </div>
+    </footer>
+    <template id="submit-view">
+      <h1>
+        Déposer un CSV de signalements
+      </h1>
+      <p class="fr-text--lead">
+        Transmettez vos propositions de création, de modification ou de désactivation.
+      </p>
+      <p>
+        <a class="fr-link fr-link--download" href="/demo/change-reports/example.csv" download>
+          Télécharger le CSV fictif Cocorico
+        </a>
+      </p>
+      <p class="fr-text--sm">
+        L’exemple concerne la commune fictive 96001 et nécessite ses données de référence. Votre CSV
+        peut concerner d’autres objets de la base.
+      </p>
+      <form id="upload-form" class="demo-form fr-mt-4w">
+        <div class="fr-upload-group">
+          <label class="fr-label" for="csv">
+            Fichier de signalements
+            <span class="fr-hint-text">
+              CSV UTF-8 · 20 Mio maximum · un même signalement peut occuper plusieurs lignes.
+            </span>
+          </label>
+          <input class="fr-upload" type="file" id="csv" accept=".csv,text/csv" required>
+        </div>
+        <button class="fr-btn fr-mt-3w" type="submit">
+          Envoyer le CSV
+        </button>
+      </form>
+      <hr class="fr-mt-5w">
+      <h2 class="fr-h4">
+        Retrouver un import
+      </h2>
+      <form id="import-form" class="demo-form">
+        <div class="fr-input-group">
+          <label class="fr-label" for="import-id">
+            Identifiant d’import
+            <span class="fr-hint-text">
+              Cet identifiant suit le traitement du fichier ; chaque signalement possède ensuite son
+              propre identifiant.
+            </span>
+          </label>
+          <input class="fr-input" id="import-id" type="text" spellcheck="false" required>
+        </div>
+        <button class="fr-btn fr-btn--secondary" type="submit">
+          Suivre cet import
+        </button>
+      </form>
+      <section
+        id="import-result"
+        class="fr-mt-4w"
+        aria-live="polite"
+        aria-label="Résultat de l’import"
+      >
+      </section>
+    </template>
+    <template id="reports-view">
+      <h1>
+        Signalements d’une commune
+      </h1>
+      <p class="fr-text--lead">
+        Recherchez les propositions destinées à une commune.
+      </p>
+      <form id="list-form" class="demo-form">
+        <div class="fr-input-group">
+          <label class="fr-label" for="commune">
+            Code INSEE
+            <span class="fr-hint-text">
+              5 caractères ; par exemple 96001 pour Cocorico.
+            </span>
+          </label>
+          <input
+            class="fr-input"
+            id="commune"
+            type="text"
+            pattern="[0-9A-Za-z]{5}"
+            maxlength="5"
+            required
+          >
+        </div>
+        <div class="fr-select-group">
+          <label class="fr-label" for="report-status">
+            Statut
+          </label>
+          <select class="fr-select" id="report-status">
+            <option value="">
+              Tous les statuts
+            </option>
+            <option value="pending">
+              En attente
+            </option>
+            <option value="obsolete">
+              Obsolète
+            </option>
+            <option value="conflict">
+              En conflit
+            </option>
+          </select>
+        </div>
+        <button class="fr-btn fr-mt-3w" type="submit">
+          Rechercher
+        </button>
+      </form>
+      <section
+        id="list-result"
+        class="fr-mt-4w"
+        aria-live="polite"
+        aria-label="Liste des signalements"
+      >
+      </section>
+      <button id="more" class="fr-btn fr-btn--secondary fr-mt-3w" hidden>
+        Charger la suite
+      </button>
+    </template>
+    <template id="report-view">
+      <h1>
+        Suivre un signalement
+      </h1>
+      <p class="fr-text--lead">
+        Consultez son statut et comparez la référence de soumission à la proposition calculée.
+      </p>
+      <form id="report-form" class="demo-form">
+        <div class="fr-input-group">
+          <label class="fr-label" for="report-id">
+            Identifiant du signalement
+          </label>
+          <input class="fr-input" id="report-id" type="text" spellcheck="false" required>
+        </div>
+        <button class="fr-btn" type="submit">
+          Consulter / actualiser
+        </button>
+      </form>
+      <section
+        id="report-result"
+        class="fr-mt-4w"
+        aria-live="polite"
+        aria-label="Détail du signalement"
+      >
+      </section>
+    </template>
+    <template id="exports-view">
+      <h1>
+        Exporter les signalements
+      </h1>
+      <p class="fr-text--lead">
+        Obtenez une photographie des propositions ou les écarts proposés avec la BAN courante.
+      </p>
+      <form id="export-form" class="demo-form">
+        <div class="fr-input-group">
+          <label class="fr-label" for="departments">
+            Département(s)
+            <span class="fr-hint-text">
+              Jusqu’à 10 codes séparés par des virgules ; par exemple 96.
+            </span>
+          </label>
+          <input class="fr-input" id="departments" type="text" required>
+        </div>
+        <div class="fr-select-group">
+          <label class="fr-label" for="export-kind">
+            Format d’export
+          </label>
+          <select class="fr-select" id="export-kind">
+            <option value="full">
+              FULL — état courant des propositions
+            </option>
+            <option value="diff">
+              DIFF — écarts proposés avec la BAN
+            </option>
+          </select>
+        </div>
+        <button class="fr-btn fr-mt-3w" type="submit">
+          Demander l’export
+        </button>
+      </form>
+      <hr class="fr-mt-5w">
+      <h2 class="fr-h4">
+        Retrouver un export
+      </h2>
+      <form id="export-search-form" class="demo-form">
+        <div class="fr-input-group">
+          <label class="fr-label" for="export-id">
+            Identifiant d’export
+          </label>
+          <input class="fr-input" id="export-id" type="text" spellcheck="false" required>
+        </div>
+        <button class="fr-btn fr-btn--secondary" type="submit">
+          Suivre cet export
+        </button>
+      </form>
+      <section
+        id="export-result"
+        class="fr-mt-4w"
+        aria-live="polite"
+        aria-label="Résultat de l’export"
+      >
+      </section>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,34 @@
+.fr-btn[hidden] { display: none !important; }
+.demo-access {
+  border-bottom: 1px solid var(--border-default-grey);
+  padding-bottom: 1rem;
+}
+.demo-access summary {
+  cursor: pointer;
+  color: var(--text-action-high-blue-france);
+}
+.demo-form { max-width: 40rem; }
+.demo-table { width: 100%; }
+.demo-table td, .demo-table th {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.demo-table pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: .875rem;
+}
+.demo-changed { background: var(--background-alt-blue-france); }
+.demo-metadata {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) 3fr;
+  gap: .5rem 1rem;
+}
+.demo-metadata dt { font-weight: 700; }
+.demo-metadata dd { margin: 0; overflow-wrap: anywhere; }
+.demo-id { overflow-wrap: anywhere; }
+@media (max-width: 36em) {
+  .demo-metadata { display: block; }
+  .demo-metadata dd { margin-bottom: 1rem; }
+}

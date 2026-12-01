@@ -1,0 +1,145 @@
+openapi: 3.1.0
+info:
+  title: Signalements BAN — routes temporaires de démonstration
+  version: 1.0.0
+  description: |
+    Routes absentes (404) si REPORT_DEMO_ENABLED n'est pas true.
+    Aucune modification du contrat des API permanentes.
+security:
+  - ReportBearer: []
+paths:
+  /demo/change-reports/imports/{importId}/summary:
+    get:
+      summary: Bilan final d'un import appartenant au producteur
+      description: |
+        Droit read. Une ligne multiposition n'est pas une opération supplémentaire.
+        newReports compte les nouveaux enregistrements par type et opération.
+        alreadyKnown = accepted - newCount ; les retransmissions identiques ne sont
+        pas recréées. Ces compteurs ne désignent pas des corrections appliquées à la BAN.
+      parameters:
+        - $ref: '#/components/parameters/ImportId'
+      responses:
+        '200':
+          description: Import terminé, y compris partiel ou en erreur.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, response]
+                properties:
+                  status:
+                    const: success
+                  response:
+                    type: object
+                    required: [id, status, total, accepted, newReports, newCount, alreadyKnown, errors]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      status:
+                        enum: [success, partial, error]
+                      total:
+                        type: integer
+                      accepted:
+                        type: integer
+                      newCount:
+                        type: integer
+                        minimum: 0
+                      alreadyKnown:
+                        type: integer
+                        minimum: 0
+                      newReports:
+                        type: object
+                        required: [address, toponym, district]
+                        properties:
+                          address:
+                            $ref: '#/components/schemas/Operations'
+                          toponym:
+                            $ref: '#/components/schemas/Operations'
+                          district:
+                            $ref: '#/components/schemas/Operations'
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          required: [row, code, message]
+                          properties:
+                            row:
+                              type: integer
+                            code:
+                              type: string
+                            message:
+                              type: string
+        '400':
+          description: UUIDv4 invalide ou paramètre de requête non accepté.
+        '401':
+          description: Token absent, invalide ou révoqué.
+        '403':
+          description: Droit read absent.
+        '404':
+          description: Import absent ou appartenant à un autre producteur.
+        '409':
+          description: Traitement non terminé.
+        '503':
+          description: Bilan indisponible, sans diagnostic SQL dans la réponse.
+  /demo/change-reports/exports/{exportId}/download:
+    get:
+      summary: Télécharger le fichier local d'un export appartenant au producteur
+      description: |
+        Droit read. Export success avec sortie local ou both et EXPORT_OUTPUT_DIR absolu.
+        Le chemin stocké est résolu et doit rester dans ce répertoire, y compris après
+        résolution des liens symboliques. Aucun chemin n'est accepté en entrée.
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Fichier NDJSON, Content-Disposition attachment, Cache-Control no-store.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: UUIDv4 invalide ou paramètre de requête non accepté.
+        '401':
+          description: Token absent, invalide ou révoqué.
+        '403':
+          description: Droit read absent.
+        '404':
+          description: Export privé inaccessible, fichier absent ou chemin non autorisé.
+        '409':
+          description: Export non terminé, sortie non locale ou répertoire non configuré en absolu.
+        '503':
+          description: Suivi indisponible, sans diagnostic SQL dans la réponse.
+components:
+  securitySchemes:
+    ReportBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Operations:
+      type: object
+      required: [create, update, disable]
+      properties:
+        create:
+          type: integer
+          minimum: 0
+        update:
+          type: integer
+          minimum: 0
+        disable:
+          type: integer
+          minimum: 0

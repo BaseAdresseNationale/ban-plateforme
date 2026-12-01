@@ -11,6 +11,7 @@
     "build": "tsc --project tsconfig.json",
     "test": "vitest run",
     "reports:tokens": "tsx scripts/report-tokens.ts",
+    "demo:fixtures": "tsx scripts/demo-fixtures.ts",
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
+    "@gouvfr/dsfr": "1.15.4",
     "express": "^4.18.2",
     "mongodb": "^6.18.0",
     "multer": "^2.0.2",
