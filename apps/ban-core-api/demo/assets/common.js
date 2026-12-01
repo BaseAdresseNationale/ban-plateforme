@@ -1,5 +1,7 @@
 export const prefix = '/demo/change-reports';
 const tokenKey = 'ban-report-demo-token';
+let tokenRevision = 0;
+window.addEventListener('demo-token-changed', () => { tokenRevision++; });
 export const labels = {
   address: 'Adresse', toponym: 'Toponyme', district: 'Commune',
   create: 'Création', update: 'Modification', disable: 'Désactivation',
@@ -103,9 +105,13 @@ export function message(error) {
 
 export async function api(url, options = {}, binary = false) {
   if (!token()) throw new Error('Renseignez votre token dans « Accès producteur ».');
+  const revision = tokenRevision;
   const response = await fetch(url, { ...options, headers: {
     ...options.headers, Authorization: `Bearer ${token()}`,
   }, cache: 'no-store' });
+  if (revision !== tokenRevision) {
+    throw new Error('Le token a changé. Relancez votre demande avec le token sélectionné.');
+  }
   if (!response.ok) {
     const errors = { 400: 'Vérifiez les informations saisies.',
       401: 'Le token est absent, invalide ou révoqué.', 403: 'Ce token ne dispose pas du droit nécessaire.',
