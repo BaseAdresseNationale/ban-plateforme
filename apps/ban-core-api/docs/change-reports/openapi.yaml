@@ -1,0 +1,784 @@
+openapi: 3.1.0
+info:
+  title: Signalements BAN
+  version: 1.0.0
+  description: |
+    Collecte de propositions sans application aux objets BAN ni parcours de décision.
+    Le producteur est imposé par le token. L'auteur est une information déclarative.
+    Un token read peut consulter les signalements de tous les producteurs ; les suivis
+    d'import et d'export sont réservés au producteur qui a soumis la demande.
+    Les paramètres de requête non documentés sont refusés.
+security:
+  - ReportBearer: []
+paths:
+  /api/change-reports:
+    post:
+      operationId: submitChangeReports
+      summary: Soumettre des propositions JSON
+      description: |
+        Droit submit. Corps unitaire ou tableau de 1 à 1000 propositions, 20 MiB maximum.
+        Les enveloppes JSON invalides sont refusées avant enregistrement.
+        202 signifie que la demande est persistée dans une file durable PostgreSQL.
+        Le parsing et l'écriture des signalements sont asynchrones et leur résultat
+        doit être consulté avec l'identifiant d'import. Aucun objet BAN n'est modifié.
+      security:
+        - ReportBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/ReportSubmission'
+                - type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    $ref: '#/components/schemas/ReportSubmission'
+            example:
+              type: address
+              operation: update
+              targetId: 11111111-1111-4111-8111-111111111111
+              districtId: 22222222-2222-4222-8222-222222222222
+              externalRef: numero-12
+              author: Organisme fictif
+              reportedAt: '2026-12-01T10:30:00+01:00'
+              changes:
+                number: 12
+      responses:
+        '202':
+          $ref: '#/components/responses/ImportAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    get:
+      operationId: listChangeReports
+      summary: Lister les signalements par commune destinataire
+      description: |
+        Droit read. Le filtre INSEE correspond à la commune destinataire enregistrée
+        par UUID BAN, pas au producteur ou au nom de la commune.
+        Ordre UUID croissant. Le curseur est l'UUID du dernier élément retourné.
+        Les pages successives ne constituent pas une photographie transactionnelle.
+      security:
+        - ReportBearer: []
+      parameters:
+        - name: commune_insee
+          in: query
+          schema:
+            type: string
+            pattern: '^[0-9A-Z]{5}$'
+          example: '96001'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            $ref: '#/components/schemas/UuidV4'
+      responses:
+        '200':
+          description: Page de signalements, y compris une page vide valide.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      response:
+                        type: object
+                        required: [items, nextCursor]
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ReportRecord'
+                          nextCursor:
+                            type: [string, 'null']
+                            format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/change-reports/imports:
+    post:
+      operationId: importChangeReports
+      summary: Importer des signalements CSV ou NDJSON
+      description: |
+        Droit submit. UTF-8 obligatoire, 20 MiB maximum, 100000 lignes et 1000
+        signalements normalisés maximum. Les erreurs de parsing sont rapportées
+        après réception dans le suivi d'import. Les groupes invalides n'empêchent
+        pas nécessairement les autres signalements d'être enregistrés.
+        En multipart, un seul fichier file et un champ format facultatif sont acceptés.
+        Sans format, l'extension .csv ou .ndjson détermine le lecteur.
+      security:
+        - ReportBearer: []
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+          application/x-ndjson:
+            schema:
+              type: string
+              description: Une ReportSubmission JSON par ligne.
+          application/ndjson:
+            schema:
+              type: string
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                format:
+                  type: string
+                  enum: [csv, ndjson]
+      responses:
+        '202':
+          $ref: '#/components/responses/ImportAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/change-reports/imports/{importId}:
+    get:
+      operationId: getChangeReportImport
+      summary: Consulter le résultat d'un import
+      description: Droit read et producteur propriétaire de la demande. Le payload et les secrets sont exclus.
+      security:
+        - ReportBearer: []
+      parameters:
+        - name: importId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UuidV4'
+      responses:
+        '200':
+          description: État courant du traitement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      response:
+                        $ref: '#/components/schemas/ImportJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/change-reports/{reportId}:
+    get:
+      operationId: getChangeReport
+      summary: Consulter un signalement
+      security:
+        - ReportBearer: []
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UuidV4'
+      responses:
+        '200':
+          description: Signalement et proposition calculée face à la BAN courante.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      response:
+                        $ref: '#/components/schemas/ReportRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/data/change-reports/full/{dep}:
+    get:
+      operationId: requestChangeReportFull
+      summary: Demander une photographie FULL des signalements
+      description: Droit read. État courant uniquement, aucune reconstruction à une date passée.
+      security:
+        - ReportBearer: []
+      parameters:
+        - $ref: '#/components/parameters/Departments'
+      responses:
+        '202':
+          $ref: '#/components/responses/ExportAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/data/change-reports/diff/{dep}:
+    get:
+      operationId: requestChangeReportDiff
+      summary: Demander les écarts proposés face aux objets BAN actifs
+      description: |
+        Droit read. Le DIFF contient des propositions, pas les événements d'une
+        fenêtre temporelle. Aucun paramètre from, to ou at n'est accepté.
+      security:
+        - ReportBearer: []
+      parameters:
+        - $ref: '#/components/parameters/Departments'
+      responses:
+        '202':
+          $ref: '#/components/responses/ExportAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/change-reports/exports/{exportId}:
+    get:
+      operationId: getChangeReportExport
+      summary: Consulter le résultat d'un export de signalements
+      description: Droit read et producteur propriétaire. Utiliser la localisation retournée dans report.output.
+      security:
+        - ReportBearer: []
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UuidV4'
+      responses:
+        '200':
+          description: État de génération et localisation du fichier lorsqu'il est disponible.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      response:
+                        type: object
+                        required: [id, exportType, status, report, createdAt, updatedAt]
+                        properties:
+                          id:
+                            $ref: '#/components/schemas/UuidV4'
+                          exportType:
+                            type: string
+                            enum: [full, diff]
+                          status:
+                            type: string
+                            enum: [pending, processing, success, error]
+                          report:
+                            type: object
+                            additionalProperties: true
+                            description: Résultat du worker avec output et stats ou indication d'échec.
+                          createdAt:
+                            type: string
+                            format: date-time
+                          updatedAt:
+                            type: string
+                            format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    ReportBearer:
+      type: http
+      scheme: bearer
+      description: Secret opaque de 32 caractères, fourni hors CSV et hors URL. HTTPS requis hors loopback.
+  parameters:
+    Departments:
+      name: dep
+      in: path
+      required: true
+      description: De 1 à 10 codes département séparés par des virgules. Aucun paramètre de requête admis.
+      schema:
+        type: string
+        maxLength: 39
+        pattern: '^(?:[0-9]{2,3}|2[AB])(?:,(?:[0-9]{2,3}|2[AB])){0,9}$'
+      example: '96'
+  responses:
+    ImportAccepted:
+      description: Demande persistée en attente de traitement, pas encore un signalement enregistré.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  response:
+                    type: object
+                    required: [id, status, format]
+                    properties:
+                      id:
+                        $ref: '#/components/schemas/UuidV4'
+                      status:
+                        const: pending
+                      format:
+                        type: string
+                        enum: [csv, json, ndjson]
+    ExportAccepted:
+      description: Demande persistée en attente de génération asynchrone.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  response:
+                    type: object
+                    required: [id, status, exportType]
+                    properties:
+                      id:
+                        $ref: '#/components/schemas/UuidV4'
+                      status:
+                        const: pending
+                      exportType:
+                        type: string
+                        enum: [full, diff]
+    BadRequest:
+      description: Requête, filtre, enveloppe ou contenu invalide. Les valeurs privées ne sont pas réémises dans l'erreur.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token absent, inconnu, révoqué ou producteur inactif.
+      headers:
+        WWW-Authenticate:
+          schema:
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Token valide sans le droit submit ou read nécessaire.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ressource absente ou demande d'import/export appartenant à un autre producteur.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooLarge:
+      description: Corps ou fichier supérieur à 20 MiB.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMedia:
+      description: Type de contenu non pris en charge.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Authentification ou stockage indisponible. Aucun succès de traitement n'est annoncé.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    UuidV4:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+    Envelope:
+      type: object
+      required: [date, status, message, response]
+      properties:
+        date:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [success, error]
+        message:
+          type: string
+        response:
+          type: object
+    Error:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            status:
+              const: error
+    ReportStatus:
+      type: string
+      enum: [pending, obsolete, conflict]
+    Label:
+      type: object
+      additionalProperties: false
+      required: [isoCode, value]
+      properties:
+        isoCode:
+          type: string
+          minLength: 2
+          maxLength: 35
+        value:
+          type: string
+          minLength: 1
+          maxLength: 512
+    Point:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type:
+          const: Point
+        coordinates:
+          type: array
+          minItems: 2
+          maxItems: 2
+          prefixItems:
+            - type: number
+              minimum: -180
+              maximum: 180
+            - type: number
+              minimum: -90
+              maximum: 90
+    Position:
+      type: object
+      additionalProperties: false
+      required: [type, geometry]
+      properties:
+        type:
+          type: string
+          enum: [entrance, building, staircase identifier, unit identifier, utility service, postal delivery, parcel, segment, other]
+        geometry:
+          $ref: '#/components/schemas/Point'
+    ProposalChanges:
+      type: object
+      additionalProperties: false
+      not:
+        required: [labels, labelChanges]
+      properties:
+        updatedAt:
+          type: string
+          format: date-time
+          description: Date métier de l'objet proposée par le producteur ; indépendante de reportedAt et de la réception.
+        labels:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Label'
+        labelChanges:
+          type: object
+          maxProperties: 100
+          propertyNames:
+            minLength: 2
+            maxLength: 35
+          additionalProperties:
+            type: [string, 'null']
+            minLength: 1
+            maxLength: 512
+          description: Modification par langue. null retire la traduction ; les autres langues sont préservées. Exclusif de labels.
+        inseeCode:
+          type: string
+          pattern: '^[0-9A-Z]{5}$'
+        districtID:
+          $ref: '#/components/schemas/UuidV4'
+        mainToponymID:
+          $ref: '#/components/schemas/UuidV4'
+        secondaryToponymIDs:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/UuidV4'
+        number:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        suffix:
+          type: [string, 'null']
+          maxLength: 255
+        certified:
+          type: boolean
+        positions:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: Une position remplace la principale ; plusieurs remplacent l'ensemble. L'ordre est significatif.
+          items:
+            $ref: '#/components/schemas/Position'
+        geometry:
+          oneOf:
+            - $ref: '#/components/schemas/Point'
+            - type: 'null'
+        postalCodes:
+          type: array
+          maxItems: 1
+          items:
+            type: string
+            pattern: '^[0-9]{5}$'
+        historicalDistrictID:
+          oneOf:
+            - $ref: '#/components/schemas/UuidV4'
+            - type: 'null'
+        historicalInseeCode:
+          type: [string, 'null']
+          pattern: '^[0-9A-Z]{5}$'
+    ReportSubmission:
+      type: object
+      additionalProperties: false
+      required: [type, operation, targetId, districtId]
+      description: |
+        Aucun champ de source n'est accepté. Les clés de changes doivent être applicables
+        au type ciblé. district accepte labels, labelChanges, updatedAt, inseeCode et les liens historiques ;
+        toponym accepte labels, labelChanges, updatedAt, districtID, geometry et les liens historiques ;
+        address accepte les autres champs sauf inseeCode et geometry.
+        Les labels d'un district ou toponyme ne peuvent être vidés.
+        disable ne porte aucun changement. create/update portent au moins un changement.
+        La complétude métier d'une création est également contrôlée par le writer.
+      properties:
+        type:
+          type: string
+          enum: [district, toponym, address]
+        operation:
+          type: string
+          enum: [create, update, disable]
+        targetId:
+          $ref: '#/components/schemas/UuidV4'
+        districtId:
+          $ref: '#/components/schemas/UuidV4'
+        externalRef:
+          type: string
+          minLength: 1
+          maxLength: 255
+        author:
+          type: string
+          maxLength: 1024
+        reportedAt:
+          type: string
+          format: date-time
+          description: Date déclarée avec fuseau, indépendante de la réception.
+        changes:
+          $ref: '#/components/schemas/ProposalChanges'
+        positionMode:
+          type: string
+          enum: [main, all]
+          description: Déduit du nombre de positions. main exige exactement une position ; all exige au moins deux positions. Refusé sans positions ou pour un autre type d'objet.
+      allOf:
+        - if:
+            properties:
+              operation:
+                const: disable
+          then:
+            properties:
+              changes:
+                maxProperties: 0
+          else:
+            required: [changes]
+            properties:
+              changes:
+                minProperties: 1
+        - if:
+            properties:
+              type:
+                const: district
+          then:
+            properties:
+              changes:
+                propertyNames:
+                  enum: [labels, labelChanges, updatedAt, inseeCode, historicalDistrictID, historicalInseeCode]
+                properties:
+                  labels:
+                    minItems: 1
+          else:
+            if:
+              properties:
+                type:
+                  const: toponym
+            then:
+              properties:
+                changes:
+                  propertyNames:
+                    enum: [labels, labelChanges, updatedAt, districtID, geometry, historicalDistrictID, historicalInseeCode]
+                  properties:
+                    labels:
+                      minItems: 1
+            else:
+              properties:
+                changes:
+                  propertyNames:
+                    enum: [labels, labelChanges, updatedAt, districtID, mainToponymID, secondaryToponymIDs, number, suffix, certified, positions, postalCodes, historicalDistrictID, historicalInseeCode]
+        - if:
+            required: [positionMode]
+          then:
+            properties:
+              type:
+                const: address
+              changes:
+                required: [positions]
+            required: [changes]
+        - if:
+            required: [positionMode]
+            properties:
+              positionMode:
+                const: main
+          then:
+            properties:
+              changes:
+                properties:
+                  positions:
+                    maxItems: 1
+          else:
+            if:
+              required: [positionMode]
+              properties:
+                positionMode:
+                  const: all
+            then:
+              properties:
+                changes:
+                  properties:
+                    positions:
+                      minItems: 2
+    ReportRecord:
+      type: object
+      required: [id, importId, sourceId, type, targetId, districtId, operation, status, revision, changes, base, proposal, receivedAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidV4'
+        importId:
+          $ref: '#/components/schemas/UuidV4'
+        sourceId:
+          type: string
+          description: Producteur imposé à la réception, indépendant du secret renouvelable.
+        type:
+          type: string
+          enum: [district, toponym, address]
+        targetId:
+          $ref: '#/components/schemas/UuidV4'
+        districtId:
+          $ref: '#/components/schemas/UuidV4'
+        operation:
+          type: string
+          enum: [create, update, disable]
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        revision:
+          type: integer
+          minimum: 1
+        changes:
+          $ref: '#/components/schemas/ProposalChanges'
+        base:
+          type: [object, 'null']
+          additionalProperties: true
+        proposal:
+          type: [object, 'null']
+          additionalProperties: true
+        author:
+          type: [string, 'null']
+        externalRef:
+          type: [string, 'null']
+        reportedAt:
+          type: [string, 'null']
+          format: date-time
+        receivedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        positionMode:
+          type: [string, 'null']
+          enum: [main, all, null]
+    ImportJob:
+      type: object
+      required: [id, sourceId, format, status, total, accepted, errors, receivedAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidV4'
+        sourceId:
+          type: string
+        format:
+          type: string
+          enum: [csv, json, ndjson]
+        status:
+          type: string
+          enum: [pending, processing, success, partial, error]
+        total:
+          type: integer
+          minimum: 0
+        accepted:
+          type: integer
+          minimum: 0
+        errors:
+          type: array
+          items:
+            type: object
+            required: [row, code, message]
+            properties:
+              row:
+                type: integer
+              code:
+                type: string
+              message:
+                type: string
+        receivedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
