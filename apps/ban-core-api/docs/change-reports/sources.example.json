@@ -1,0 +1,12 @@
+[
+  { "id": "demo-01", "label": "Producteur fictif 01", "permissions": ["submit", "read"] },
+  { "id": "demo-02", "label": "Producteur fictif 02", "permissions": ["submit", "read"] },
+  { "id": "demo-03", "label": "Producteur fictif 03", "permissions": ["submit", "read"] },
+  { "id": "demo-04", "label": "Producteur fictif 04", "permissions": ["submit", "read"] },
+  { "id": "demo-05", "label": "Producteur fictif 05", "permissions": ["submit", "read"] },
+  { "id": "demo-06", "label": "Producteur fictif 06", "permissions": ["submit", "read"] },
+  { "id": "demo-07", "label": "Producteur fictif 07", "permissions": ["submit", "read"] },
+  { "id": "demo-08", "label": "Producteur fictif 08", "permissions": ["submit", "read"] },
+  { "id": "demo-09", "label": "Producteur fictif 09", "permissions": ["submit", "read"] },
+  { "id": "demo-10", "label": "Producteur fictif 10", "permissions": ["submit", "read"] }
+]
