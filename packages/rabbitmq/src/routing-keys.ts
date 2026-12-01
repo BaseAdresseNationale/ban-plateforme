@@ -10,6 +10,9 @@ export const routingKeys = {
   exportRequested: 'export.requested',
   exportCompleted: 'export.completed',
   exportFailed: 'export.failed',
+  reportImportRequested: 'report.import.requested',
+  reportParsed: 'report.parsed',
+  reportExportRequested: 'report.export.requested',
   retryAll: '#',
   deadLetterAll: '#',
 } as const
