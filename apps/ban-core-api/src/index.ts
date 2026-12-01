@@ -11,6 +11,7 @@ import { ChangeReportRepository, pgPool } from '@ban/api';
 import { parseBalForBan } from './parseBalForBan.js';
 import { publications, rabbitmqConfig } from './rabbitmq.config.js';
 import { setRabbitMqBroker } from './rabbitmq.broker.js';
+import { createReportDemoRouter, demoPrefix } from './demo/router.js';
 
 import dataRoutes from './routes/data/index.js';
 import reportRoutes from './routes/reports/index.js';
@@ -26,6 +27,12 @@ const host = process.env.HOST || '0.0.0.0';
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>;
 
 const authenticateReports = createReportAuthenticator(pgPool);
+app.use(demoPrefix, createReportDemoRouter({
+  enabled: process.env.REPORT_DEMO_ENABLED === 'true',
+  authenticate: authenticateReports,
+  sql: pgPool,
+  exportDirectory: process.env.EXPORT_OUTPUT_DIR,
+}));
 app.use('/api/change-reports', createChangeReportRouter({
   repository: new ChangeReportRepository(pgPool), authenticate: authenticateReports, sql: pgPool,
 }));
