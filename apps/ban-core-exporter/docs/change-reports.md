@@ -108,3 +108,21 @@ la préparation des tests sur cette instance.
 # Après préparation de l'instance jetable et des variables de test explicites.
 pnpm --filter @ban/ban-core-exporter test:reports:postgres
 ```
+
+## Parcours complet isolé
+
+`tests/contracts/change-reports.pipeline.mts` démarre quatre processus compilés
+(API, parser, writer de signalements et exporter), ainsi que deux conteneurs PostgreSQL
+et RabbitMQ propres au test. Les ports sont éphémères et liés à la boucle locale.
+Le test reprend la BAL Cocorico et ses sept signalements, vérifie la réception JSON,
+l'obsolescence automatique et le réimport d'un DIFF sous une autre source authentifiée.
+Il arrête ses seuls processus et supprime ses seuls conteneurs, volumes et fichiers.
+Il exige Node.js 24, Docker, les dépendances installées et un checkout sans `.env` personnel.
+
+```sh
+# Compiler les services et leurs dépendances depuis la racine du dépôt.
+pnpm build
+
+# Exécuter explicitement le parcours réel sur des ressources créées pour ce test.
+RUN_REPORT_PIPELINE_TESTS=1 pnpm exec tsx tests/contracts/change-reports.pipeline.mts
+```

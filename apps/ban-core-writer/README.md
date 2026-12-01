@@ -10,7 +10,7 @@ de traiter uniquement les signalements, sans connexion MongoDB obligatoire.
 Utiliser Node.js 24 et pnpm 10.12.4. La migration additive `0015_change_reports` est requise,
 après les migrations précédentes de la branche. Vérifier la destination PostgreSQL avant
 toute migration selon la procédure du package Prisma ; aucun bootstrap ou reset implicite.
-L'API HTTP et le provisionnement des tokens nécessitent un raccordement distinct du worker.
+Les producteurs et empreintes de tokens sont provisionnés par l'outil de `ban-core-api`.
 
 ```sh
 # Générer le client Prisma depuis le schéma, sans connexion métier.
@@ -28,9 +28,12 @@ Variables requises : `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`
 `RABBITMQ_PASSWORD`. Le vhost utilisé est `/`. Le pool PostgreSQL du package Prisma est
 réutilisé ; le worker n'ajoute pas de connexion globale indépendante.
 
-Le parser et le writer communiquent via RabbitMQ. Le dépôt HTTP et les exports dédiés
-nécessitent leurs propres raccordements. Le [format CSV](../ban-core-api/docs/change-reports/csv.md)
-est disponible pour les contributions normalisées.
+Pour les imports et exports, démarrer également `ban-core-api`, `bal-parser` et
+`ban-core-exporter` avec leurs configurations explicites et le même broker/base.
+Le lancement de ces services historiques conserve leur configuration habituelle.
+Voir les [routes HTTP](../ban-core-api/docs/change-reports/api.md), le
+[format CSV](../ban-core-api/docs/change-reports/csv.md) et les
+[exports dédiés](../ban-core-exporter/docs/change-reports.md).
 
 ## Traitement et reprises
 
@@ -95,6 +98,8 @@ pnpm --filter @ban/ban-core-writer test
 # Qualifier migration, fixtures CSV, persistance et réévaluation sur PostgreSQL jetable.
 pnpm --filter @ban/ban-core-writer test:reports:postgres
 
+# Après construction : qualifier les quatre services avec PostgreSQL et RabbitMQ jetables.
+RUN_REPORT_PIPELINE_TESTS=1 pnpm exec tsx tests/contracts/change-reports.pipeline.mts
 ```
 
 ## Tests de la persistance BAL
