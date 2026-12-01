@@ -1,29 +1,19 @@
 export {
   RABBITMQ_VHOST,
+  type RabbitMqConnectionConfig,
   connectionConfig,
   getRabbitMqConnectionConfig,
-  type RabbitMqConnectionConfig,
-} from './config.js';
-
+} from './config.js'
+export {
+  FatalMessageError,
+  RetryableMessageError,
+} from './errors.js'
 export {
   RABBITMQ_EXCHANGES,
+  type RabbitMqExchangeName,
   exchangesConfig,
   rabbitExchanges,
-  type RabbitMqExchangeName,
-} from './exchanges.js';
-
-export {
-  RABBITMQ_QUEUES,
-  rabbitQueues,
-  type RabbitMqQueueName,
-} from './queues.js';
-
-export {
-  RABBITMQ_ROUTING_KEYS,
-  routingKeys,
-  type RabbitMqRoutingKey,
-} from './routing-keys.js';
-
+} from './exchanges.js'
 export {
   deadLetterQueueOptions,
   publishOptions,
@@ -32,13 +22,18 @@ export {
   retryPolicy,
   retryQueueOptions,
   subscriptionDefaults,
-} from './policies.js';
-
+} from './policies.js'
+export { PublicationFailed, type PublishBroker, publishConfirmed } from './publish-confirmed.js'
 export {
-  FatalMessageError,
-  RetryableMessageError,
-} from './errors.js';
-
+  RABBITMQ_QUEUES,
+  type RabbitMqQueueName,
+  rabbitQueues,
+} from './queues.js'
+export {
+  RABBITMQ_ROUTING_KEYS,
+  type RabbitMqRoutingKey,
+  routingKeys,
+} from './routing-keys.js'
 export type {
   RabbitMqBindingConfig,
   RabbitMqBrokerConfig,
@@ -46,4 +41,4 @@ export type {
   RabbitMqQueueConfig,
   RabbitMqServiceName,
   RabbitMqSubscriptionConfig,
-} from './types.js';
+} from './types.js'

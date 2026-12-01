@@ -10,11 +10,13 @@ export const routingKeys = {
   exportRequested: 'export.requested',
   exportCompleted: 'export.completed',
   exportFailed: 'export.failed',
+  reportImportRequested: 'report.import.requested',
+  reportParsed: 'report.parsed',
+  reportExportRequested: 'report.export.requested',
   retryAll: '#',
   deadLetterAll: '#',
-} as const;
+} as const
 
-export const RABBITMQ_ROUTING_KEYS = routingKeys;
+export const RABBITMQ_ROUTING_KEYS = routingKeys
 
-export type RabbitMqRoutingKey =
-  typeof routingKeys[keyof typeof routingKeys];
+export type RabbitMqRoutingKey = (typeof routingKeys)[keyof typeof routingKeys]

@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "test:prisma": "tsx  --env-file=../../.env src/test/prisma-test.ts",
     "dev": "tsx watch src/index.ts || true",
     "build": "tsc --project tsconfig.json"
   },
   "dependencies": {
+    "@ban/prisma-client": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "@ban/config": "workspace:*",
     "@ban/api": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
