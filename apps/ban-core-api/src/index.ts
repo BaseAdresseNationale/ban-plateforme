@@ -6,6 +6,7 @@ import express from 'express';
 import multer from 'multer';
 
 import { logger } from '@ban/tools';
+import { ChangeReportRepository, pgPool } from '@ban/api';
 
 import { parseBalForBan } from './parseBalForBan.js';
 import { publications, rabbitmqConfig } from './rabbitmq.config.js';
@@ -13,12 +14,24 @@ import { setRabbitMqBroker } from './rabbitmq.broker.js';
 
 import dataRoutes from './routes/data/index.js';
 import reportRoutes from './routes/reports/index.js';
+import { createReportAuthenticator } from './routes/change-reports/auth.js';
+import { createReportExportRouter } from './routes/change-reports/exports.js';
+import { createChangeReportRouter } from './routes/change-reports/router.js';
 
 const upload = multer({ dest: 'uploads/' });
 const app = express();
-const port = process.env.PORT || 3000;
+const port = Number(process.env.PORT || 3000);
+const host = process.env.HOST || '0.0.0.0';
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>;
+
+const authenticateReports = createReportAuthenticator(pgPool);
+app.use('/api/change-reports', createChangeReportRouter({
+  repository: new ChangeReportRepository(pgPool), authenticate: authenticateReports, sql: pgPool,
+}));
+app.use('/api/data/change-reports', createReportExportRouter({
+  sql: pgPool, authenticate: authenticateReports,
+}));
 
 app.use(express.json({limit: '20mb'}))
 
@@ -123,7 +136,7 @@ app.post('/bal/text', express.text(), async (req, res) => {
   }
 });
 
-app.listen(port, async () => {
+app.listen(port, host, async () => {
   try {
     broker = await rascal.BrokerAsPromised.create(rabbitmqConfig);
     setRabbitMqBroker(broker);

@@ -38,6 +38,7 @@ export {
   FatalMessageError,
   RetryableMessageError,
 } from './errors.js';
+export { publishConfirmed, PublicationFailed, type PublishBroker } from './publish-confirmed.js';
 
 export type {
   RabbitMqBindingConfig,

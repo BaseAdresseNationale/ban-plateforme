@@ -6,11 +6,13 @@
   "files": ["dist"],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "papaparse": "^5.4.1",
     "rascal": "^20.1.1",
     "uuid": "^9.0.0"
