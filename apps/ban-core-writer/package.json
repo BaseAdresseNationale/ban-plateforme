@@ -7,6 +7,10 @@
     "dist"
   ],
   "scripts": {
+    "dev:reports": "tsx watch src/reports/main.ts",
+    "start:reports": "node dist/reports/main.js",
+    "test": "vitest run",
+    "test:reports:postgres": "tsx src/reports/reports.postgres-test.ts",
     "test:prisma": "tsx  --env-file=../../.env src/test/prisma-test.ts",
     "dev": "tsx watch src/index.ts || true",
     "build": "tsc --project tsconfig.json",
