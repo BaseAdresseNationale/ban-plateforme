@@ -8,6 +8,7 @@
     "dev": "tsup src/index.ts --format esm --dts --watch"
   },
   "dependencies": {
+    "@ban/shared-lib": "workspace:*",
     "@ban/config": "workspace:*",
     "@ban/prisma-client": "workspace:*",
     "@ban/tools": "workspace:*",

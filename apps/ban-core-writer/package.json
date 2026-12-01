@@ -13,6 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ban/prisma-client": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "@ban/config": "workspace:*",
     "@ban/api": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
