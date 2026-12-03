@@ -2,25 +2,26 @@ import { resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
-import { createGazetteer } from '@ban-team/gazetteer'
-import rascal from 'rascal'
-
-import { type BalMessage, type BalRow, publishConfirmed, retryPolicy } from '@ban/rabbitmq'
+import type { BalMessage, BalRow } from '@ban/rabbitmq'
 
 import { getCoordinates } from './coordinates.js'
-import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
+import { getGazetteerConfig, loadGazetteerEnvironment } from './gazetteer-config.js'
+import { prepareGazetteer } from './gazetteer-setup.js'
 
 const lookupConcurrency = 16
 
-const gazetteerOptions = {
-  dbPath: './data/gazetteer.sqlite',
-  cacheEnabled: true,
-  cacheSize: 100,
-}
-
 export async function startOldDistrict() {
+  const config = await prepareGazetteerOnStartup()
+  const { createGazetteer } = await import('@ban-team/gazetteer')
+  const gazetteer = await createGazetteer({
+    dbPath: config.dbPath,
+    cacheEnabled: true,
+    cacheSize: 100,
+  })
+  const { default: rascal } = await import('rascal')
+  const { publishConfirmed, retryPolicy } = await import('@ban/rabbitmq')
+  const { publications, rabbitmqConfig, subscriptions } = await import('./rabbitmq.config.js')
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
-  const gazetteer = await createGazetteer(gazetteerOptions)
   const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
   subscription.on('message', async (_message, content: BalMessage, ackOrNack) => {
@@ -71,6 +72,18 @@ export async function startOldDistrict() {
   })
 
   console.log('[old-district] En écoute...')
+}
+
+async function prepareGazetteerOnStartup() {
+  try {
+    loadGazetteerEnvironment()
+    const config = getGazetteerConfig()
+    await prepareGazetteer(config)
+    return config
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Préparation du Gazetteer impossible')
+    throw error
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
