@@ -53,6 +53,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma client
+        env:
+          PG_URL: postgresql://127.0.0.1:1/ban_ci
+        run: pnpm db:generate
+
       - name: Build all packages
         run: pnpm --filter "./packages/**" run build
 
