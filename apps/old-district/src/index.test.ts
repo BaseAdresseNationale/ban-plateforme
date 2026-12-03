@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,6 +17,7 @@ type Handler = (
 const mocks = vi.hoisted(() => ({
   on: vi.fn<(event: string, handler: Handler) => void>(),
   find: vi.fn(),
+  validate: vi.fn(),
   publish: vi.fn(),
 }))
 vi.mock('rascal', () => ({
@@ -24,6 +30,11 @@ vi.mock('rascal', () => ({
 vi.mock('@ban-team/gazetteer', () => ({
   createGazetteer: async () => ({ find: mocks.find }),
 }))
+vi.mock('./gazetteer-config.js', () => ({
+  loadGazetteerEnvironment: vi.fn(),
+  getGazetteerConfig: () => ({ dbPath: 'synthetic.sqlite', downloadMode: 'never' }),
+}))
+vi.mock('./gazetteer-data.js', () => ({ validateGazetteer: mocks.validate }))
 vi.mock('./rabbitmq.config.js', () => ({
   rabbitmqConfig: {},
   subscriptions: { balToOldDistrict: 'input' },
@@ -34,6 +45,7 @@ describe('old-district message completion', () => {
   beforeEach(() => {
     vi.resetModules()
     mocks.on.mockReset()
+    mocks.validate.mockReset().mockResolvedValue(undefined)
     mocks.find
       .mockReset()
       .mockResolvedValue({ communeAncienne: { nom: 'Commune fictive', code: '00000' } })
@@ -131,4 +143,32 @@ describe('old-district message completion', () => {
     expect(ack.mock.calls[0][0].message).toBe('Old-district processing failed')
     expect(mocks.publish).not.toHaveBeenCalled()
   })
+})
+
+it('startup reports missing Gazetteer before importing RabbitMQ or native Gazetteer', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gazetteer-start-'))
+  try {
+    const dbPath = path.join(dir, 'absent.sqlite')
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', fileURLToPath(new URL('./index.ts', import.meta.url))],
+      {
+        env: {
+          PATH: process.env.PATH,
+          CI: 'true',
+          NODE_ENV: 'production',
+          GAZETTEER_DB_PATH: dbPath,
+        },
+        encoding: 'utf8',
+        timeout: 10000,
+      },
+    )
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, /fichier Gazetteer est absent/)
+    assert.match(result.stderr, /gazetteer:setup/)
+    assert.ok(result.stderr.includes(dbPath))
+    assert.doesNotMatch(result.stderr, /RABBITMQ_HOST|En écoute|bindings file/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
