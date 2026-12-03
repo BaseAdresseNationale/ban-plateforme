@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+
+import { GazetteerDataError, validateGazetteer } from './gazetteer-data.js'
+import { createFixture } from './test-support/fixture.js'
+
+test('missing files are diagnosed without creating SQLite files', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gazetteer-check-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await assert.rejects(
+    validateGazetteer(path.join(dir, 'missing.sqlite')),
+    (error) => error instanceof GazetteerDataError && error.reason === 'missing',
+  )
+  assert.deepEqual(await readdir(dir), [])
+})
+
+test('real Keyv SQLite fixture is checked read-only with optional SHA-256', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gazetteer-check-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'reference.sqlite')
+  createFixture(file)
+  const before = await readFile(file)
+  await validateGazetteer(file, createHash('sha256').update(before).digest('hex'))
+  assert.deepEqual(await readFile(file), before)
+  await assert.rejects(validateGazetteer(file, '0'.repeat(64)), /SHA-256/)
+})
+
+test('empty, HTML, unrelated SQLite and invalid contours are rejected', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gazetteer-check-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  for (const [name, content] of [
+    ['empty', ''],
+    ['html', '<html>Erreur</html>'],
+  ]) {
+    const file = path.join(dir, name)
+    await writeFile(file, content)
+    await assert.rejects(
+      validateGazetteer(file),
+      (error) => error instanceof GazetteerDataError && error.reason === 'invalid',
+    )
+  }
+  const unrelated = path.join(dir, 'unrelated.sqlite')
+  const db = new DatabaseSync(unrelated)
+  db.exec('CREATE TABLE other (id TEXT)')
+  db.close()
+  await assert.rejects(validateGazetteer(unrelated), /invalide/)
+  const file = path.join(dir, 'reference.sqlite')
+  createFixture(file)
+  const invalid = new DatabaseSync(file)
+  invalid.prepare('DELETE FROM keyv WHERE key = ?').run('keyv:item_0')
+  invalid.close()
+  await assert.rejects(validateGazetteer(file), /invalide/)
+})
