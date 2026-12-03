@@ -2,6 +2,14 @@
 
 <!-- Personnaliser, conserver les modèles précédents ; si inconnu, demander sans bloquer, sinon « non précisé ». Retirer sans IA. -->
 <!-- Adapter la trame, supprimer les sections inutiles et remplacer les indications. -->
+<!-- Titre GitHub, à saisir dans le champ titre : conserver le préfixe et l’identifiant du lot, puis nommer le service et son rôle lorsqu’un service précis est concerné.
+Exemples :
+Refonte Step 18.0.1 — Consignes pour agent IA
+Refonte Step 18.A.1 — ban-core-api : santé du système
+Refonte Step 18.E.1 — Fonctionnalité « Signalement » : contrats partagés et stockage
+Refonte Step 18.E.3 — Fonctionnalité « Signalement » : ban-core-writer — persistance et réévaluation
+Numérotation des stacks : voir AGENTS.md à la racine.
+-->
 <!-- Nommer le composant livré et son rôle en une phrase. -->
 
 ### Proposition
@@ -32,6 +40,7 @@
 ### Ordre de relecture
 
 <!-- Commits ou fichiers, dans l'ordre, avec leur rôle. -->
+<!-- Pour une stack : lier les PR prérequises, préciser leurs branches et la branche cible, puis l’ordre réel de fusion. Distinguer les stacks parallèles des étages successifs ; ajouter un graphe si utile. -->
 
 ### Limites
 
