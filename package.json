@@ -38,7 +38,8 @@
     "check": "biome check",
     "check:fix": "biome check --write",
     "check:changed": "biome ci --changed --no-errors-on-unmatched",
-    "test:quality": "node --test scripts/quality/biome.test.mjs"
+    "test:quality": "node --test scripts/quality/biome.test.mjs",
+    "test:dev-start": "node --test scripts/dev-start.test.mjs scripts/load-env.test.mjs scripts/run-artifacts.test.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

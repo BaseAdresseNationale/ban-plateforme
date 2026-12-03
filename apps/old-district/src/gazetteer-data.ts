@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { lstat } from 'node:fs/promises'
+import { constants, createReadStream } from 'node:fs'
+import { access, lstat } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 
 export class GazetteerDataError extends Error {
@@ -14,7 +14,12 @@ export class GazetteerDataError extends Error {
 
 function readValue(raw: unknown): unknown {
   if (typeof raw !== 'string') throw new Error('Valeur Keyv absente.')
-  const record = JSON.parse(raw)
+  let record: { value?: unknown; expires?: unknown } | null
+  try {
+    record = JSON.parse(raw)
+  } catch {
+    throw new Error('Valeur Keyv non JSON.')
+  }
   if (!record || (record.expires !== null && record.expires !== undefined)) {
     throw new Error('Référentiel temporaire ou incompatible.')
   }
@@ -49,6 +54,7 @@ export async function validateGazetteer(dbPath: string, sha256?: string): Promis
         'Le chemin doit désigner un fichier SQLite régulier non vide.',
       )
     }
+    await access(dbPath, constants.R_OK)
   } catch (error) {
     if (error instanceof GazetteerDataError) throw error
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
