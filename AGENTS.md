@@ -1,8 +1,10 @@
-# Consignes communes
+# Consignes pour agent IA
 
 ## Livraison
 
 - PR : fonctionnalité utilisée, tests et documentation ; nommer le composant et son rôle, suivre le [modèle](.github/pull_request_template.md), sections utiles seulement, accessibles aux débutants. Justifier les adaptations entre services ; séparer les nettoyages indépendants.
+- Titre de PR : conserver le préfixe et l’identifiant du lot ; nommer le service par son nom technique lorsqu’un service précis est concerné. Pour un chantier organisé autour d’une fonctionnalité, utiliser `Fonctionnalité « Nom » : service — rôle` ; omettre le service pour un socle partagé.
+- Numérotation de la refonte : socles communs en `.0.1`, `.0.2`, etc. ; une lettre par stack parallèle, puis un numéro par étage dépendant (`18.A.1` et `18.B.1` parallèles, `18.E.1` → `18.E.2` successives). Indiquer les PR prérequises et leurs branches, ainsi que l’ordre réel de fusion, dans le descriptif.
 - PR assistée par IA : première ligne italique, outil/éditeur et modèles/versions réellement utilisés, précédents conservés. Si inconnus, demander à l’utilisateur sans bloquer le travail ; à défaut « non précisé », jamais deviner.
 - Commits atomiques avec tests/documentation, vérifiés sur leur propre contenu : `type(périmètre): sujet` en français, identifiant de lot conservé ; ne pas harmoniser rétroactivement les messages.
 - Logique métier dans son service ; partage uniquement pour des consommateurs identifiés.
