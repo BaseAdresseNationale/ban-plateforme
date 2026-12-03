@@ -15,6 +15,29 @@ l'environnement. `GAZETTEER_DB_PATH` désigne le fichier ; les chemins relatifs
 sont résolus depuis la racine du service, indépendamment du répertoire courant.
 Par défaut : `apps/old-district/data/gazetteer.sqlite`.
 
+En exécution autonome hors du monorepo, fournir l'environnement au processus
+ou utiliser l'option Node `--env-file=/chemin/absolu/config.env`. Le service ne
+charge pas automatiquement un `.env` trouvé dans le répertoire courant.
+
+## Configuration
+
+Les options peuvent être renseignées dans le `.env` racine, dans l'environnement
+de la CI ou dans `env_file`/`environment` en Docker. L'environnement fourni au
+processus prime sur le `.env`.
+
+| Variable | Valeur par défaut et rôle |
+| --- | --- |
+| `GAZETTEER_DB_PATH` | `data/gazetteer.sqlite`, relatif à la racine du service ; un chemin absolu est accepté. Le chemin doit désigner un fichier régulier, sans lien symbolique. |
+| `GAZETTEER_DOWNLOAD_URL` | `https://adresse.data.gouv.fr/data/db/gazetteer/2024/gazetteer.sqlite` ; URL directe HTTP(S), sans identifiants intégrés. Une URL signée est possible ; sa query n'est pas journalisée. |
+| `GAZETTEER_DOWNLOAD_MODE` | `ask` en terminal interactif, `never` en CI/sans terminal. Une valeur explicite prend la priorité. |
+| `GAZETTEER_DOWNLOAD_TIMEOUT_MS` | `600000` (10 minutes) pour le téléchargement, y compris le flux du corps HTTP. Entier entre 1 et 2147483647. |
+| `GAZETTEER_SHA256` | Facultatif ; empreinte hexadécimale de 64 caractères, vérifiée sur la base existante et après téléchargement. |
+
+Le mode CI est activé si `CI` est renseigné, sauf valeurs `false` ou `0`.
+Une interaction exige un terminal sur l'entrée standard et la sortie d'erreur.
+Le volume annoncé avant confirmation est indicatif pour la source officielle ;
+celui d'un miroir personnalisé n'est pas connu avant la connexion.
+
 Le contrôle ouvre SQLite en lecture seule et vérifie l'index, les contours et,
 si `GAZETTEER_SHA256` est renseigné, l'empreinte du fichier. Il ne crée ni ne
 répare de base. Le service initialise le Gazetteer avant de se connecter à
@@ -42,12 +65,80 @@ est effectué en flux dans un dossier temporaire voisin ; validation puis
 installation seulement si le fichier est exploitable. Un échec conserve la
 base existante et supprime les temporaires de cette exécution.
 
+Arrêter `old-district` avant de remplacer son référentiel, puis le redémarrer :
+l'index et le cache en mémoire ne sont pas rechargés à chaud. Une base valide
+n'est jamais mise à jour automatiquement, même si le contenu de l'URL change.
+
+```sh
+# Remplacer explicitement la base, après arrêt du service, avec validation avant installation.
+GAZETTEER_DOWNLOAD_MODE=always pnpm --filter @ban/old-district gazetteer:setup --replace
+```
+
+Une coupure brutale du processus ou de la machine peut laisser un dossier
+`.gazetteer-download-*` voisin. Il n'est jamais utilisé comme base ; le supprimer
+manuellement après avoir vérifié qu'aucune préparation n'est en cours.
+
+## CI et déploiement
+
+```sh
+# Utiliser un emplacement conservé par le cache CI, puis autoriser sa préparation.
+GAZETTEER_DB_PATH=/chemin/absolu/cache/gazetteer.sqlite \
+  GAZETTEER_DOWNLOAD_MODE=always \
+  pnpm --filter @ban/old-district gazetteer:setup
+
+# Vérifier ensuite ce même fichier sans aucun téléchargement.
+GAZETTEER_DB_PATH=/chemin/absolu/cache/gazetteer.sqlite \
+  GAZETTEER_DOWNLOAD_MODE=never \
+  pnpm --filter @ban/old-district gazetteer:check
+```
+
+Pour une base préinstallée, conserver `never` et renseigner son chemin. Mettre
+le millésime et, si elle est utilisée, l'empreinte dans la clé du cache CI.
+`--check` ne télécharge et ne remplace jamais de fichier, quel que soit le mode.
+Il termine avec le code `1` si les données sont absentes ou invalides.
+
 `pnpm dev` prépare le Gazetteer au premier plan avant de lancer les
 consommateurs. Si la préparation échoue, seul `old-district` est exclu du
 lancement. Préparer ensuite les données et relancer ce service explicitement.
 Les lanceurs d'artefacts utilisent la même commande compilée : stockage
 persistant dans `.data/old-district` en local, volume Docker nommé monté sur
 `/app/data`. Ces données survivent au remplacement de `.services`.
+
+En mode artefacts local, le chemin par défaut est
+`<racine du dépôt>/.data/old-district/gazetteer.sqlite`. Pour un chemin personnalisé,
+préférer un chemin absolu hors de `.services`, qui est recréé à chaque lancement.
+Un chemin relatif personnalisé reste relatif à la racine du service extrait.
+
+En mode artefacts Docker, `compose.override.yml` est copié par les workflows
+existants et ajoute le volume `old-district-gazetteer` au projet Compose. La
+préparation s'exécute dans un conteneur temporaire, sans démarrer RabbitMQ. Les
+variables Gazetteer du lanceur priment sur celles du fichier d'environnement.
+Conserver le chemin de base sous `/app/data` pour bénéficier de ce volume ;
+adapter le montage si le chemin change. En utilisation directe d'une image,
+monter également un volume persistant et accessible à l'utilisateur du conteneur.
+
+Les archives contiennent la commande compilée :
+
+```sh
+# Depuis la racine d'un service extrait, vérifier les données sans tsx ni outils de développement.
+node dist/gazetteer-cli.js --check
+
+# Préparer une base manquante sans terminal, sans connexion à RabbitMQ.
+GAZETTEER_DOWNLOAD_MODE=always node dist/gazetteer-cli.js
+```
+
+`pnpm dev:all` et les lancements isolés ne passent pas par la préparation globale.
+Exécuter `gazetteer:setup` avant de démarrer ces consommateurs ; le service
+conserve dans tous les cas son contrôle au démarrage.
+
+Le mode dégradé ne suit pas les communes incomplètes et n'organise pas leur
+retraitement. PostgreSQL/PostGIS et le rattrapage relèvent de chantiers distincts.
+
+## Vérification
+
+Installer les dépendances avec `pnpm install --frozen-lockfile`, y compris le
+module natif SQLite utilisé par la bibliothèque Gazetteer. Construire d'abord
+`@ban/rabbitmq` si les packages partagés n'ont pas encore été compilés.
 
 ```sh
 # Tester les politiques et validations sans réseau ni services externes.
