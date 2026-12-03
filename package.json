@@ -39,6 +39,7 @@
     "check:fix": "biome check --write",
     "check:changed": "biome ci --changed --no-errors-on-unmatched",
     "test:quality": "node --test scripts/quality/biome.test.mjs",
+    "test:dev-start": "node --test scripts/dev-start.test.mjs scripts/load-env.test.mjs scripts/run-artifacts.test.mjs",
     "env:setup": "node scripts/env-setup.mjs",
     "test:env": "node --test scripts/env-setup.test.mjs scripts/load-env.test.mjs"
   },

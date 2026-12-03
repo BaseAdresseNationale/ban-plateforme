@@ -1,17 +1,20 @@
 import { getGazetteerConfig, loadGazetteerEnvironment } from './gazetteer-config.js'
-import { preparationError, validateGazetteer } from './gazetteer-data.js'
+import { prepareGazetteer } from './gazetteer-setup.js'
 
 try {
-  if (process.argv.slice(2).some((arg) => arg !== '--check')) {
-    throw new Error('Utilisation : gazetteer:setup [--check]')
+  const args = process.argv.slice(2)
+  if (
+    args.some((arg) => !['--check', '--replace'].includes(arg)) ||
+    (args.includes('--check') && args.includes('--replace'))
+  ) {
+    throw new Error('Utilisation : gazetteer:setup [--check | --replace]')
   }
   loadGazetteerEnvironment()
   const config = getGazetteerConfig()
-  try {
-    await validateGazetteer(config.dbPath, config.sha256)
-  } catch (error) {
-    throw preparationError(config.dbPath, (error as Error).message)
-  }
+  await prepareGazetteer(config, {
+    checkOnly: args.includes('--check'),
+    replace: args.includes('--replace'),
+  })
   console.log(`[old-district] Gazetteer prêt : ${config.dbPath}`)
 } catch (error) {
   console.error(

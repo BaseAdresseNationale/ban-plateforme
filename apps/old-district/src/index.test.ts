@@ -17,7 +17,7 @@ type Handler = (
 const mocks = vi.hoisted(() => ({
   on: vi.fn<(event: string, handler: Handler) => void>(),
   find: vi.fn(),
-  validate: vi.fn(),
+  prepare: vi.fn(),
   publish: vi.fn(),
 }))
 vi.mock('rascal', () => ({
@@ -34,7 +34,7 @@ vi.mock('./gazetteer-config.js', () => ({
   loadGazetteerEnvironment: vi.fn(),
   getGazetteerConfig: () => ({ dbPath: 'synthetic.sqlite', downloadMode: 'never' }),
 }))
-vi.mock('./gazetteer-data.js', () => ({ validateGazetteer: mocks.validate }))
+vi.mock('./gazetteer-setup.js', () => ({ prepareGazetteer: mocks.prepare }))
 vi.mock('./rabbitmq.config.js', () => ({
   rabbitmqConfig: {},
   subscriptions: { balToOldDistrict: 'input' },
@@ -45,7 +45,7 @@ describe('old-district message completion', () => {
   beforeEach(() => {
     vi.resetModules()
     mocks.on.mockReset()
-    mocks.validate.mockReset().mockResolvedValue(undefined)
+    mocks.prepare.mockReset().mockResolvedValue(undefined)
     mocks.find
       .mockReset()
       .mockResolvedValue({ communeAncienne: { nom: 'Commune fictive', code: '00000' } })
