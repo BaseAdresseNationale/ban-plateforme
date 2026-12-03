@@ -106,6 +106,27 @@ Ce script :
 - démarre Postgres, Mongo, RabbitMQ, RustFS, pgAdmin et Mongo-Express,
 - lance **toutes les apps Node** en mode `dev` avec hot-reload.
 
+Avant le lancement des consommateurs, `old-district` vérifie son référentiel
+Gazetteer. S'il manque, un terminal interactif propose de télécharger le fichier
+SQLite du millésime 2024 (environ 370 Mo). En CI ou sans terminal, le
+téléchargement doit être autorisé explicitement avec
+`GAZETTEER_DOWNLOAD_MODE=always` ; sinon seul `old-district` est écarté du
+lancement, avec un avertissement sur les résultats partiels possibles.
+
+Pour préparer les données séparément, sans démarrer l'infrastructure :
+
+```sh
+# Vérifier ou préparer le référentiel ; demande confirmation en terminal.
+pnpm --filter @ban/old-district gazetteer:setup
+
+# Contrôler une base fournie, sans téléchargement ni connexion à RabbitMQ.
+pnpm --filter @ban/old-district gazetteer:check
+```
+
+Chemin, URL directe, politique de téléchargement, délai et empreinte SHA-256
+peuvent être configurés dans `.env`. Voir le [guide old-district](apps/old-district/README.md)
+pour la configuration CI, les volumes et le remplacement explicite du référentiel.
+
 ### 🔁 Démarrage quotidien (workflow développeur)
 
 Pour travailler chaque jour sur la BAN Platform :
@@ -130,7 +151,8 @@ Pour travailler chaque jour sur la BAN Platform :
 
 C’est tout 🎉
 
-> Si la base est déjà initialisée, **aucune autre action n’est nécessaire**. Le script `pnpm dev` démarre automatiquement toute l’infra + les services en hot-reload.
+> Si la base est déjà initialisée et le Gazetteer préparé, aucune autre action
+> n’est nécessaire. Le script `pnpm dev` démarre l’infra et les services en hot-reload.
 
 ## 5. 🗄️ Initialiser la base BAN *(première installation uniquement)*
 
