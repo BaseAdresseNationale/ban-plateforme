@@ -2,7 +2,7 @@ import type { BalMessage } from '@ban/rabbitmq'
 
 import { getCoordinates } from './coordinates.js'
 import { getGazetteerConfig, loadGazetteerEnvironment } from './gazetteer-config.js'
-import { preparationError, validateGazetteer } from './gazetteer-data.js'
+import { prepareGazetteer } from './gazetteer-setup.js'
 
 const serviceName = 'old-district'
 
@@ -10,11 +10,7 @@ async function main() {
   try {
     loadGazetteerEnvironment()
     const config = getGazetteerConfig()
-    try {
-      await validateGazetteer(config.dbPath, config.sha256)
-    } catch (error) {
-      throw preparationError(config.dbPath, (error as Error).message)
-    }
+    await prepareGazetteer(config)
 
     const { createGazetteer } = await import('@ban-team/gazetteer')
     const gazetteer = await createGazetteer({

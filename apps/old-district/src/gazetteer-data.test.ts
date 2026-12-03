@@ -56,3 +56,23 @@ test('empty, HTML, unrelated SQLite and invalid contours are rejected', async (t
   invalid.close()
   await assert.rejects(validateGazetteer(file), /invalide/)
 })
+
+test('the validated Keyv fixture is readable by the actual Gazetteer library', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gazetteer-library-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'reference.sqlite')
+  createFixture(file)
+  await validateGazetteer(file)
+  const { createGazetteer } = await import('@ban-team/gazetteer')
+  const gazetteer = await createGazetteer({ dbPath: file })
+  const internal = gazetteer as unknown as {
+    _db: { disconnect(): Promise<void> }
+    _getItem(id: string): Promise<{ nom: string }>
+  }
+  try {
+    assert.equal((await internal._getItem('item_0')).nom, 'Commune fictive')
+    assert.equal(await gazetteer.find({ lon: 10, lat: 10 }), null)
+  } finally {
+    await internal._db.disconnect()
+  }
+})
