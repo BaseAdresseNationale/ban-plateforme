@@ -21,6 +21,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Verify quality conventions
         run: pnpm test:quality
+      - name: Verify the local environment assistant
+        run: pnpm test:env
       - name: Check files changed by this pull request
         env:
           BIOME_BASE_REF: ${{ github.base_ref }}
