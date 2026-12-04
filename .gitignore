@@ -102,3 +102,6 @@ generated/
 
 volumes/postgres-data/*
 !volumes/postgres-data/readme.md
+
+# Temporaires privés de la configuration locale
+.env-setup-*.tmp

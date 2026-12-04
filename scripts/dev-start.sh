@@ -5,7 +5,11 @@ set -euo pipefail
 SCRIPTPATH="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
 
 # Chargement des variable d'environnement depuis le fichier .env
-[ ! -f "$SCRIPTPATH/../.env" ] || export $(grep -v '^#' "$SCRIPTPATH/../.env" | xargs)
+if [ -f "$SCRIPTPATH/../.env" ]; then
+  env_exports=$(node "$SCRIPTPATH/load-env.mjs" "$SCRIPTPATH/../.env")
+  eval "$env_exports"
+  unset env_exports
+fi
 
 # lancement du script dev-infra-up.sh
 bash "$SCRIPTPATH/dev-infra-up.sh"
