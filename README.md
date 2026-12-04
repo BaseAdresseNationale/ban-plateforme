@@ -579,9 +579,27 @@ Le [guide du writer](apps/ban-core-writer/README.md) détaille les variables,
 le démarrage, les reprises et la réévaluation ; le
 [contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) décrit la normalisation.
 
+### Dépôt et consultation par API
+
+L’API expose `/api/change-reports` pour le dépôt JSON et la consultation, ainsi
+que `/api/change-reports/imports` pour les fichiers CSV ou NDJSON et leur suivi.
+Un token identifie une source autorisée ; les droits `submit` et `read` sont
+distincts. Le provisionnement des sources et tokens est une opération explicite.
+
+L’API enregistre une demande durable et renvoie un identifiant de suivi avec
+`202 Accepted`. Le relais du writer transmet les imports au parser ; les résultats
+sont ensuite enregistrés par le worker de signalements. Le suivi permet de
+distinguer l’acceptation initiale du résultat du traitement. Une proposition
+collectée n’est jamais appliquée automatiquement à un objet BAN.
+
+Les formats, l’authentification, les permissions et les réponses sont décrits dans
+le [guide HTTP des signalements](apps/ban-core-api/docs/change-reports/api.md)
+et l’[OpenAPI](apps/ban-core-api/openapi.yaml).
+
 ```mermaid
 flowchart LR
-    JOBS[("PostgreSQL : demandes durables")] -. "Lecture des demandes non livrées" .-> RELAY["Relais du writer"]
+    CLIENT["Producteur authentifié"] -->|"Import CSV, JSON ou NDJSON"| API["ban-core-api"]
+    API -->|"Demande durable et suivi"| JOBS[("PostgreSQL : demandes durables")] -. "Lecture des demandes non livrées" .-> RELAY["Relais du writer"]
     RELAY -->|"report.import.requested"| COMMANDS["RabbitMQ : ban.commands"]
     COMMANDS -->|"Queue ban.report-parser"| PARSER["bal-parser : signalements"]
     PARSER -->|"report.parsed"| COMMANDS
@@ -789,3 +807,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Modèle des signalements | [Présentation et contrats](apps/ban-core-api/docs/change-reports/README.md) |
 | Normalisation des signalements CSV | [Contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) |
 | Persistance, réévaluation et projection des signalements | [Guide du writer](apps/ban-core-writer/README.md) |
+| Dépôt, consultation et suivi des signalements | [Guide HTTP](apps/ban-core-api/docs/change-reports/api.md) |
