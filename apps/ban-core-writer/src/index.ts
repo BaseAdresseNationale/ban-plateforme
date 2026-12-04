@@ -77,7 +77,11 @@ async function main() {
 
   subscription.on(
     'message',
-    async (_message, content: BalMessage | string, ackOrNack: (error?: Error, recovery?: Recovery) => unknown) => {
+    async (
+      _message,
+      content: BalMessage | string,
+      ackOrNack: (error?: Error, recovery?: Recovery) => unknown,
+    ) => {
       try {
         const parsed: BalMessage = typeof content === 'string' ? JSON.parse(content) : content
 
