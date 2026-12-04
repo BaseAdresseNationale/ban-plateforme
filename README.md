@@ -52,14 +52,42 @@ Conservez ce terminal **à la racine du dépôt** pour les étapes suivantes.
 
 ### 2. Configurer l’environnement
 
-Si vous ne possédez pas encore de fichier `.env`, créez-le avec :
+Dans le même terminal, à la racine du dépôt, lancez l’assistant développeur :
 
 ```sh
-# Création du fichier de configuration local à partir du modèle
-cp .env.example .env
+# Création ou mise à jour guidée du fichier .env local
+pnpm env:setup
 ```
 
-Si le fichier existe déjà, complétez-le en comparant avec
+Choisissez le parcours **1 — guidé** pour renseigner les variables manquantes
+par groupe, ou **2 — valeurs par défaut** pour adopter les valeurs proposées
+par `.env.example`. Dans les deux cas, une confirmation précède l’écriture.
+`Ctrl+C` ou un refus de confirmation annule la préparation.
+
+L’assistant conserve les valeurs existantes, les commentaires et les variables
+locales inconnues du modèle. Les valeurs présentes mais vides ne sont complétées
+qu’avec votre accord. En mode guidé, vous pouvez également activer les options
+commentées d’un groupe ; sinon, elles restent facultatives.
+
+Les URI de connexion manquantes sont calculées à partir des paramètres saisis ;
+les URI déjà présentes restent inchangées. Les mots de passe et autres secrets
+sont masqués pendant la saisie. L’assistant ne démarre aucun service, ne teste
+aucune connexion et ne télécharge aucun référentiel.
+
+Cette commande nécessite un terminal interactif et cible le `.env` à la racine
+du projet. Elle est destinée au développement local ; elle refuse une entrée
+redirigée plutôt qu’écrire sans interaction. Pour consulter son aide :
+
+```sh
+# Affichage de l’aide, sans lecture ni écriture de la configuration locale
+pnpm env:setup --help
+```
+
+Une configuration manuelle reste possible : si `.env` n’existe pas, copiez
+`.env.example` vers `.env`, puis adaptez les valeurs. Le modèle reste la
+référence des variables disponibles, y compris les options facultatives.
+
+Comparez votre configuration avec
 [`.env.example`](./.env.example). Ajustez notamment :
 
 | Ensemble | Variables à vérifier |
@@ -546,6 +574,8 @@ pnpm build
 pnpm test
 # Vérification des conventions Biome du projet
 pnpm test:quality
+# Vérification de l’assistant .env et de son chargement, sur des fichiers fictifs
+pnpm test:env
 ```
 
 `pnpm test` ignore les packages sans script `test`. Il ne lance pas les suites
