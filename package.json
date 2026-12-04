@@ -38,10 +38,14 @@
     "check": "biome check",
     "check:fix": "biome check --write",
     "check:changed": "biome ci --changed --no-errors-on-unmatched",
-    "test:quality": "node --test scripts/quality/biome.test.mjs"
+    "test:quality": "node --test scripts/quality/biome.test.mjs",
+    "env:setup": "node scripts/env-setup.mjs",
+    "test:env": "node --test scripts/env-setup.test.mjs scripts/load-env.test.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
+    "@clack/core": "1.6.0",
+    "@clack/prompts": "1.9.0",
     "@types/node": "^24.1.0",
     "@types/pg-cursor": "^2.7.2",
     "@types/rascal": "^10.2.1",

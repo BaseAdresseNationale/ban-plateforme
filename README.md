@@ -52,14 +52,132 @@ Conservez ce terminal **à la racine du dépôt** pour les étapes suivantes.
 
 ### 2. Configurer l’environnement
 
-Si vous ne possédez pas encore de fichier `.env`, créez-le avec :
+Dans le même terminal, à la racine du dépôt, lancez l’assistant développeur :
 
 ```sh
-# Création du fichier de configuration local à partir du modèle
-cp .env.example .env
+# Création ou mise à jour guidée du fichier .env local
+pnpm env:setup
 ```
 
-Si le fichier existe déjà, complétez-le en comparant avec
+À la création, choisissez **Configurer les variables** pour ouvrir le questionnaire
+ou **Utiliser les valeurs par défaut** pour préparer le fichier depuis `.env.example`.
+
+Si le fichier contient déjà une partie des variables attendues, **Guidé - Complet**
+ouvre tous les champs, **Guidé - Partiel** demande uniquement les valeurs manquantes
+et **Compléter les variables manquantes avec les valeurs par défaut** les prépare
+directement. Si aucune variable attendue n’est encore présente, le menu propose
+le parcours complet et le remplissage automatique. Si toutes sont présentes,
+choisissez **Mettre à jour les valeurs** pour ouvrir le questionnaire prérempli.
+**Conserver les valeurs déjà renseignées** est présélectionné. Ce choix passe
+directement aux options de nettoyage pertinentes, puis termine la commande.
+
+Une confirmation précède l’écriture.
+`[Ctrl+C]` ou un refus de confirmation annule la préparation.
+
+En mode guidé, les champs sont préremplis avec les valeurs actuelles de `.env`,
+même si le fichier est déjà complet. Modifiez le texte, ou appuyez sur `[Entrée]`
+pour conserver la valeur affichée. Les listes reprennent également le choix actuel.
+Pour un champ absent de `.env`, `[Entrée]` adopte la valeur par défaut.
+**[Ctrl+R]** restaure la valeur par défaut du champ actuel depuis `.env.example`
+et passe au suivant. Le raccourci fonctionne aussi pour les secrets et les listes.
+Utilisez les `[Flèches]` pour naviguer dans les listes, puis `[Entrée]` pour valider.
+Les choix déclarés dans le modèle, comme le stockage des exports, sont proposés
+sous forme de liste. À la confirmation d’enregistrement, **Oui** est présélectionné
+et `[Entrée]` valide l’écriture. Les secrets restent masqués et `[Entrée]`
+conserve leur valeur proposée. Les couleurs suivent les capacités du terminal
+et peuvent être désactivées avec `NO_COLOR=1`.
+L’assistant demande un terminal compatible ANSI, comme celui de VS Code ;
+les terminaux déclarés `TERM=dumb` sont refusés.
+
+Les nouvelles valeurs simples sont écrites sans guillemets (`PG_HOST=localhost`).
+Des guillemets sont ajoutés uniquement pour conserver fidèlement les caractères
+spéciaux, les retours à la ligne ou les espaces en début et fin de valeur.
+
+Lors de l’enregistrement, les déclarations connues suivent l’ordre et les sections
+de `.env.example`. L’assistant regroupe les sections portant le même titre.
+Les variables supplémentaires conservées sont regroupées dans la section finale
+`# === Variable(s) supplémentaire(s) ===`, dans leur ordre d’apparition.
+Les sections sans déclaration active sont omises.
+Le fichier enregistré commence sans ligne vide, sépare les sections par une
+ligne vide et se termine par un seul saut de ligne.
+Après la confirmation d’enregistrement, il demande si vous souhaitez conserver
+les commentaires. **Non** est présélectionné pour un nouveau fichier et **Oui**
+pour un fichier existant. Si le fichier existe déjà et ne contient aucun
+commentaire à retirer, l’assistant passe directement à l’écriture. Les titres
+de section sont conservés dans les deux cas.
+Si les valeurs sont inchangées mais que le fichier contient des commentaires à
+retirer, l’assistant propose ce nettoyage directement. **Non** est présélectionné.
+Cinq points sur la ligne de saisie indiquent qu’un secret
+est disponible. `[Entrée]` conserve sa valeur, une nouvelle saisie la remplace et
+`[Ctrl+R]` restaure sa valeur par défaut.
+Les champs multilignes demandent deux appuis sur `[Entrée]` pour valider.
+Dans le parcours des variables manquantes, les valeurs existantes restent intactes
+et les valeurs présentes mais vides ne sont complétées qu’avec votre accord.
+Les variables commentées dans `.env.example` ne sont pas
+proposées. L’assistant détecte les déclarations ajoutées ou décommentées dans
+`.env.example` au prochain lancement. Si une variable manque dans `.env`,
+le parcours guidé la propose et le parcours automatique prend sa valeur par défaut.
+
+En fin de parcours, **Variables supplémentaires** liste, dans leur ordre
+d’apparition, les noms de variables de `.env` absentes des déclarations actives de
+`.env.example`. Toutes les cases sont cochées pour les conserver. Utilisez `[Espace]`
+pour décocher celles à supprimer, puis confirmez l’enregistrement.
+
+Pour préciser un type ou une liste de choix, ajoutez une annotation JSON `# @env`
+juste avant la déclaration concernée dans `.env.example` :
+
+```dotenv
+# @env {"type":"integer","min":1,"max":65535}
+PG_PORT=5432
+# @env {"type":"select","options":["s3","local","both"]}
+EXPORT_STORAGE=s3
+# @env {"type":"boolean"}
+EXPORT_S3_FORCE_PATH_STYLE=true
+```
+
+Les types disponibles sont `text`, `password`, `number`, `integer`, `boolean`
+et `select`. `min` et `max` bornent les nombres. Pour `select`, `options` contient
+des chaînes, ou des objets `{ "value": "s3", "label": "S3", "hint": "Stockage objet" }`
+pour personnaliser les libellés. Les booléens proposent Oui/Non et sont enregistrés
+comme `true`/`false`. Les annotations sont vérifiées avant le questionnaire ; les
+valeurs nouvellement préparées doivent respecter le type, y compris dans le
+parcours des variables manquantes. En mode guidé, les valeurs doivent respecter
+le type déclaré pour être validées.
+Sans annotation, la saisie est textuelle ; les noms de secrets et de ports gardent
+leur masquage et leur validation automatiques. Une annotation `password` permet
+de masquer une variable dont le nom n’est pas reconnu comme confidentiel.
+
+L’assistant calcule `PG_URI`, `PG_URL`, `MONGO_URI` et `RABBIT_URL` à partir
+des paramètres de connexion. Il actualise les URI qui correspondent aux anciens
+paramètres lorsqu’un champ de connexion change. Il conserve les URI personnalisées
+et signale leur nom si les paramètres associés ont changé.
+L’assistant ne démarre aucun service, ne teste aucune connexion et ne télécharge
+aucun référentiel.
+
+L’assistant cible le `.env` à la racine du projet. Par défaut, il requiert un
+terminal interactif. Pour le lancer sans question ou consulter son aide :
+
+```sh
+pnpm env:setup --non-interactive
+
+# Aide et version du script
+pnpm env:setup --help
+pnpm env:setup --version
+```
+
+Les formes courtes sont `-h` pour l’aide et `-v` pour la version.
+
+Avec `--non-interactive` (ou `-ni`), l’assistant conserve les valeurs non vides et
+les commentaires du fichier existant. Il remplit les champs absents ou vides avec les valeurs par
+défaut de `.env.example`. Les déclarations commentées du modèle restent inactives.
+Si une variable active reste sans valeur ou si une valeur par défaut est invalide,
+la commande termine avec un code non nul avant d’écrire le fichier.
+
+Une configuration manuelle reste possible : si `.env` n’existe pas, copiez
+`.env.example` vers `.env`, puis adaptez les valeurs. Le modèle reste la
+référence des variables disponibles ; les déclarations commentées restent inactives.
+
+Comparez votre configuration avec
 [`.env.example`](./.env.example). Ajustez notamment :
 
 | Ensemble | Variables à vérifier |
@@ -69,9 +187,9 @@ Si le fichier existe déjà, complétez-le en comparant avec
 | RabbitMQ | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et `RABBIT_URL` |
 | Stockage des exports | `EXPORT_STORAGE`, `EXPORT_S3_*`, `RUSTFS_*` si stockage S3 local |
 
-**Les URI ne sont pas recalculées quand vous changez une variable isolée.**
-Par exemple, modifier `PG_USER` ou `PG_DB` impose aussi de vérifier `PG_URL` et
-`PG_URI`. Les identifiants, la base et le port doivent désigner le même environnement.
+Si vous modifiez le fichier à la main, vérifiez aussi les URI correspondantes.
+Par exemple, une modification de `PG_USER` ou de `PG_DB` peut nécessiter un
+ajustement de `PG_URL` et `PG_URI`.
 Les valeurs du modèle sont destinées au développement et doivent être adaptées.
 
 ### 3. Générer Prisma et construire les packages partagés
@@ -534,6 +652,8 @@ pnpm build
 pnpm test
 # Vérification des conventions Biome du projet
 pnpm test:quality
+# Vérification de l’assistant .env et de son chargement, sur des fichiers fictifs
+pnpm test:env
 ```
 
 `pnpm test` ignore les packages sans script `test`. Il ne lance pas les suites
