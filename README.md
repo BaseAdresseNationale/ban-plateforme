@@ -14,6 +14,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Démarrer en local](#démarrer-en-local)
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
+- [Service postal](#service-postal)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -456,6 +457,7 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
+│   ├── postal-code/          # API et référentiel postal PostgreSQL/PostGIS
 │   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
@@ -482,6 +484,26 @@ ban-platform/
 
 Les configurations et contrats propres à chaque application restent documentés
 auprès de son code ; les points d’entrée sont regroupés en fin de ce document.
+
+## Service postal
+
+`postal-code` est un service HTTP indépendant qui consulte un référentiel
+postal PostgreSQL/PostGIS. Il ne consomme pas les messages BAL et n’est pas
+raccordé au merger ou au writer.
+
+La migration `0012_postal_reference` crée les tables du schéma `postal`.
+L’alimentation des références est une opération explicite à partir de fichiers
+locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
+Sans référentiel chargé, la consultation répond `503`.
+
+La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
+charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
+Les routes d’administration nécessitent une activation et des droits SQL explicites.
+
+Voir le [guide du service](apps/postal-code/README.md), les
+[formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
+[contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
 
 ## Parcours d’un fichier BAL
 
@@ -751,4 +773,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
-
+| Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
