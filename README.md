@@ -596,6 +596,24 @@ Les formats, l’authentification, les permissions et les réponses sont décrit
 le [guide HTTP des signalements](apps/ban-core-api/docs/change-reports/api.md)
 et l’[OpenAPI](apps/ban-core-api/openapi.yaml).
 
+### Exports de propositions
+
+Les exports dédiés utilisent le format NDJSON `ban-change-reports` version 1.0.
+Leur FULL décrit les propositions courantes ; leur DIFF décrit les écarts proposés
+face aux objets BAN actifs. **Ce DIFF n’est pas une fenêtre temporelle** et ne
+doit pas être confondu avec le DIFF des objets BAN.
+
+Les demandes authentifiées passent par `/api/data/change-reports/full/{dep}`
+ou `/api/data/change-reports/diff/{dep}`. Le relais du writer publie
+`report.export.requested` sur `ban.commands` ; `ban-core-exporter` consomme la
+queue `ban.report-exporter`, génère le NDJSON et le stocke localement, sur S3 ou
+sur les deux destinations selon `EXPORT_STORAGE`. Le résultat se consulte via
+`/api/change-reports/exports/{id}` avec le token de la source propriétaire.
+
+Le [guide des exports de signalements](apps/ban-core-exporter/docs/change-reports.md)
+décrit le format, la cadence du déclencheur explicite, le stockage et les reprises.
+Aucun ordonnanceur n’est installé automatiquement.
+
 ```mermaid
 flowchart LR
     CLIENT["Producteur authentifié"] -->|"Import CSV, JSON ou NDJSON"| API["ban-core-api"]
@@ -606,6 +624,10 @@ flowchart LR
     COMMANDS -->|"Queue ban.report-writer"| WRITER["ban-core-writer : signalements"]
     WRITER -->|"Propositions et statuts"| REPORTS[("PostgreSQL : tables de signalements")]
     REPORTS -. "Projection facultative via une file SQL" .-> MONGO[("MongoDB : changeReports")]
+    REPORTS -. "Lecture pour export" .-> EXPORTER["ban-core-exporter : signalements"]
+    RELAY -->|"report.export.requested"| COMMANDS
+    COMMANDS -->|"Queue ban.report-exporter"| EXPORTER
+    EXPORTER -->|"NDJSON de propositions"| STORAGE["Stockage local ou S3"]
 ```
 
 ## Exports asynchrones
@@ -808,3 +830,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Normalisation des signalements CSV | [Contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) |
 | Persistance, réévaluation et projection des signalements | [Guide du writer](apps/ban-core-writer/README.md) |
 | Dépôt, consultation et suivi des signalements | [Guide HTTP](apps/ban-core-api/docs/change-reports/api.md) |
+| Exports des propositions de signalement | [Guide dédié](apps/ban-core-exporter/docs/change-reports.md) |
