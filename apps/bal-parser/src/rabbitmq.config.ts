@@ -1,5 +1,4 @@
 import {
-  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,

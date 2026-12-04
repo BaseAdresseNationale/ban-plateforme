@@ -574,6 +574,24 @@ constitue pas un parcours complet de dépôt HTTP et de traitement par workers.
 Le [guide des signalements](apps/ban-core-api/docs/change-reports/README.md)
 présente le modèle fonctionnel et ses limites.
 
+### Normalisation des imports CSV
+
+Le consommateur de signalements de `bal-parser` utilise sa propre queue,
+`ban.report-parser`, sur l’exchange `ban.commands`. Il reçoit
+`report.import.requested`, normalise le CSV en propositions `ReportSubmission`,
+puis publie `report.parsed` avec les résultats et les erreurs par ligne.
+Ce flux est distinct des messages `bal.*` du pipeline BAL.
+
+```mermaid
+flowchart LR
+    COMMANDS["RabbitMQ : ban.commands"] -->|"report.import.requested · ban.report-parser"| PARSER["bal-parser : normalisation"]
+    PARSER -->|"report.parsed"| COMMANDS
+```
+
+La normalisation seule n’applique et ne persiste aucune proposition dans les
+objets BAN. Le [contrat CSV](apps/ban-core-api/docs/change-reports/csv.md)
+décrit les colonnes, les alias BAL et les erreurs retournées.
+
 ## Exports asynchrones
 
 Les exports lisent **PostgreSQL** et suivent un flux séparé de l’import BAL.
@@ -771,3 +789,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Modèle des signalements | [Présentation et contrats](apps/ban-core-api/docs/change-reports/README.md) |
+| Normalisation des signalements CSV | [Contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) |
