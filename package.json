@@ -22,7 +22,7 @@
     "askComposeAll": "node lib/compose/ask-compose-all.cjs",
     "lint": "xo",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
-    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --setupFiles ./lib/api/__integration__/session-env.js --testMatch \"**/*.integration.spec.js\" --testPathIgnorePatterns /node_modules/",
+    "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand --testMatch \"**/*.integration.spec.js\" --testPathIgnorePatterns /node_modules/",
     "worker": "node worker.js",
     "worker:dev": "npx nodemon worker.js",
     "start": "node server.js",
