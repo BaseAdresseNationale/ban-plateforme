@@ -52,6 +52,144 @@ cd ban-platform
 pnpm install
 ```
 
+### 🛠️ Configuration de l’éditeur avec Biome
+
+Après l’installation des dépendances, ouvrez **la racine du dépôt** dans votre
+éditeur : elle contient `package.json`, `biome.json` et `.vscode/`.
+Dans un terminal intégré ouvert à cette racine, vérifiez la version du projet :
+
+```sh
+# Vérification de la version locale de Biome
+pnpm exec biome --version
+```
+
+Le résultat attendu est `2.6.7`. L’extension de l’éditeur utilise le Biome du
+projet ; aucune installation globale n’est nécessaire. Les règles communes
+proviennent de [`biome.json`](./biome.json).
+
+<details>
+<summary>VS Code — installation et formatage à la sauvegarde</summary>
+
+1. Dans **File → Open Folder…**, ouvrez la racine du dépôt.
+2. Dans **View → Extensions**, cherchez `biomejs.biome` et installez
+   l’[extension officielle Biome](https://marketplace.visualstudio.com/items?itemName=biomejs.biome).
+   Vous pouvez aussi accepter la recommandation du projet. Si l’extension est
+   déjà installée, vérifiez qu’elle est activée pour cet espace de travail.
+3. Dans la palette de commandes (`Ctrl+Shift+P`, ou `Cmd+Shift+P` sur macOS),
+   lancez **Preferences: Open Workspace Settings (JSON)**. Le fichier
+   [`.vscode/settings.json`](./.vscode/settings.json) fourni active déjà, pour
+   JavaScript, JSX, TypeScript, TSX, JSON et JSONC :
+
+   - `editor.defaultFormatter: "biomejs.biome"` : sélection de Biome ;
+   - `editor.formatOnSave: true` : **formatage lors de la sauvegarde** ;
+   - `source.fixAll.biome: "explicit"` et
+     `source.organizeImports.biome: "explicit"`, dans `editor.codeActionsOnSave` :
+     corrections sûres et tri des imports lors d’une sauvegarde explicite.
+
+   Si vous aviez désactivé le formatage, remettez `editor.formatOnSave` à `true`
+   dans le bloc de langages existant. Il n’y a rien à ajouter sur une installation neuve.
+4. Enregistrez un fichier avec `Ctrl+S` ou `Cmd+S`, puis suivez la vérification
+   proposée ci-dessous. Le réglage `"explicit"` concerne les corrections et le
+   tri : une sauvegarde automatique ne déclenche pas ces deux actions.
+
+Référence : [intégration VS Code de Biome](https://biomejs.dev/reference/vscode/).
+
+</details>
+
+<details>
+<summary>Cursor — installation et formatage à la sauvegarde</summary>
+
+1. Dans **File → Open Folder…**, ouvrez la racine du dépôt.
+2. Dans **View → Extensions**, cherchez `biomejs.biome` et installez
+   l’[extension officielle Biome sur Open VSX](https://open-vsx.org/extension/biomejs/biome).
+   Vérifiez qu’elle est activée pour cet espace de travail.
+3. Dans la palette de commandes (`Ctrl+Shift+P`, ou `Cmd+Shift+P` sur macOS),
+   lancez **Preferences: Open Workspace Settings (JSON)**. Cursor reprend les
+   réglages du projet dans [`.vscode/settings.json`](./.vscode/settings.json) :
+   Biome est le formateur par défaut et `editor.formatOnSave: true` active le
+   **formatage lors de la sauvegarde** pour les langages configurés. Si cette
+   option a été désactivée, remettez-la à `true` dans le bloc de langages existant.
+4. Enregistrez avec `Ctrl+S` ou `Cmd+S`, puis suivez la vérification ci-dessous.
+   Les corrections sûres et le tri des imports sont également activés avec
+   `"explicit"` : ils nécessitent cette sauvegarde explicite, même si Auto Save
+   est activé.
+
+Référence : [éditeurs compatibles avec l’extension Biome](https://biomejs.dev/configuration/editors/#vs-code).
+
+</details>
+
+<details>
+<summary>IntelliJ IDEA — installation et formatage à la sauvegarde</summary>
+
+1. Ouvrez la racine du dépôt avec **File → Open…**.
+2. Dans **Settings / Preferences → Plugins → Marketplace**, installez le
+   [plugin officiel Biome](https://plugins.jetbrains.com/plugin/22761-biome),
+   puis redémarrez l’IDE si demandé.
+3. Dans les réglages, cherchez **Biome**. Conservez la détection automatique
+   de la configuration et du Biome local. Si la détection du programme échoue,
+   renseignez **Biome CLI Path** en sélectionnant le programme local dans
+   `node_modules/.bin/` à la racine du dépôt (`biome` sous macOS/Linux).
+4. Activez **Enable LSP-based code formatting**, puis **Run format on save**
+   pour le **formatage à la sauvegarde**. Pour retrouver aussi les actions du
+   projet VS Code, activez **Run safe fixes on save** et **Sort import on save**.
+   Ces options existent également dans **Tools → Actions on Save** sous les
+   noms **Run Biome format**, **Run Biome apply safe fixes** et **Run Biome sort import**.
+   Sur les versions du plugin qui ne proposent pas ces options, activez
+   **Tools → Actions on Save → Reformat code** pour JavaScript/TypeScript et
+   JSON, après avoir activé le formatage LSP de Biome.
+5. Enregistrez un fichier avec `Ctrl+S` ou `Cmd+S`, puis suivez la vérification
+   ci-dessous. Le dossier `.vscode/` ne configure pas IntelliJ : ces options
+   doivent être activées dans l’IDE.
+
+Références : [réglages du plugin](https://github.com/biomejs/biome-intellij#getting-started)
+et [actions à la sauvegarde](https://biomejs.dev/configuration/editors/#intellij).
+
+</details>
+
+<details>
+<summary>Vérification du formatage et dépannage — tous les éditeurs</summary>
+
+1. Dans l’éditeur, créez un fichier **`biome-editor-check.js` à la racine du
+   dépôt**. Si ce nom existe déjà, choisissez un autre nom et adaptez la commande
+   ci-dessous. Collez cet exemple volontairement mal formaté :
+
+   ```js
+   export const biomeEditorCheck={message:"Bonjour",values:[1,2,3]};
+   ```
+
+2. Enregistrez avec `Ctrl+S` ou `Cmd+S`. Le contenu doit devenir :
+
+   ```js
+   export const biomeEditorCheck = { message: 'Bonjour', values: [1, 2, 3] }
+   ```
+
+3. Dans le terminal intégré, à la racine du dépôt, lancez :
+
+   ```sh
+   # Vérification du fichier enregistré, sans modification
+   pnpm exec biome check biome-editor-check.js
+   ```
+
+   Résultat attendu : aucun diagnostic et code de sortie `0`. Supprimez ensuite
+   uniquement le fichier d’essai que vous venez de créer, depuis l’éditeur.
+
+Si le fichier reste inchangé, vérifiez l’activation de l’extension, l’ouverture
+de la racine du dépôt et l’installation des dépendances. Dans VS Code/Cursor,
+lancez **Format Document With… → Biome** sur le fichier d’essai pour distinguer
+un problème de formateur d’un réglage de sauvegarde ; consultez aussi
+**View → Output → Biome**. Désactivez pour cet espace de travail les actions de
+formatage concurrentes de Prettier/ESLint si elles réécrivent le même fichier.
+
+Les fichiers Markdown, les données, les fichiers générés et `working/` sont
+exclus de Biome : un essai dans ces emplacements ne permet pas de vérifier
+l’intégration. Le formatage à la sauvegarde peut modifier tout le fichier
+ouvert ; relisez le diff et évitez un formatage global pendant la migration.
+Les conventions et les commandes de qualité sont détaillées dans
+[`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+</details>
+
+
 ### 3. ⚙️ Configuration de l’environnement
 
 Copiez le fichier d’exemple :
