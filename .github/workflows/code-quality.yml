@@ -63,15 +63,15 @@ jobs:
     env:
       PG_URL: postgresql://ci_user:ci_only@127.0.0.1:1/ban_ci?schema=ban
       PG_HOST: 127.0.0.1
-      PG_PORT: '1'
+      PG_PORT: "1"
       PG_DB: ban_ci
       PG_USER: ci_user
       PG_PASSWORD: ci_only
       MONGO_HOST: 127.0.0.1
-      MONGO_PORT: '1'
+      MONGO_PORT: "1"
       MONGO_DB: ban_ci
       RABBITMQ_HOST: 127.0.0.1
-      RABBITMQ_PORT: '1'
+      RABBITMQ_PORT: "1"
       RABBITMQ_USER: ci_user
       RABBITMQ_PASSWORD: ci_only
       EXPORT_STORAGE: local
