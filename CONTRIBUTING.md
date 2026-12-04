@@ -60,8 +60,10 @@ bloquent le contrôle. Une PR documentaire sans fichier pris en charge peut pass
 Pour reproduire ce contrôle après un commit, fournir la bonne base :
 
 ```sh
-pnpm check:changed --since=origin/codex/poc-export-schema-docs
+pnpm check:changed --since=origin/main
 ```
+
+Adapter `origin/main` à la branche cible réelle pour une PR empilée.
 
 `--changed` vise les changements **committés** ; utiliser `--staged` ou un chemin
 explicite pour le travail non committé. Sans `--since`, la référence est `main`.
@@ -71,3 +73,29 @@ Markdown sont exclus de Biome. Les schémas JSON maintenus à la main restent in
 Pour chaque app, séparer si possible le commit de formatage/tri des corrections
 de logs et de code. Une fois toutes les apps migrées, le contrôle CI pourra
 porter sur le dépôt entier.
+
+## Tests et qualité sur GitHub
+
+Le workflow [Tests and code quality](.github/workflows/code-quality.yml)
+s’exécute sur les pull requests avec Node.js 24 et le pnpm verrouillé dans le
+manifeste. Ses trois jobs indépendants affichent des résultats distincts :
+
+- **Biome** : conventions du projet et contrôle non correctif des fichiers
+  modifiés, avec la vraie branche cible de la PR. Le dépôt entier n’est pas
+  déclaré conforme tant que sa migration progressive n’est pas terminée.
+- **Tests des scripts** : découverte des fichiers `*.test.mjs` de `scripts/`,
+  hors `*.postgres.test.mjs` et conventions déjà testées par Biome.
+  Cela inclut les tests de l’assistant `.env` et des outils sans services réels.
+- **Tests du workspace** : génération du client Prisma, compilation de toutes
+  les applications et dépendances, puis suites `test` des packages du workspace.
+
+Le dernier job reçoit uniquement des valeurs fictives pointant sur le loopback.
+Les migrations ne sont pas exécutées ; la génération Prisma lit le schéma local.
+Les intégrations PostgreSQL/S3 et les benchmarks restent des commandes opt-in,
+avec les ressources dédiées décrites dans les guides des composants.
+
+Pour examiner une exécution, ouvrir la PR, puis **Checks** et le job concerné.
+Les logs permettent de distinguer installation, génération, compilation et
+tests. Un contrôle en échec ne doit pas être contourné en ignorant une suite
+ou en masquant son code de sortie. Une exécution rendue obsolète par un nouveau
+commit est annulée, puis remplacée par celle du nouveau contenu.
