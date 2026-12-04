@@ -33,17 +33,14 @@ module.exports = {
 
       // Existing sessions were never verified against ProConnect: they get no tokenHash, so the session header
       // never matches them, and they expire now. They are kept until the purge so that past actions keep their author.
+      // The defaults let the API of before this migration keep inserting sessions, born expired, until it is replaced.
       await queryInterface.sequelize.query(`
         ALTER TABLE ban.session
           ADD COLUMN "tokenHash" VARCHAR(64) NULL,
           ADD COLUMN "acr" VARCHAR(255) NULL,
           ADD COLUMN "amr" VARCHAR(255)[] NULL,
-          ADD COLUMN "expiresAt" TIMESTAMP WITH TIME ZONE NULL,
-          ADD COLUMN "lastSeenAt" TIMESTAMP WITH TIME ZONE NULL;
-        UPDATE ban.session SET "expiresAt" = now(), "lastSeenAt" = now();
-        ALTER TABLE ban.session
-          ALTER COLUMN "expiresAt" SET NOT NULL,
-          ALTER COLUMN "lastSeenAt" SET NOT NULL;
+          ADD COLUMN "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+          ADD COLUMN "lastSeenAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now();
         CREATE UNIQUE INDEX session_token_hash_key ON ban.session ("tokenHash");
       `, {transaction})
     })
