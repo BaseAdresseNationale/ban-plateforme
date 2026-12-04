@@ -588,6 +588,28 @@ une connexion à PostgreSQL avec le `.env` racine ; ce n’est pas une suite de
 validation du schéma ou des migrations. Les véritables intégrations doivent
 être lancées avec leurs prérequis et leurs ressources de test dédiées.
 
+### Vérifications GitHub des pull requests
+
+Le [workflow de tests et de qualité](.github/workflows/code-quality.yml) lance
+trois contrôles indépendants sur chaque pull request :
+
+| Contrôle | Vérifications |
+| --- | --- |
+| Biome | Tests des conventions, puis lint, formatage et tri des imports des fichiers modifiés par rapport à la branche cible réelle. |
+| Tests des scripts | Suites Node ordinaires découvertes dans `scripts/`, dont l’assistant `.env` et les outils à données fictives. Les tests de conventions sont traités par le contrôle Biome. |
+| Tests du workspace | Installation figée, génération Prisma, compilation, puis `pnpm test` pour les applications et packages qui proposent une suite. |
+
+Les erreurs font échouer le contrôle correspondant ; aucun échec n’est masqué.
+Une nouvelle mise à jour de la PR annule l’exécution devenue obsolète.
+Le job du workspace utilise des paramètres de connexion fictifs, sans `.env`
+personnel ni secrets de déploiement. Il ne démarre pas de service de données.
+
+Les intégrations PostgreSQL/S3, les scripts `test:prisma` et les benchmarks
+restent explicitement séparés. Les tests des applications nouvelles entrent
+automatiquement dans le contrôle dès qu’elles déclarent un script `test`.
+Les exceptions de Biome et le périmètre progressif restent ceux de
+[CONTRIBUTING.md](./CONTRIBUTING.md).
+
 ## Exécution des artefacts CI
 
 Ce mode télécharge les archives produites par un run GitHub Actions et les
