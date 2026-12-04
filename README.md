@@ -15,6 +15,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
 - [Service postal](#service-postal)
+- [Contexte administratif](#contexte-administratif)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -552,6 +553,7 @@ partagés ; un package n’est pas un microservice supplémentaire.
 ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
+│   ├── ban-district-admin/   # Commande de contexte administratif PostgreSQL
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
 │   ├── postal-code/           # Consultation, import et enrichissement postal
 │   ├── beautifier/            # Normalisation des libellés et suffixes
@@ -623,6 +625,25 @@ d’une base neuve. Pour une base externe, vérifier séparément son extension.
 Voir le [guide du service](apps/postal-code/README.md), les
 [formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
 [contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
+
+## Contexte administratif
+
+`ban-district-admin` est une commande de consultation et d’enrichissement du
+contexte administratif d’une commune existante. Elle ne démarre pas de serveur
+permanent et ne participe pas aux échanges RabbitMQ du pipeline BAL.
+
+Le contexte est conservé dans `district_admin.context`, lié au district BAN.
+La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
+FULL/DIFF. Les références administratives sont versionnées et leur provenance
+est enregistrée avec le contexte.
+
+La migration `0013_district_administrative_context` et des droits PostgreSQL
+adaptés sont requis. Fournissez explicitement `PG_URL` : la commande ne charge
+pas le `.env` local. `refresh` simule par défaut ; seul `--apply` écrit.
+`read` consulte le contexte enregistré sans téléchargement de référence.
+
+Le [guide de la commande](apps/ban-district-admin/README.md) décrit la préparation,
+les droits, les statuts retournés et les exemples d’utilisation.
 
 ## Parcours d’un fichier BAL
 
@@ -934,3 +955,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Santé et aperçu des contrats HTTP | [Guide de ban-core-api](apps/ban-core-api/README.md) |
 | Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
+| Contexte administratif des communes | [Guide de ban-district-admin](apps/ban-district-admin/README.md) |
