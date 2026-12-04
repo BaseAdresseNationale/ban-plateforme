@@ -147,9 +147,10 @@ fi
 
 ### === Chargement et résolution de l'environnement ===
 echo "📖 Chargement des variables depuis $ENV_FILE"
-set -a
-. "$ENV_FILE"
-set +a
+# Charger dotenv sans exécuter son contenu ni écraser l'environnement fourni.
+env_exports=$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE")
+eval "$env_exports"
+unset env_exports
 
 # Defaults based on mode for hosts
 if [ "$START_MODE" = "docker" ]; then
@@ -174,9 +175,7 @@ fi
 echo ""
 echo "🔧 Env (résolue) :"
 echo "  - ENV_FILE=$ENV_FILE"
-echo "  - RABBIT_URL=$RABBIT_URL"
-echo "  - PG_URI=$PG_URI"
-echo "  - MONGO_URI=$MONGO_URI"
+echo "  - Connexions RabbitMQ, PostgreSQL et MongoDB configurées (URI masquées)."
 echo "  - RABBITMQ_HOST=$RABBITMQ_HOST  PG_HOST=$PG_HOST  MONGO_HOST=$MONGO_HOST"
 echo ""
 
