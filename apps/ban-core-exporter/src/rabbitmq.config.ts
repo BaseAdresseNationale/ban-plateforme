@@ -1,5 +1,4 @@
 import {
-  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -10,6 +9,8 @@ import {
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
+
+import { reportRabbitConfig } from './reports/rabbitmq.config.js'
 
 const commandsExchangeName = rabbitExchanges.commands
 const eventsExchangeName = rabbitExchanges.events
