@@ -21,10 +21,12 @@ ROOTPATH="$SCRIPTPATH/.."
 
 # 1) Chargement du .env à la racine
 if [ -f "$ROOTPATH/.env" ]; then
-  export $(grep -v '^#' "$ROOTPATH/.env" | xargs)
+  env_exports=$(node "$SCRIPTPATH/load-env.mjs" "$ROOTPATH/.env")
+  eval "$env_exports"
+  unset env_exports
 else
   echo "⚠️  Aucun fichier .env trouvé à la racine ($ROOTPATH/.env)."
-  echo "   Veuillez copier .env.example -> .env et le remplir."
+  echo "   Veuillez lancer pnpm env:setup depuis la racine du dépôt."
   exit 1
 fi
 
