@@ -41,7 +41,7 @@ describe('district entry point', () => {
   })
 
   it('fails safely for invalid arguments before database access', () => {
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }
+    const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '--disable-warning=DEP0205' }
     delete env.PG_URL
     const result = spawnSync(process.execPath, ['--import', 'tsx', 'index.ts', 'invalid'], {
       cwd: import.meta.dirname,
