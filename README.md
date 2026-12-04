@@ -96,6 +96,7 @@ Comparez votre configuration avec
 | MongoDB | `MONGO_HOST`, `MONGO_PORT`, `MONGO_DB` et `MONGO_URI` |
 | RabbitMQ | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et `RABBIT_URL` |
 | Stockage des exports | `EXPORT_STORAGE`, `EXPORT_S3_*`, `RUSTFS_*` si stockage S3 local |
+| Gazetteer | `GAZETTEER_DB_PATH`, `GAZETTEER_DOWNLOAD_URL`, `GAZETTEER_DOWNLOAD_MODE`, délai et empreinte facultative |
 
 **Les URI ne sont pas recalculées quand vous changez une variable isolée.**
 Par exemple, modifier `PG_USER` ou `PG_DB` impose aussi de vérifier `PG_URL` et
@@ -148,31 +149,42 @@ Pour une base existante ou restaurée, choisissez d’abord le parcours du
 
 ### 6. Préparer le Gazetteer
 
-Le service `old-district` utilise un référentiel externe, **`gazetteer.sqlite`**,
-qui n’est pas inclus dans Git. Dans votre navigateur, ouvrez le
-[répertoire du millésime 2024](https://adresse.data.gouv.fr/data/db/gazetteer/2024)
-et téléchargez le fichier `gazetteer.sqlite`.
-
-Dans le terminal conservé à la racine du dépôt :
+Le service `old-district` utilise le référentiel externe **`gazetteer.sqlite`**.
+Depuis le terminal conservé à la racine du dépôt, préparez-le avant le lancement :
 
 ```sh
-# Création du dossier de données, s’il n’existe pas encore
-mkdir -p apps/old-district/data
+# Préparation du référentiel ; proposition de téléchargement s’il manque
+pnpm --filter @ban/old-district gazetteer:setup
+# Vérification de la structure et de l’intégrité, sans téléchargement
+pnpm --filter @ban/old-district gazetteer:check
 ```
 
-Copiez ensuite le fichier téléchargé dans ce dossier, avec ce nom exact :
+En terminal interactif, le mode par défaut `ask` propose le téléchargement du
+millésime 2024, environ 370 Mo. En CI ou sans terminal, le mode par défaut est
+`never` : fournissez une base déjà installée, ou autorisez explicitement sa
+préparation avec `GAZETTEER_DOWNLOAD_MODE=always` dans l’environnement.
+Même dans ce dernier mode, une base valide est réutilisée sans téléchargement.
 
-```text
-apps/old-district/data/gazetteer.sqlite
-```
+Les réglages peuvent être définis dans `.env` ; l’environnement du processus prime :
 
-Le chemin `./data/gazetteer.sqlite` utilisé par le service est relatif à
-`apps/old-district/`. La commande ci-dessus crée seulement le dossier : elle
-ne télécharge et ne copie aucun fichier.
+| Variable | Rôle |
+| --- | --- |
+| `GAZETTEER_DB_PATH` | Fichier SQLite ; par défaut `data/gazetteer.sqlite`, relatif à `apps/old-district/`. Un chemin absolu est accepté. |
+| `GAZETTEER_DOWNLOAD_URL` | URL directe du fichier, pour utiliser une autre source ou un miroir. |
+| `GAZETTEER_DOWNLOAD_MODE` | `ask`, `always` ou `never`. L’autorisation en CI doit être explicite. |
+| `GAZETTEER_DOWNLOAD_TIMEOUT_MS` | Délai du téléchargement ; 600000 ms par défaut. |
+| `GAZETTEER_SHA256` | Empreinte SHA-256 facultative, vérifiée sur le fichier installé et après téléchargement. |
 
-Sans ce référentiel, `old-district` ne peut pas démarrer correctement ; les
-autres services peuvent continuer et produire des résultats partiels.
-Installez le fichier avant de démarrer les applications.
+Le lancement global prépare également ce référentiel avant les consommateurs.
+S’il est indisponible, seul `old-district` est écarté ; les autres services peuvent
+continuer et produire des résultats partiels, **sans rattrapage automatique**.
+Après préparation des données, redémarrez explicitement le service concerné.
+
+Une base valide n’est pas actualisée implicitement. Arrêtez `old-district` avant
+un remplacement explicite : son index et son cache ne se rechargent pas à chaud.
+La copie manuelle dans `apps/old-district/data/gazetteer.sqlite` reste possible.
+Le [guide de old-district](apps/old-district/README.md) détaille la validation,
+le remplacement, les erreurs, le cache CI et les volumes persistants.
 
 ### 7. Démarrer les applications
 
@@ -612,12 +624,18 @@ doivent désigner l’infrastructure choisie. Ils ne sont pas interchangeables a
 la configuration des conteneurs de développement.
 
 `.artifacts/` et `.services/` sont recréés à chaque lancement. N’y conservez pas
-de données à préserver. Le référentiel Gazetteer doit être rendu disponible
-à l’emplacement attendu par le service extrait : `/app/data/gazetteer.sqlite`
-en conteneur, ou `data/gazetteer.sqlite` dans son dossier en exécution locale.
-La copie placée dans les sources du monorepo n’est pas automatiquement partagée
-avec les services extraits. Pour un conteneur, prévoyez un montage persistant
-du dossier de données ; une archive du service ne contient pas ce référentiel.
+de données à préserver. Le lanceur prépare le Gazetteer avant les consommateurs :
+
+- en mode local, le fichier est conservé par défaut dans
+  `.data/old-district/gazetteer.sqlite`, hors du dossier des services extraits ;
+- en mode Docker, le volume nommé `old-district-gazetteer` conserve le fichier
+  sous `/app/data`. Si le chemin change, adaptez également le montage.
+
+Une base valide est réutilisée. Si la préparation échoue, seul `old-district`
+est exclu du lancement ; les autres services peuvent produire des résultats
+partiels. Ces comportements nécessitent des artefacts construits avec cette
+préparation ; le [guide du service](apps/old-district/README.md) décrit les
+emplacements et la configuration propres aux deux modes.
 
 Ce lanceur agit sur son infrastructure et ses conteneurs. Utilisez un
 environnement dédié ; ne superposez pas ses services aux services de développement
@@ -637,4 +655,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
-
+| Gazetteer : configuration, préparation et persistance | [Guide de old-district](apps/old-district/README.md) |

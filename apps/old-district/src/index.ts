@@ -1,56 +1,66 @@
-import rascal from 'rascal';
-import { createGazetteer } from '@ban-team/gazetteer'
+import { getGazetteerConfig, loadGazetteerEnvironment } from './gazetteer-config.js'
+import { prepareGazetteer } from './gazetteer-setup.js'
 
-import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js';
-
-const serviceName = 'old-district';
-
-const gazetteerOptions = {
-  dbPath: './data/gazetteer.sqlite',
-  cacheEnabled: true,
-  cacheSize: 100
-}
-
+const serviceName = 'old-district'
+type AddressRow = Record<string, unknown> & { long?: number; lat?: number }
 
 async function main() {
   try {
-    const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig);
+    loadGazetteerEnvironment()
+    const config = getGazetteerConfig()
+    await prepareGazetteer(config)
 
-    const gazetteer = await createGazetteer(gazetteerOptions)
-    const subscription = await broker.subscribe(subscriptions.balToOldDistrict);
+    const { createGazetteer } = await import('@ban-team/gazetteer')
+    const gazetteer = await createGazetteer({
+      dbPath: config.dbPath,
+      cacheEnabled: true,
+      cacheSize: 100,
+    })
+    const { default: rascal } = await import('rascal')
+    const { publications, rabbitmqConfig, subscriptions } = await import('./rabbitmq.config.js')
+    const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+    const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on(
+      'message',
+      async (_message: unknown, content: { rows: AddressRow[] }, ackOrNack: () => void) => {
+        const oldDistricts = await Promise.all(
+          content.rows.map(async (row) => {
+            if (!row.long || !row.lat) return null
+            const { communeAncienne } =
+              (await gazetteer.find({ lon: row.long, lat: row.lat })) || {}
+            return {
+              old_district_name: communeAncienne?.nom || undefined,
+              old_district_code: communeAncienne?.code || undefined,
+            }
+          }),
+        )
 
-      const oldDistricts = await Promise.all(content.rows.map(async (row: any) => {
-        if (!row.long || !row.lat) return null;
-        const { communeAncienne } = await gazetteer.find({ lon: row.long, lat: row.lat }) || {};
-        return {
-          old_district_name: communeAncienne?.nom || undefined,
-          old_district_code: communeAncienne?.code || undefined,
-        };
-      }));
+        const enriched = {
+          ...content,
+          rows: content.rows.map((row, index) => ({
+            ...row,
+            ban_enrich_old_district_name: oldDistricts[index]?.old_district_name,
+            ban_enrich_old_district_code: oldDistricts[index]?.old_district_code,
+          })),
+        }
 
-      const enriched = {
-        ...content,
-        rows: content.rows.map((row: any, index: number) => ({
-          ...row,
-          ban_enrich_old_district_name: oldDistricts[index]?.old_district_name,
-          ban_enrich_old_district_code: oldDistricts[index]?.old_district_code,
-        }))
-      };
+        await broker.publish(publications.withOldDistrict, JSON.stringify(enriched), {
+          options: { contentType: 'application/json' },
+        })
 
-      await broker.publish(publications.withOldDistrict, JSON.stringify(enriched), {
-        options: { contentType: 'application/json' }
-      });
+        ackOrNack()
+      },
+    )
 
-      ackOrNack();
-    });
-
-    console.log(`[${serviceName}] En écoute...`);
+    console.log(`[${serviceName}] En écoute...`)
   } catch (err) {
-    console.error(`[${serviceName}] Erreur:`, err);
-    process.exit(1);
+    console.error(
+      `[${serviceName}] Erreur :`,
+      err instanceof Error ? err.message : 'Erreur inconnue.',
+    )
+    process.exit(1)
   }
 }
 
-main();
+await main()
