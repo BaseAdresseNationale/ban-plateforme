@@ -31,23 +31,25 @@ module.exports = {
           FOREIGN KEY ("sessionID") REFERENCES ban.session(id) ON DELETE SET NULL;
       `, {transaction})
 
-      // Existing sessions were never verified against ProConnect: they are dropped, agents log in again.
-      await queryInterface.sequelize.query('DELETE FROM ban.session;', {transaction})
-
-      // The table is empty at this point, so the NOT NULL columns need no default.
+      // Existing sessions were never verified against ProConnect: they get no tokenHash, so the session header
+      // never matches them, and they expire now. They are kept until the purge so that past actions keep their author.
       await queryInterface.sequelize.query(`
         ALTER TABLE ban.session
           ADD COLUMN "tokenHash" VARCHAR(64) NULL,
           ADD COLUMN "acr" VARCHAR(255) NULL,
           ADD COLUMN "amr" VARCHAR(255)[] NULL,
-          ADD COLUMN "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL,
-          ADD COLUMN "lastSeenAt" TIMESTAMP WITH TIME ZONE NOT NULL;
+          ADD COLUMN "expiresAt" TIMESTAMP WITH TIME ZONE NULL,
+          ADD COLUMN "lastSeenAt" TIMESTAMP WITH TIME ZONE NULL;
+        UPDATE ban.session SET "expiresAt" = now(), "lastSeenAt" = now();
+        ALTER TABLE ban.session
+          ALTER COLUMN "expiresAt" SET NOT NULL,
+          ALTER COLUMN "lastSeenAt" SET NOT NULL;
         CREATE UNIQUE INDEX session_token_hash_key ON ban.session ("tokenHash");
       `, {transaction})
     })
   },
 
-  // Deleted sessions and the cleared action links are not restored, and "sessionID" stays nullable.
+  // Sessions purged since the migration and their cleared action links are not restored, and "sessionID" stays nullable.
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async transaction => {
       const fkName = await getActionSessionFkName({queryInterface, transaction})
