@@ -79,6 +79,60 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
   return position
 }
 
+type PostalMetadata = {
+  codePostal: string[]
+  libelleAcheminement: string | null
+  libellesAcheminement: Record<string, string>
+  statuses: string[]
+}
+
+/** Preserve each code/label pair and all terminal states across position rows. */
+const getPostalMetadata = (
+  previous: PostalMetadata | undefined,
+  enrichment: unknown,
+): PostalMetadata => {
+  const empty = previous ?? {
+    codePostal: [],
+    libelleAcheminement: null,
+    libellesAcheminement: {},
+    statuses: [],
+  }
+  if (enrichment === undefined) return empty
+  if (!enrichment || typeof enrichment !== 'object') throw new Error('Invalid postal enrichment')
+  const value = enrichment as Record<string, unknown>
+  if (
+    !['matched', 'not-found', 'ambiguous'].includes(String(value.status)) ||
+    !Array.isArray(value.codes) ||
+    !value.codes.every((code) => typeof code === 'string' && /^\d{5}$/.test(code)) ||
+    !value.labels ||
+    typeof value.labels !== 'object' ||
+    Array.isArray(value.labels)
+  )
+    throw new Error('Invalid postal enrichment')
+  if (
+    (value.status === 'matched' && value.codes.length === 0) ||
+    (value.status !== 'matched' && value.codes.length !== 0) ||
+    Object.keys(value.labels).some((code) => !(value.codes as string[]).includes(code))
+  )
+    throw new Error('Invalid postal enrichment')
+  const incoming = value.labels as Record<string, unknown>
+  const labels = { ...empty.libellesAcheminement }
+  for (const code of value.codes as string[]) {
+    const label = incoming[code]
+    if (typeof label !== 'string' || !label.trim()) throw new Error('Invalid postal enrichment')
+    if (labels[code] !== undefined && labels[code] !== label)
+      throw new Error('Inconsistent postal delivery labels')
+    labels[code] = label
+  }
+  const codes = [...new Set([...empty.codePostal, ...(value.codes as string[])])].sort()
+  return {
+    codePostal: codes,
+    libelleAcheminement: codes.length === 1 ? labels[codes[0]] : null,
+    libellesAcheminement: labels,
+    statuses: [...new Set([...empty.statuses, String(value.status)])].sort(),
+  }
+}
+
 export const getBanObjectsFromBalRows = (
   rows: any[],
   defaultIsoCode: string,
@@ -156,9 +210,10 @@ export const getBanObjectsFromBalRows = (
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(
+            commonToponyms[rowIds.idCommonToponym]?.meta?.laPoste,
+            row.ban_enrich_postal,
+          ),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
@@ -213,9 +268,10 @@ export const getBanObjectsFromBalRows = (
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(
+            addresses[rowIds.idAddress]?.meta?.laPoste,
+            row.ban_enrich_postal,
+          ),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now

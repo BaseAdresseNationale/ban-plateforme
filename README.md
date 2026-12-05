@@ -15,6 +15,8 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
 - [Clés de ciblage](#clés-de-ciblage)
+
+- [Service postal](#service-postal)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -367,6 +369,7 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
+│   ├── postal-code/          # API et référentiel postal PostgreSQL/PostGIS
 │   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
@@ -409,12 +412,32 @@ d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocatio
 
 Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
 les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
-en production reste conditionnée à la coordination avec le merger**, qui peut
-publier un résultat partiel après 5 secondes, avant la fin de ces reprises.
+en production reste conditionnée à la coordination durable du lot 19.1**. Le merger
+attend les enrichissements requis et ne publie plus après une simple attente.
 
 Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
 les limites de résolution et la conservation des codes ; la
 [procédure de vérification](apps/target-key/TESTING.md) décrit les tests isolés.
+
+## Service postal
+
+`postal-code` est un service HTTP indépendant qui consulte un référentiel
+postal PostgreSQL/PostGIS. Son worker explicite consomme les messages BAL et
+transmet codes et libellés au merger puis au writer ; voir [l’enrichissement BAL](apps/postal-code/ENRICHMENT.md).
+
+La migration `0012_postal_reference` crée les tables du schéma `postal`.
+L’alimentation des références est une opération explicite à partir de fichiers
+locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
+Sans référentiel chargé, la consultation répond `503`.
+
+La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
+charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
+Les routes d’administration nécessitent une activation et des droits SQL explicites.
+
+Voir le [guide du service](apps/postal-code/README.md), les
+[formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
+[contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
 
 ## Parcours d’un fichier BAL
 
@@ -684,3 +707,5 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Clés de ciblage et registre des voies | [Guide de target-key](apps/target-key/README.md) · [Vérifications](apps/target-key/TESTING.md) |
+
+| Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
