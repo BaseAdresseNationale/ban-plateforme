@@ -270,3 +270,40 @@ describe('administrative enrichment contract', () => {
     })
   })
 })
+
+it('groups mixed-case BAN UUID spellings as one object while retaining both positions', () => {
+  const source = row({
+    id_ban_commune: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    id_ban_toponyme: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    id_ban_adresse: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  })
+  const objects = getBanObjectsFromBalRows(
+    [
+      source,
+      {
+        ...source,
+        long: 1,
+        id_ban_commune: source.id_ban_commune.toUpperCase(),
+        id_ban_toponyme: source.id_ban_toponyme.toUpperCase(),
+        id_ban_adresse: source.id_ban_adresse.toUpperCase(),
+      },
+    ],
+    'fra',
+  )
+  expect(Object.keys(objects.districts)).toEqual([source.id_ban_commune])
+  expect(Object.keys(objects.commonToponyms)).toEqual([source.id_ban_toponyme])
+  expect(Object.keys(objects.addresses)).toEqual([source.id_ban_adresse])
+  expect(objects.addresses[source.id_ban_adresse].positions).toHaveLength(2)
+})
+
+it('compares administrative district UUIDs by canonical value without mutating provenance', () => {
+  const districtId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const context = { ...administrativeFixture, districtId: districtId.toUpperCase() }
+  const source = {
+    ...row({ id_ban_commune: districtId }),
+    ban_enrich_administrative_context: context,
+  }
+  const objects = getBanObjectsFromBalRows([source], 'fra')
+  expect(objects.districts[districtId].administrativeContext).toEqual(context)
+  expect(source.ban_enrich_administrative_context.districtId).toBe(districtId.toUpperCase())
+})

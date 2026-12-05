@@ -188,6 +188,11 @@ export const prepareLookupDocuments = (
     !cogs.has(admin.context.code)
   )
     throw new InvalidLookupInput('Inconsistent administrative context')
+  for (const key of ['idRevision', 'dateRevision'])
+    if (bal.meta[key] !== undefined && bal.meta[key] !== null && typeof bal.meta[key] !== 'string')
+      throw new InvalidLookupInput('Invalid BAL revision metadata')
+  if (bal.meta.config !== undefined && bal.meta.config !== null && !record(bal.meta.config))
+    throw new InvalidLookupInput('Invalid BAL configuration metadata')
   const cog = String(bal.rows[0].commune_insee),
     districtId = String(bal.rows[0].id_ban_commune)
   const objects = getBanObjectsFromBalRows(
@@ -405,16 +410,15 @@ export const prepareLookupDocuments = (
       payload: json(payload, composedAt),
     })
   }
-  const allPostal = postal(bal.rows).codes,
-    voies = [...commonToponyms.values()]
+  const voies = [...commonToponyms.values()]
   const district = {
-    id: legacyId(bal.rows, 'district'),
+    id: cog,
     type: 'commune',
     codeCommune: cog,
     banId: districtId,
     nomCommune: labels(bal.rows, 'commune_nom').main ?? admin.context.name,
     ...pick(commune, ['departement', 'region']),
-    codesPostaux: admin.context.postalCodes ?? allPostal,
+    codesPostaux: admin.context.postalCodes ?? [],
     population: admin.context.population,
     typeCommune: admin.context.type,
     nbNumeros: addressDocs.size,
@@ -447,7 +451,7 @@ export const prepareLookupDocuments = (
     districtId,
     kind: 'district',
     banId: districtId,
-    legacyDeprecatedId: district.id,
+    legacyDeprecatedId: legacyId(bal.rows, 'district'),
     payload: json(district, composedAt),
   })
   return documents
