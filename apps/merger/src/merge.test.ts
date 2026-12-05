@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { memoryStore, message } from './merge.fixture.js'
-import { InvalidEnrichment, createEnrichmentMerger, requiredEnrichers } from './merge.js'
+import {
+  InvalidEnrichment,
+  createEnrichmentMerger,
+  parseEnrichment,
+  requiredEnrichers,
+} from './merge.js'
 
 describe('five required enrichment join', () => {
   it('never publishes on elapsed time when a required result is absent', async () => {
@@ -107,5 +112,30 @@ describe('five required enrichment join', () => {
     for (const service of requiredEnrichers) await merger.accept(message(), service)
     await Promise.all(requiredEnrichers.map((service) => merger.accept(message(), service)))
     expect(publish).toHaveBeenCalledOnce()
+  })
+})
+
+describe('old-district completion field types', () => {
+  it.each([
+    { ban_enrich_old_district_code: 42, ban_enrich_old_district_name: {} },
+    ...['ban_enrich_old_district_code', 'ban_enrich_old_district_name'].flatMap((field) =>
+      [42, 0, true, false, {}, []].map((value) => ({ [field]: value })),
+    ),
+  ])('refuses non-string old-district fields before persisting a completion (%j)', (extra) => {
+    expect(() => parseEnrichment(message(extra), 'old-district')).toThrow(InvalidEnrichment)
+  })
+  it.each([
+    {},
+    { ban_enrich_old_district_code: undefined, ban_enrich_old_district_name: undefined },
+    { ban_enrich_old_district_code: null, ban_enrich_old_district_name: null },
+    { ban_enrich_old_district_code: '', ban_enrich_old_district_name: '' },
+    { ban_enrich_old_district_code: '96000', ban_enrich_old_district_name: null },
+    {
+      ban_enrich_old_district_code: '96000',
+      ban_enrich_old_district_name: 'Ancienne commune fictive',
+    },
+  ])('accepts a nominal result or an explicit absence without inventing fields (%j)', (extra) => {
+    const input = message(extra)
+    expect(parseEnrichment(input, 'old-district')).toEqual(input)
   })
 })
