@@ -279,3 +279,18 @@ La topologie actuelle utilise :
 - des queues nommées `ban.<service>`.
 
 Si une instance RabbitMQ locale contient encore les anciennes queues, elles peuvent rester présentes sans être consommées. Les services actifs déclarent et consomment désormais la topologie `ban.*`.
+
+## Enrichissement postal des BAL
+
+`postal-code` consomme `bal.enrich` sur `ban.postal-code` et répond sur
+`bal.enriched.postal-code`. Le merger attend cette réponse obligatoire avant `bal.ready` ;
+son ancien timeout de publication partielle est supprimé.
+
+Le worker postal utilise des publications confirmées, persistantes et obligatoirement
+routées. Ses reprises passent par `ban.postal-code.retry` puis retournent uniquement à
+`ban.postal-code` par le dead-letter exchange par défaut et la clé de file dédiée.
+Après trois reprises, le message reste dans `ban.postal-code.dead-letter`. Un échec de
+publication de reprise/quarantaine conserve l'original à reprendre.
+
+Contrat, démarrage, limites du merger en mémoire et recette fictive :
+[enrichissement postal](apps/postal-code/ENRICHMENT.md).
