@@ -28,6 +28,7 @@ type Position = {
 type BalEntity = Record<string, unknown> & {
   id: string
   positions?: Position[]
+  secondaryCommonToponymIDs?: string[]
   meta: {
     ban: Record<string, unknown> & { oldDistrict?: { labels: Label[]; code: string } | null }
     laPoste?: PostalMetadata
