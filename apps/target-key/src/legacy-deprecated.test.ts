@@ -1,0 +1,141 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { InvalidTargetKeyInput } from './errors.js'
+import { enrichMessage, prepareMessage } from './keys.js'
+import { assignLegacyDeprecatedIds } from './legacy-deprecated.js'
+
+const ids = [1, 2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`)
+const row = (extra = {}) => ({
+  __balRowIndex: 0,
+  id_ban_commune: ids[0],
+  id_ban_toponyme: ids[1],
+  id_ban_adresse: ids[2],
+  commune_insee: '96001',
+  voie_nom: 'Voie fictive',
+  numero: 12,
+  cle_interop: '96001_a001_00012',
+  ban_enrich_retained_cle_interop: '96001_a001_00012',
+  ...extra,
+})
+
+describe('BAL-local deprecated legacy lookup identifiers', () => {
+  it('keeps an available interop key, the UUIDs and the target keys unchanged', () => {
+    const input = prepareMessage({ id: 'legacy-fixture', rows: [row()] })
+    const result = enrichMessage(input, {}).rows[0]
+    expect(result).toMatchObject({
+      cle_interop: '96001_a001_00012',
+      ban_enrich_retained_cle_interop: '96001_a001_00012',
+      id_ban_adresse: ids[2],
+      ban_enrich_legacy_deprecated_id_district: '96001',
+      ban_enrich_legacy_deprecated_id_toponym: '96001_a001',
+      ban_enrich_legacy_deprecated_id_address: '96001_a001_00012',
+      ban_enrich_ban_target_keys_address: ['96001~VOIE-FICTIVE~12'],
+    })
+    expect(result).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+  })
+  it('shares one ID for positions of the same object and differentiates distinct UUIDs', () => {
+    const source = [
+      row(),
+      row({ __balRowIndex: 1, position: 'bâtiment', long: 0.1 }),
+      row({ __balRowIndex: 2, id_ban_adresse: ids[3] }),
+      row({ __balRowIndex: 3, id_ban_adresse: ids[4] }),
+    ]
+    const result = assignLegacyDeprecatedIds(source)
+    expect(result[0].ban_enrich_legacy_deprecated_id_address).toBe(
+      result[1].ban_enrich_legacy_deprecated_id_address,
+    )
+    expect(new Set(result.map((r) => r.ban_enrich_legacy_deprecated_id_address)).size).toBe(3)
+    for (const [index, item] of result.entries()) {
+      expect(item.cle_interop).toBe(source[index].cle_interop)
+      expect(item.ban_enrich_retained_cle_interop).toBe(
+        source[index].ban_enrich_retained_cle_interop,
+      )
+      expect(item.ban_enrich_legacy_deprecated_id_address).toMatch(/^96001_[a-z0-9]{4,6}_00012$/)
+    }
+    expect(assignLegacyDeprecatedIds(source)).toEqual(result)
+    expect(assignLegacyDeprecatedIds(result)).toEqual(result)
+  })
+  it('keeps multiple addresses of one toponym together while allowing different interop codes', () => {
+    const result = assignLegacyDeprecatedIds([
+      row(),
+      row({
+        __balRowIndex: 1,
+        id_ban_adresse: ids[3],
+        numero: 13,
+        cle_interop: '96001_b002_00013',
+        ban_enrich_retained_cle_interop: '96001_b002_00013',
+      }),
+    ])
+    expect(result.map((r) => r.ban_enrich_legacy_deprecated_id_toponym)).toEqual([
+      '96001_a001',
+      '96001_a001',
+    ])
+    expect(result[1].ban_enrich_legacy_deprecated_id_address).toBe('96001_b002_00013')
+  })
+  it('changes only the road part, preserves suffixes, and handles successive collisions', () => {
+    const generate = vi
+      .fn()
+      .mockReturnValueOnce('abc123')
+      .mockReturnValueOnce('abc123')
+      .mockReturnValueOnce('def456')
+    const source = [
+      row({ ban_enrich_retained_cle_interop: '96001_a001_00012_bis_a' }),
+      row({ id_ban_adresse: ids[3], ban_enrich_retained_cle_interop: '96001_a001_00012_bis_a' }),
+      row({ id_ban_adresse: ids[4], ban_enrich_retained_cle_interop: '96001_a001_00012_bis_a' }),
+    ]
+    expect(
+      assignLegacyDeprecatedIds(source, generate).map(
+        (r) => r.ban_enrich_legacy_deprecated_id_address,
+      ),
+    ).toEqual(['96001_a001_00012_bis_a', '96001_abc123_00012_bis_a', '96001_def456_00012_bis_a'])
+    expect(generate).toHaveBeenCalledTimes(3)
+  })
+  it('differentiates separate toponyms, shares their repeated lines, and ignores 99999 addresses', () => {
+    const result = assignLegacyDeprecatedIds([
+      row({
+        numero: 99999,
+        id_ban_adresse: undefined,
+        ban_enrich_retained_cle_interop: '96001_a001_99999',
+      }),
+      row({
+        numero: 99999,
+        id_ban_adresse: undefined,
+        id_ban_toponyme: ids[3],
+        ban_enrich_retained_cle_interop: '96001_a001_99999',
+      }),
+      row({
+        numero: 99999,
+        id_ban_adresse: undefined,
+        id_ban_toponyme: ids[3],
+        ban_enrich_retained_cle_interop: '96001_a001_99999',
+      }),
+    ])
+    expect(result[0].ban_enrich_legacy_deprecated_id_toponym).not.toBe(
+      result[1].ban_enrich_legacy_deprecated_id_toponym,
+    )
+    expect(result[1].ban_enrich_legacy_deprecated_id_toponym).toBe(
+      result[2].ban_enrich_legacy_deprecated_id_toponym,
+    )
+    for (const item of result)
+      expect(item).not.toHaveProperty('ban_enrich_legacy_deprecated_id_address')
+  })
+  it('uses the existing writer fallback without treating positions or interop keys as identities', () => {
+    const source = row({
+      id_ban_commune: undefined,
+      id_ban_toponyme: undefined,
+      id_ban_adresse: undefined,
+    })
+    const result = assignLegacyDeprecatedIds([source, { ...source, long: 1 }])
+    expect(result[0].ban_enrich_legacy_deprecated_id_address).toBe('96001_a001_00012')
+    expect(result[1].ban_enrich_legacy_deprecated_id_address).toBe(
+      result[0].ban_enrich_legacy_deprecated_id_address,
+    )
+  })
+  it('bounds exhausted collisions and rejects malformed collision generators', () => {
+    const source = [row(), row({ id_ban_adresse: ids[3] }), row({ id_ban_adresse: ids[4] })]
+    const generate = vi.fn(() => 'abc123')
+    expect(() => assignLegacyDeprecatedIds(source, generate)).toThrow(InvalidTargetKeyInput)
+    expect(generate).toHaveBeenCalledTimes(65)
+    expect(() => assignLegacyDeprecatedIds(source, () => 'x001')).toThrow(InvalidTargetKeyInput)
+  })
+})
