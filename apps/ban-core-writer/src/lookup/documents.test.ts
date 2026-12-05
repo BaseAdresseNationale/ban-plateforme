@@ -200,7 +200,7 @@ it('refreshes current administrative values inside canonical originals as well a
   expect(original).not.toContain('"revision":1')
 })
 
-it('keeps all postal codes of the administrative commune before falling back to observed address codes', () => {
+it('keeps all postal codes of the administrative commune without deriving a partial commune list from address codes', () => {
   const admin = {
     ...fixtureAdmin,
     context: { ...fixtureAdmin.context, postalCodes: ['96001', '96002'] },
@@ -210,7 +210,7 @@ it('keeps all postal codes of the administrative commune before falling back to 
     '96001',
     '96002',
   ])
-  expect(prepared().find((doc) => doc.kind === 'district')?.payload.codesPostaux).toEqual(['96001'])
+  expect(prepared().find((doc) => doc.kind === 'district')?.payload.codesPostaux).toEqual([])
 })
 
 it('keeps the last explicit lieu-dit geometry and effective isLieuDit metadata', () => {

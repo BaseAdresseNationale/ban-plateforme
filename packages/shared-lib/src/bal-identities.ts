@@ -1,6 +1,12 @@
 /** Existing BAL grouping used by the writer; interop keys are never object identities. */
 export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999
 
+/** Canonical UUID spelling used by historical ID-Fix; other identifiers remain untouched. */
+export const canonicalBanUuid = (value: string): string =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value.toLowerCase()
+    : value
+
 export interface BalObjectIds {
   idDistrict?: string
   idCommonToponym?: string
@@ -30,10 +36,10 @@ const standardizeLabel = (label: string): string =>
 export const getBalObjectIds = (row: Record<string, unknown>, isWithIds = true): BalObjectIds => {
   const ids: BalObjectIds = {}
   if (isWithIds) {
-    if (row.id_ban_commune) ids.idDistrict = String(row.id_ban_commune)
-    if (row.id_ban_toponyme) ids.idCommonToponym = String(row.id_ban_toponyme)
+    if (row.id_ban_commune) ids.idDistrict = canonicalBanUuid(String(row.id_ban_commune))
+    if (row.id_ban_toponyme) ids.idCommonToponym = canonicalBanUuid(String(row.id_ban_toponyme))
     if (row.id_ban_adresse && Number(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER) {
-      ids.idAddress = String(row.id_ban_adresse)
+      ids.idAddress = canonicalBanUuid(String(row.id_ban_adresse))
     }
     return ids
   }
