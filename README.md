@@ -14,6 +14,11 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Démarrer en local](#démarrer-en-local)
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
+- [Clés de ciblage](#clés-de-ciblage)
+
+- [Service postal](#service-postal)
+
+- [Contexte administratif](#contexte-administratif)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -365,10 +370,12 @@ partagés ; un package n’est pas un microservice supplémentaire.
 ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
+│   ├── ban-district-admin/   # Commande et worker de contexte administratif PostgreSQL
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
+│   ├── postal-code/          # API, worker BAL et référentiel postal PostgreSQL/PostGIS
 │   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
-│   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
+│   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
 │   ├── merger/                # Fusion des réponses des enrichisseurs
 │   ├── ban-core-writer/       # Construction des objets BAN et écriture
@@ -392,6 +399,70 @@ ban-platform/
 
 Les configurations et contrats propres à chaque application restent documentés
 auprès de son code ; les points d’entrée sont regroupés en fin de ce document.
+
+## Clés de ciblage
+
+`target-key` enrichit les messages `bal.enrich` et publie
+`bal.enriched.target-key`. Il conserve une clé BAL permanente conforme lorsqu’elle
+est fournie ; sinon, son calcul s’appuie sur un registre PostgreSQL de codes de voie.
+Les clés de ciblage ne remplacent pas les UUID BAN.
+
+Le schéma `target_key` est créé par la migration `0014_target_key_registry`.
+Fournissez explicitement `PG_URL` et les paramètres RabbitMQ : le service ne
+charge pas de `.env` lorsqu’il est lancé seul. L’initialisation des communes du
+registre est une préparation distincte ; elle n’est jamais déduite automatiquement
+d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocation.
+
+Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
+les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
+en production reste conditionnée à la coordination durable du lot 19.1**. Le merger
+attend les enrichissements requis et ne publie plus après une simple attente.
+
+Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
+les limites de résolution et la conservation des codes ; la
+[procédure de vérification](apps/target-key/TESTING.md) décrit les tests isolés.
+
+## Service postal
+
+`postal-code` est un service HTTP indépendant qui consulte un référentiel
+postal PostgreSQL/PostGIS. Son worker explicite consomme les messages BAL et
+transmet codes et libellés au merger puis au writer ; voir [l’enrichissement BAL](apps/postal-code/ENRICHMENT.md).
+
+La migration `0012_postal_reference` crée les tables du schéma `postal`.
+L’alimentation des références est une opération explicite à partir de fichiers
+locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
+Sans référentiel chargé, la consultation répond `503`.
+
+La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
+charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
+Les routes d’administration nécessitent une activation et des droits SQL explicites.
+
+Voir le [guide du service](apps/postal-code/README.md), les
+[formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
+[contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
+
+## Contexte administratif
+
+`ban-district-admin` fournit une commande de consultation/actualisation et un worker
+RabbitMQ pour le contexte administratif d’une commune existante. Le worker
+`dist/worker.js` lit le stockage dédié et transmet le contexte aux lignes BAL ;
+les actualisations rejoignent la projection source Mongo du writer par une outbox
+transactionnelle et une notification complète à révision monotone.
+
+Le contexte est conservé dans `district_admin.context`, lié au district BAN.
+La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
+FULL/DIFF. Les références administratives sont versionnées et leur provenance
+est enregistrée avec le contexte.
+
+Les migrations `0013_district_administrative_context` et `0016_admin_context_delivery`,
+ainsi que des droits PostgreSQL adaptés, sont requises. Fournissez explicitement `PG_URL` : la commande ne charge
+pas le `.env` local. `refresh` simule par défaut ; seul `--apply` écrit.
+`read` consulte le contexte enregistré sans téléchargement de référence.
+
+Le [guide du service](apps/ban-district-admin/README.md) décrit la préparation,
+les droits, les contrats et la [recette fictive](apps/ban-district-admin/docs/context-review.md).
+La publication cohérente des documents lookup à partir de cette projection relève de 19.1.
 
 ## Parcours d’un fichier BAL
 
@@ -418,6 +489,7 @@ flowchart LR
     PIPELINE -->|"bal.enrich · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
+    ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
 
     PIPELINE -->|"bal.enriched.* · ban.merger"| MERGER["merger"]
     MERGER -->|"bal.ready"| PIPELINE
@@ -659,4 +731,6 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
-
+| Clés de ciblage et registre des voies | [Guide de target-key](apps/target-key/README.md) · [Vérifications](apps/target-key/TESTING.md) |
+| Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
+| Contexte administratif des communes | [Guide de ban-district-admin](apps/ban-district-admin/README.md) |

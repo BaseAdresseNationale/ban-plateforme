@@ -83,10 +83,13 @@ Les queues de service suivent la convention `ban.<service>` :
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
+| Service postal BAL | `ban.postal-code` |
+| Contexte administratif | `ban.ban-district-admin` |
+| Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
 | Writer | `ban.writer` |
 
-Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, mais les services ne les utilisent pas encore.
+Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et les parcours target-key, postal et administratif les utilisent avec un retour explicite vers leur file d’entrée. Les autres services hérités restent à raccorder.
 
 ## Routing keys
 
@@ -100,6 +103,9 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
+| `bal.enriched.postal-code` | Codes postaux, libellés et statut postal des lignes BAL |
+| `bal.enriched.ban-district-admin` | Contexte administratif disponible pour chaque ligne BAL |
+| `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
 | `bal.ready` | La BAL fusionnée est prête à être écrite |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
@@ -145,6 +151,17 @@ old-district
   consomme bal.enrich
   publie bal.enriched.old-district -> ban.pipeline
 
+postal-code
+  queue : ban.postal-code
+  consomme bal.enrich
+  publie bal.enriched.postal-code -> ban.pipeline
+
+ban-district-admin
+  queue : ban.ban-district-admin
+  consomme bal.enrich
+  publie bal.enriched.ban-district-admin -> ban.pipeline
+  relaie son outbox sur district.administrative-context.updated -> ban.pipeline
+
 merger
   queue : ban.merger
   consomme bal.enriched.*
@@ -153,6 +170,8 @@ merger
 ban-core-writer
   queue : ban.writer
   consomme bal.ready
+  queue administrative : ban.writer-administrative-context
+  consomme district.administrative-context.updated
 ```
 
 ## Flux des exports asynchrones
@@ -221,7 +240,7 @@ Ce découpage garde chaque service lisible tout en évitant la duplication des p
 - `RetryableMessageError` ;
 - `FatalMessageError`.
 
-Les services n’implémentent pas encore le flux retry/DLQ. Lorsqu’il sera ajouté, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
+Les parcours target-key, postal et administratif implémentent leurs flux retry/DLQ et les confirmations mandatory ; voir son [contrat et sa recette](apps/ban-district-admin/README.md#diffusion-du-contexte--step-18c2). Pour les services hérités encore dépourvus de ce flux, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
 
 ## Conventions Rascal
 
@@ -264,3 +283,38 @@ La topologie actuelle utilise :
 - des queues nommées `ban.<service>`.
 
 Si une instance RabbitMQ locale contient encore les anciennes queues, elles peuvent rester présentes sans être consommées. Les services actifs déclarent et consomment désormais la topologie `ban.*`.
+
+## Enrichissement postal des BAL — 18.B.2
+
+`postal-code` consomme `bal.enrich` sur `ban.postal-code` et répond sur
+`bal.enriched.postal-code`. Le merger attend cette réponse obligatoire avant `bal.ready` ;
+son ancien timeout de publication partielle est supprimé.
+
+Le worker postal utilise des publications confirmées, persistantes et obligatoirement
+routées. Ses reprises passent par `ban.postal-code.retry` puis retournent uniquement à
+`ban.postal-code` par le dead-letter exchange par défaut et la clé de file dédiée.
+Après trois reprises, le message reste dans `ban.postal-code.dead-letter`. Un échec de
+publication de reprise/quarantaine conserve l'original à reprendre.
+
+Contrat, démarrage, limites du merger en mémoire et recette fictive :
+[enrichissement postal](apps/postal-code/ENRICHMENT.md).
+
+
+## Diffusion administrative — 18.C.2
+
+`ban-district-admin` consomme `bal.enrich`, lit son stockage dédié puis publie
+`bal.enriched.ban-district-admin`. L'actualisation du contexte passe par une outbox
+transactionnelle et `district.administrative-context.updated` vers la file séparée du writer.
+Ses publications exigent persistance, confirmation broker et routage mandatory avant ACK.
+Les reprises ont un TTL de 30 secondes et un retour vers la file exacte d'origine, puis une
+quarantaine dédiée après trois reprises. Les doublons restent possibles.
+
+La projection Mongo `administrativeContexts` est une source pour 19.1 ; elle ne publie pas
+en place les documents lookup. Schémas, configuration et limites :
+[service administratif](apps/ban-district-admin/README.md#diffusion-du-contexte--step-18c2).
+
+
+À cet étage d'intégration, le merger postal attend ses quatre réponses et n'a plus de timeout
+annonçant une BAL partiellement enrichie comme complète. Le suivi requis du contexte administratif,
+sa coordination durable et la publication atomique des documents lookup seront raccordés en 19.1.
+Le point d'entrée de traitement administratif est `dist/worker.js` ; `dist/index.js` reste sa CLI.
