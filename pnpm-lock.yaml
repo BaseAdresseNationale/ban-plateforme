@@ -130,16 +130,16 @@ importers:
 
   apps/ban-core-api:
     dependencies:
-      '@ban/api':
+      "@ban/api":
         specifier: workspace:*
         version: link:../../packages/api
-      '@ban/config':
+      "@ban/config":
         specifier: workspace:*
         version: link:../../packages/config
-      '@ban/rabbitmq':
+      "@ban/rabbitmq":
         specifier: workspace:*
         version: link:../../packages/rabbitmq
-      '@ban/tools':
+      "@ban/tools":
         specifier: workspace:*
         version: link:../../packages/tools
       express:
@@ -166,20 +166,23 @@ importers:
       uuid:
         specifier: ^9.0.0
         version: 9.0.1
+      "@ban/shared-lib":
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
     devDependencies:
-      '@apidevtools/swagger-parser':
+      "@apidevtools/swagger-parser":
         specifier: 13.1.0
         version: 13.1.0(openapi-types@12.1.3)
-      '@types/express':
+      "@types/express":
         specifier: ^5.0.3
         version: 5.0.6
-      '@types/multer':
+      "@types/multer":
         specifier: ^2.0.0
         version: 2.1.0
-      '@types/papaparse':
+      "@types/papaparse":
         specifier: ^5.3.16
         version: 5.5.2
-      '@types/uuid':
+      "@types/uuid":
         specifier: ^10.0.0
         version: 10.0.0
       swagger-ui-dist:

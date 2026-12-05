@@ -13,7 +13,8 @@
     "lint": "biome lint",
     "docs:check": "node --import tsx src/documentation/openapi.ts check",
     "docs:build": "node --import tsx src/documentation/openapi.ts build",
-    "docs:dev": "node --import tsx src/documentation/preview.ts"
+    "docs:dev": "node --import tsx src/documentation/preview.ts",
+    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",
@@ -27,7 +28,8 @@
     "papaparse": "^5.4.1",
     "pg": "^8.16.3",
     "rascal": "^20.1.1",
-    "uuid": "^9.0.0"
+    "uuid": "^9.0.0",
+    "@ban/shared-lib": "workspace:*"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",

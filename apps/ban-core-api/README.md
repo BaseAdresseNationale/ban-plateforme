@@ -1,6 +1,7 @@
 # @ban/ban-core-api
 
-Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
+Service HTTP de BAN Platform : santé, exports FULL/DIFF, acheminement des BAL
+et lookup V1 en lecture MongoDB.
 Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
 
 ## Documentation des API
@@ -40,3 +41,19 @@ la configuration des services du projet (voir [le modèle d’environnement](../
 ```sh
 pnpm --filter @ban/ban-core-api dev
 ```
+
+## Lookup V1
+
+`GET /api/lookup/v1/:id` lit exclusivement les représentations préparées et publiées
+par `ban-core-writer`. Le routeur ne consulte ni PostgreSQL ni référentiel externe et
+ne recalcule aucune statistique, projection ou information géographique. Il lit un
+payload entier d’une seule version communale dans les trois collections de lecture.
+Les anciens documents `addresses`, `commonToponyms` et `districts` ne sont pas utilisés.
+
+Le contrat HTTP complet, ses représentations et ses erreurs sont dans
+[OpenAPI lookup](docs/lookup/openapi.yaml), référencé depuis [OpenAPI racine](openapi.yaml).
+Les procédures, la recette et les écarts historiques sont dans le [guide lookup](docs/lookup/README.md).
+
+Le démarrage usuel conserve les routeurs BAL, exports et rapports. Sa fabrique Express
+est importable sans environnement, connexion ou écoute ; les modules métier existants
+sont chargés seulement au démarrage explicite de `src/index.ts`.
