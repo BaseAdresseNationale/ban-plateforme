@@ -22,8 +22,10 @@ describe('prepared V1 payload validation', () => {
     expect(
       isLookupPayload('address', {
         ...payloads.address,
-        codePostal: null,
-        libelleAcheminement: null,
+        suffixe: null,
+        banIdSecondaryCommonToponyms: null,
+        codeAncienneCommune: '',
+        nomAncienneCommune: '',
       }),
     ).toBe(true)
   })
@@ -41,6 +43,29 @@ describe('prepared V1 payload validation', () => {
   ] as [LookupKind, unknown][])('rejects incomplete or mistyped %s %#', (kind, payload) => {
     expect(isLookupPayload(kind, payload)).toBe(false)
   })
+  it.each([
+    ['address', { codePostal: 123 }],
+    ['address', { displayBBox: 'invalid' }],
+    ['address', { dateMAJ: {} }],
+    ['address', { codeAncienneCommune: 42 }],
+    ['address', { nomAncienneCommune: {} }],
+    ['address', { adressesOriginales: [42] }],
+    ['address', { voie: { ...(payloads.address.voie as object), idVoie: 42 } }],
+    ['address', { commune: { ...(payloads.address.commune as object), departement: 42 } }],
+    ['district', { departement: 42 }],
+    ['district', { region: 'invalid' }],
+    ['district', { idRevision: {} }],
+    ['district', { dateRevision: {} }],
+    ['district', { voies: [{ ...(payloads.district.voies as object[])[0], nbNumeros: '1' }] }],
+    ['toponym', { numeros: [{ ...(payloads.toponym.numeros as object[])[0], codePostal: 123 }] }],
+    ['toponym', { nomVoieAlt: [] }],
+    ['toponym', { displayBBox: [1, 2, 3, '4'] }],
+  ] as [LookupKind, Record<string, unknown>][])(
+    'rejects declared optional fields with invalid types in %s %#',
+    (kind, changes) => {
+      expect(isLookupPayload(kind, { ...payloads[kind], ...changes })).toBe(false)
+    },
+  )
   it('rejects non-JSON and cyclic stored values without overflowing', () => {
     const cyclic: Record<string, unknown> = {}
     cyclic.self = cyclic

@@ -15,28 +15,61 @@ const point = (value: unknown) =>
   value.coordinates.every(
     (coordinate) => typeof coordinate === 'number' && Number.isFinite(coordinate),
   )
-const administrativeUnit = (value: unknown) => record(value) && text(value.code) && text(value.nom)
+const string = (value: unknown) => typeof value === 'string'
+const nullableString = (value: unknown) => value === null || string(value)
+const boolean = (value: unknown) => typeof value === 'boolean'
+const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+const strings = (value: unknown) => Array.isArray(value) && value.every(string)
+const bbox = (value: unknown) => Array.isArray(value) && value.length === 4 && value.every(finite)
+type Predicate = (value: unknown) => boolean
+const optional = (value: Record<string, unknown>, fields: Record<string, Predicate>) =>
+  Object.entries(fields).every(([name, validate]) => !(name in value) || validate(value[name]))
+const numberFields = {
+  suffixe: nullableString,
+  idVoie: string,
+  lieuDitComplementNom: string,
+  lieuDitComplementNomAlt: stringMap,
+  parcelles: strings,
+  sources: strings,
+  positionType: string,
+  sourcePosition: string,
+  codePostal: string,
+  libelleAcheminement: string,
+  dateMAJ: string,
+}
+const summaryFields = {
+  nomVoieAlt: stringMap,
+  sourceNomVoie: string,
+  sources: strings,
+  nbNumeros: count,
+  nbNumerosCertifies: count,
+}
+const administrativeUnit = (value: unknown) =>
+  record(value) && string(value.code) && string(value.nom)
 const commune = (value: unknown) =>
   record(value) &&
   text(value.id) &&
   text(value.code) &&
   text(value.nom) &&
   (value.departement === undefined || administrativeUnit(value.departement)) &&
-  (value.region === undefined || administrativeUnit(value.region))
+  (value.region === undefined || administrativeUnit(value.region)) &&
+  optional(value, { banId: string })
 const summary = (value: unknown) =>
   record(value) &&
   text(value.id) &&
   text(value.banId) &&
   ['voie', 'lieu-dit'].includes(String(value.type)) &&
   text(value.idVoie) &&
-  text(value.nomVoie)
+  text(value.nomVoie) &&
+  optional(value, summaryFields)
 const numberSummary = (value: unknown) =>
   record(value) &&
   text(value.id) &&
   text(value.banId) &&
   count(value.numero) &&
   typeof value.certifie === 'boolean' &&
-  point(value.position)
+  point(value.position) &&
+  optional(value, numberFields)
 
 /** Validate stored JSON; this never constructs, completes or recalculates a payload. */
 export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is JsonObject => {
@@ -76,7 +109,18 @@ export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is 
         count(payload[name]),
       ) &&
       (payload.population === undefined || count(payload.population)) &&
-      text(payload.typeComposition) &&
+      payload.typeComposition === 'bal' &&
+      optional(payload, {
+        departement: administrativeUnit,
+        region: administrativeUnit,
+        typeCommune: string,
+        displayBBox: bbox,
+        idRevision: nullableString,
+        dateRevision: nullableString,
+        composedAt: string,
+        config: record,
+        withBanId: boolean,
+      }) &&
       Array.isArray(payload.voies) &&
       payload.voies.every(summary)
     )
@@ -86,6 +130,13 @@ export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is 
       ['voie', 'lieu-dit'].includes(String(payload.type)) &&
       text(payload.idVoie) &&
       text(payload.nomVoie) &&
+      optional(payload, summaryFields) &&
+      optional(payload, {
+        source: string,
+        displayBBox: bbox,
+        dateMAJ: string,
+        parcelles: strings,
+      }) &&
       stringMap(payload.nomVoieAlt) &&
       Array.isArray(payload.numeros) &&
       payload.numeros.every(numberSummary) &&
@@ -93,6 +144,22 @@ export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is 
     )
   return (
     payload.type === 'numero' &&
+    optional(payload, numberFields) &&
+    optional(payload, {
+      cleInterop: string,
+      banIdDistrict: string,
+      banIdMainCommonToponym: string,
+      banIdSecondaryCommonToponyms: (value) => value === null || strings(value),
+      codeAncienneCommune: string,
+      nomAncienneCommune: string,
+      displayBBox: bbox,
+      lon: finite,
+      lat: finite,
+      x: finite,
+      y: finite,
+      tiles: strings,
+      withBanId: boolean,
+    }) &&
     count(payload.numero) &&
     (payload.suffixe === null || typeof payload.suffixe === 'string') &&
     typeof payload.certifie === 'boolean' &&
@@ -109,7 +176,9 @@ export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is 
     text(payload.voie.id) &&
     text(payload.voie.nomVoie) &&
     stringMap(payload.voie.nomVoieAlt) &&
+    optional(payload.voie, { idVoie: string }) &&
     Array.isArray(payload.adressesOriginales) &&
-    payload.adressesOriginales.length > 0
+    payload.adressesOriginales.length > 0 &&
+    payload.adressesOriginales.every(record)
   )
 }

@@ -1,7 +1,7 @@
 import type { Db } from 'mongodb'
 
 import type { JsonObject, LookupAlias, LookupDocument, LookupManifest } from '@ban/shared-lib'
-import { lookupCollections } from '@ban/shared-lib'
+import { canonicalBanUuid, lookupCollections } from '@ban/shared-lib'
 
 import { isLookupPayload } from './payload.js'
 
@@ -60,7 +60,8 @@ export const createMongoLookupStore = (db: Db): LookupStore => ({
 
 export const createLookupReader =
   (store: LookupStore): LookupReader =>
-  async (id) => {
+  async (inputId) => {
+    const id = canonicalBanUuid(inputId)
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const candidates = await store.aliases(id)

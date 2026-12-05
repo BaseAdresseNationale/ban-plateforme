@@ -105,6 +105,16 @@ describe('versioned Mongo lookup', () => {
     expect(await test.read('unknown')).toBeNull()
     expect(test.store.aliases).toHaveBeenCalledOnce()
   })
+  it('resolves uppercase UUID spelling to its canonical alias without touching the payload', async () => {
+    const test = fixture()
+    const id = '000000ab-0000-4000-8000-000000096003'
+    test.document.banId = id
+    test.document.payload.banId = id
+    test.document.payload.adressesOriginales = [{ id }]
+    test.alias.alias = id
+    expect(await test.read(id.toUpperCase())).toBe(test.document.payload)
+    expect(test.store.aliases).toHaveBeenCalledExactlyOnceWith(id)
+  })
   it('keeps literal legacy aliases and does not normalize Unicode or punctuation', async () => {
     const test = fixture()
     const id = '96001_abcd_00012_étage / bis'
@@ -120,6 +130,7 @@ describe('versioned Mongo lookup', () => {
     { districtId: 'other' },
     { kind: 'district' },
     { payload: {} },
+    { payload: { ...storedDocument().payload, codePostal: 123 } },
     { banId: 'other' },
     { legacyDeprecatedId: 'other' },
   ])('rejects corrupt document metadata or payload %#', async (changes) => {
