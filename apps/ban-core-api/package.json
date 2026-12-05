@@ -11,7 +11,9 @@
     "build": "tsc --project tsconfig.json",
     "test": "vitest run",
     "lint": "biome lint",
-    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts"
+    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts",
+    "test:lookup:pipeline": "RUN_LOOKUP_PIPELINE_TESTS=1 tsx --test test/lookup.pipeline.mts",
+    "lookup:recipe": "tsx scripts/lookup-recipe.mts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",

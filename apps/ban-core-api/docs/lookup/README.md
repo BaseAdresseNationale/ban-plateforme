@@ -55,45 +55,68 @@ Si la bascule a croisé le scan des alias ou si un nettoyage a supprimé le docu
 sélectionné, toute la lecture est reprise, au maximum trois fois. Un objet simplement
 supprimé reste absent ; une version toujours introuvable est indisponible. Les lectures
 Mongo utilisent le primaire et un délai serveur de cinq secondes par requête. Le scan
-est borné à mille alias : un dépassement est une indisponibilité, jamais un résultat tronqué.
+est borné à mille alias, toutes versions préparées ou obsolètes comprises : un dépassement
+est une indisponibilité, jamais un résultat tronqué.
 La validation JSON est itérative, sans seuil de profondeur ou de nombre de valeurs
 supplémentaire à la limite BSON vérifiée par le writer avant publication.
 
 ## Recette humaine
 
-**Statut : proposée, non exécutée sur une publication Mongo à cet incrément.** Préparer
-une publication entièrement fictive du writer 19.1 dans une infrastructure jetable dédiée.
-Aucune base existante ou restaurée, aucun worker partagé, aucun référentiel réel.
-Les UUID ci-dessous sont synthétiques ; remplacer les alias par ceux effectivement
-publiés par votre recette si votre BAL fictive emploie d’autres identifiants.
+**Statut : exécutée le 5 décembre 2026**, sous Node.js 24.11.1 et pnpm 10.12.4,
+avec les six requêtes ci-dessous puis arrêt et nettoyage vérifiés.
+
+Dans un terminal à la racine d’un worktree sans `.env` personnel, disposer de Docker local
+et des images locales `postgis/postgis:17-3.4`, `rabbitmq:3.13-management`, `mongo:6`.
+La recette ne télécharge aucune image ni référentiel. Après installation figée, génération
+Prisma et `pnpm build`, lancer :
+
+```sh
+# Création automatique des ressources fictives et lancement du parcours complet
+pnpm --filter @ban/ban-core-api lookup:recipe
+```
+
+Le mode recette crée trois conteneurs dédiés avec ports loopback libres et stockage tmpfs,
+une base fictive, un utilisateur Mongo limité à `find` sur les trois collections de lecture,
+et un dossier temporaire possédé pour l’API et ses éventuels uploads. Les noms, labels et
+ID sont vérifiés avant écriture et nettoyage. Il migre et initialise ses propres données,
+parse le [CSV fictif](../../test/fixtures/lookup-bal.csv), exécute les consommateurs B2/C2/D2
+et le workflow durable du writer, puis garde l’API disponible pour des observations humaines.
+Les contributions beauty/old-district sont explicitement simulées, sans Gazetteer réel.
+Aucun token ou secret personnel n’est nécessaire ; les identifiants de test sont générés
+et confinés aux seules ressources jetables.
 
 Dans un second terminal à la racine, garder l’API dédiée active et adapter son port :
 
 ```sh
 # URL de l’API de recette locale uniquement
-export LOOKUP_REVIEW_URL='http://127.0.0.1:3000'
-# Lecture de la commune fictive puis du même objet par son UUID BAN
+export LOOKUP_REVIEW_URL='http://127.0.0.1:PORT_AFFICHE'
+# Lecture de la commune fictive
 curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/96001"
-curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/00000000-0000-4000-8000-000000096001"
 # Lecture de la voie et de l’adresse fictives par leurs alias dépréciés
 curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/96001_a001"
 curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/96001_a001_00012"
+# Lecture du lieu-dit fictif isolé par son UUID BAN
+curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/00000000-0000-4000-8000-000000096005"
 # Vérification d’un alias absent et d’un paramètre query non pris en charge
 curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/alias-fictif-absent"
 curl --include "$LOOKUP_REVIEW_URL/api/lookup/v1/96001?latest=true"
 ```
 
-Attendre quatre réponses `200` avec les types `commune`, `voie` et `numero`, sans enveloppe
-supplémentaire ; les deux lectures de commune doivent porter le même `banId`. Le cas
+Attendre quatre réponses `200` avec les types `commune`, `voie`, `numero` et `lieu-dit`, sans
+enveloppe supplémentaire : population 42, deux numéros uniques, une voie et un lieu-dit pour
+la commune ; deux positions pour le premier numéro ; aucun numéro dans le lieu-dit. Le cas
 absent répond `404`, le paramètre inconnu `400`, sous forme `{code,message}`. Pour une
 valeur comportant accents, espaces ou ponctuation, encoder l’identifiant avec
-`encodeURIComponent` dans votre client. Le lookup ne normalise pas l’identité fournie. Comme le producteur target-key, il refuse
+`encodeURIComponent` dans votre client. Les alias legacy ne sont pas normalisés. Les UUID
+BAN rejoignent leur forme canonique minuscule historique, sans changer leur identité.
+Comme le producteur target-key, le lookup refuse
 uniquement les contrôles ASCII U+0000–U+001F et U+007F. Les autres caractères Unicode,
 y compris un suffixe C1 fictif U+0085, restent accessibles par leur URL encodée.
 
-Arrêter seulement les processus de cette recette, puis supprimer les seuls conteneurs,
-volumes ou dossiers créés et identifiés pour elle. La lecture elle-même ne crée aucune
-ressource MongoDB. Ne pas nettoyer une infrastructure partagée depuis cette procédure.
+Revenir au premier terminal et utiliser `Ctrl+C`. Attendre les journaux de suppression des
+trois conteneurs par ID vérifié ; les connexions, le processus API et son dossier temporaire
+sont également fermés/supprimés. Ne pas lancer un nettoyage global Docker. La lecture
+elle-même ne crée aucune ressource MongoDB.
 
 ## Vérifications automatisées
 
@@ -107,6 +130,8 @@ fictives de la CI ; elles ne doivent pas charger une configuration personnelle.
 pnpm --filter @ban/ban-core-api test
 # HTTP réel sur loopback éphémère, avec adaptateurs Mongo et routeurs legacy simulés
 pnpm --filter @ban/ban-core-api test:lookup:http
+# Parcours combiné sur PostGIS/RabbitMQ/Mongo neufs dédiés, avec le CSV fictif
+pnpm --filter @ban/ban-core-api test:lookup:pipeline
 ```
 
 Le second harnais crée uniquement son port loopback et son dossier temporaire, puis les
@@ -114,10 +139,22 @@ ferme/supprime. Il teste le démarrage effectif de l’API, les trois représent
 alias UUID/legacy, les erreurs, les montages BAL/exports/rapports et l’arrêt idempotent.
 Il ne prétend pas faire tourner un serveur MongoDB ou les workers métier.
 
-Qualification de cet incrément sous Node.js 24.11.1 et pnpm 10.12.4 : installation figée
-hors ligne, génération Prisma sur URL fictive sans connexion, build complet, **89 tests
-API** et **4 scénarios HTTP réels** réussis. Le parcours enrichissements → publication
-Mongo → réponse HTTP reste à qualifier après l’incrément runtime du writer 19.1.
+Qualification sous Node.js 24.11.1 et pnpm 10.12.4 : installation figée hors ligne,
+génération Prisma sur URL fictive sans connexion, build complet, **909 tests du workspace** (dont **107 tests API**, 75 intégrations non activées),
+**4 scénarios HTTP réels** et **6 scénarios du parcours complet** réussis.
+Le parcours complet couvre les enrichissements réellement exécutés, les UUID en casses
+mixtes regroupés en un objet à plusieurs positions, les collisions legacy, le rejeu, un
+alias C1 effectivement généré, une panne postale et sa reprise, le refresh administratif,
+et une BAL portant deux communes avec panne/reprise. Il vérifie un rôle Mongo limité à
+la lecture des trois collections et l’absence de connexion PostgreSQL du processus API
+pendant le lookup. La fonction de parsing CSV est réelle ; beauty et old-district restent
+des contributions fictives déclarées. Ce test transversal est nécessaire pour vérifier les
+raccordements entre consommateurs, publication versionnée et réponse HTTP.
+
+Les tests hérités des exports nécessitent les variables fictives de
+[la CI](../../../../.github/workflows/code-quality.yml), sur `127.0.0.1:1` : aucun service
+n’est contacté par les unités. Les intégrations s’activent uniquement par leurs commandes
+explicites ; elles vérifient l’absence de `.env` personnel avant de créer leurs ressources.
 
 ## Compatibilité et écarts retenus
 
