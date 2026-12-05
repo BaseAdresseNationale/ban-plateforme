@@ -13,7 +13,7 @@ paths:
       description: |
         Retourne le document V1 complet préparé par le writer, sans enveloppe supplémentaire.
         `id` est un UUID BAN ou un alias legacy déprécié attribué à la BAL active ; le code
-        communal est aussi un alias pour la commune. Comparaison littérale, sans normalisation.
+        communal est aussi un alias pour la commune. UUID BAN sous leur forme canonique minuscule historique ; alias legacy comparés littéralement, sans normalisation.
         Encoder la valeur avec encodeURIComponent, notamment ses espaces, accents et barres obliques.
         Identifiant non vide de 512 caractères Unicode maximum ; contrôles ASCII U+0000–U+001F et U+007F interdits ; les autres caractères Unicode, dont C1, restent littéraux.
         Aucun paramètre query n'est accepté. Un alias inconnu répond 404, sans classification par longueur.
@@ -103,7 +103,7 @@ components:
       type: object
       required: [id, nom, code]
       properties:
-        id: { type: string, description: Code communal legacy déprécié. }
+        id: { type: string, description: Code communal source COG, dont la casse est conservée. }
         banId: { type: string, description: UUID BAN présent dans la commune d’un toponyme. }
         nom: { type: string }
         code: { type: string }
@@ -142,7 +142,7 @@ components:
           voies,
         ]
       properties:
-        id: { type: string, description: Code communal legacy déprécié. }
+        id: { type: string, description: Code communal source COG, dont la casse est conservée. }
         type: { type: string, const: commune }
         codeCommune: { type: string }
         banId: { type: string }
@@ -218,11 +218,8 @@ components:
           properties:
             type: { type: string, const: numero }
             cleInterop:
-              {
-                type: string,
-                description: Clé d’interopérabilité conservée,
-                distincte de l’identifiant legacy.,
-              }
+              type: string
+              description: Clé d’interopérabilité conservée, distincte de l’identifiant legacy.
             banIdDistrict: { type: string }
             banIdMainCommonToponym: { type: string }
             banIdSecondaryCommonToponyms:
