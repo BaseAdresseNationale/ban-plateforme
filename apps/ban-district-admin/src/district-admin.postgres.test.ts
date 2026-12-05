@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -12,6 +12,8 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { parseCommand, runCommand } from './command.js'
+import { contentHash } from './context.js'
+import { createContextOutbox } from './outbox.js'
 import { createReference, currentReference } from './reference.js'
 import { createDistrictRepository, lockDistrictQuery } from './repository.js'
 
@@ -208,20 +210,22 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     )
     expect(migration.status, migration.stdout + migration.stderr).toBe(0)
     await verifyOwner()
-    for (let number = 1; number <= 9; number++) {
+    const historical = '00000000-0000-0000-0000-000000000001'
+    for (const district of [...Array.from({ length: 13 }, (_, i) => id(i + 1)), historical]) {
       await owner.query(
         `INSERT INTO ban.district
         (id,labels,"updateDate",config,meta,range_validity,"isActive") VALUES
         ($1::uuid, ARRAY['{"isoCode":"fra","value":"OBJET FICTIF"}'::jsonb],
          '2026-01-01','{"kept":true}','{"insee":{"cog":"96001"},"bal":{"kept":true}}',
          tstzrange('2026-01-01',NULL),true)`,
-        [id(number)],
+        [district],
       )
     }
     await owner.query("CREATE ROLE district_sync LOGIN PASSWORD 'district-test-only'")
     await owner.query('GRANT USAGE ON SCHEMA ban, district_admin TO district_sync')
     await owner.query('GRANT SELECT (id,meta,"isActive") ON ban.district TO district_sync')
     await owner.query('GRANT SELECT,INSERT,UPDATE ON district_admin.context TO district_sync')
+    await owner.query('GRANT SELECT,INSERT,UPDATE,DELETE ON district_admin.outbox TO district_sync')
     service = new Pool(connection('district_sync'))
     const {
       rows: [identity],
@@ -236,7 +240,9 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await owner.query(
       'GRANT EXECUTE ON FUNCTION district_admin.lock_district(uuid) TO district_sync',
     )
-    console.info(`[district-test] created ${name}; loopback:${port}; temporary storage`)
+    console.info(
+      `[district-test] created ${name}; id:${containerId}; loopback:${port}; temporary storage`,
+    )
   }, 60000)
 
   afterAll(async () => {
@@ -434,8 +440,8 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await expect(
       ownerPool().query(
         `INSERT INTO district_admin.context
-      (district_id,source_cog,reference,context,content_hash) VALUES
-      ($1,'96001',$2::jsonb,$3::jsonb,$4)`,
+      (district_id,source_cog,reference,context,content_hash,revision) VALUES
+      ($1,'96001',$2::jsonb,$3::jsonb,$4,1)`,
         [
           id(99),
           JSON.stringify(payload.reference),
@@ -444,5 +450,158 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
         ],
       ),
     ).rejects.toMatchObject({ code: '23503' })
+  })
+
+  it('delivers an outbox revision only after confirmation and preserves pending failures', async () => {
+    await verifyOwner()
+    const before = await exportsState()
+    await repository().save(id(8), '96001', payload, true)
+    const outbox = createContextOutbox(service!)
+    // Les tests précédents ont pu produire d'autres contextes valides ; tous sont fictifs.
+    let delivered = 0
+    while (
+      await outbox.deliverOne(async () => {
+        delivered++
+      })
+    ) {}
+    expect(delivered).toBeGreaterThan(0)
+    const changed = { ...payload, context: { ...payload.context, population: 12 } }
+    changed.contentHash = contentHash(changed.reference, changed.context)
+    await repository().save(id(8), '96001', changed, true)
+    await expect(
+      outbox.deliverOne(async () => {
+        throw new Error('Synthetic broker failure')
+      }),
+    ).rejects.toThrow('Synthetic broker failure')
+    expect(
+      (
+        await owner!.query('SELECT revision FROM district_admin.outbox WHERE district_id=$1', [
+          id(8),
+        ])
+      ).rows,
+    ).toEqual([{ revision: '2' }])
+    const updates: unknown[] = []
+    expect(
+      await outbox.deliverOne(async (update) => {
+        updates.push(update)
+      }),
+    ).toBe(true)
+    expect(updates).toEqual([
+      expect.objectContaining({
+        districtId: id(8),
+        revision: 2,
+        context: expect.objectContaining({ population: 12 }),
+      }),
+    ])
+    expect(
+      (await owner!.query('SELECT 1 FROM district_admin.outbox WHERE district_id=$1', [id(8)]))
+        .rowCount,
+    ).toBe(0)
+    expect(await exportsState()).toEqual(before)
+  })
+
+  it('lets concurrent relays claim one pending revision exactly once in that attempt', async () => {
+    await repository().save(id(9), '96001', payload, true)
+    const delivered: string[] = []
+    const outbox = createContextOutbox(service!)
+    const publish = async (update: { districtId: string }) => {
+      delivered.push(update.districtId)
+      await delay(50)
+    }
+    const outcomes = await Promise.all([outbox.deliverOne(publish), outbox.deliverOne(publish)])
+    expect(outcomes.sort()).toEqual([false, true])
+    expect(delivered).toEqual([id(9)])
+  })
+
+  it('rejects legacy writes without a revision, including an upsert on an existing row', async () => {
+    await verifyOwner()
+    await repository().save(id(9), '96001', payload, true)
+    const legacy = `INSERT INTO district_admin.context
+      (district_id,source_cog,reference,context,content_hash)
+      VALUES ($1,'96001',$2,$3,$4)
+      ON CONFLICT (district_id) DO UPDATE SET content_hash = EXCLUDED.content_hash`
+    for (const district of [id(10), id(9)]) {
+      await expect(
+        servicePool().query(legacy, [
+          district,
+          payload.reference,
+          payload.context,
+          payload.contentHash,
+        ]),
+      ).rejects.toMatchObject({ code: '23502', column: 'revision' })
+    }
+  })
+
+  it('keeps invalid work across restarts and releases it only on a new revision', async () => {
+    await verifyOwner()
+    const historical = '00000000-0000-0000-0000-000000000001'
+    for (const district of [historical, id(10), id(11)]) {
+      await repository().save(district, '96001', payload, true)
+    }
+    const delivered: string[] = []
+    const publish = async (update: { districtId: string }) => {
+      delivered.push(update.districtId)
+    }
+    const relay = createContextOutbox(servicePool())
+    expect(await relay.deliverOne(publish)).toBe(true)
+    expect(delivered).toEqual([historical])
+    const setHash = (hash: string) =>
+      ownerPool().query('UPDATE district_admin.context SET content_hash=$1 WHERE district_id=$2', [
+        hash,
+        id(10),
+      ])
+    await setHash('0'.repeat(64))
+    await expect(relay.deliverOne(publish)).rejects.toThrow('Invalid pending context')
+    const restarted = createContextOutbox(servicePool())
+    expect(await restarted.deliverOne(publish)).toBe(true)
+    expect(await restarted.deliverOne(publish)).toBe(false)
+    expect(delivered).toEqual([historical, id(11)])
+    const pending = async () =>
+      (
+        await servicePool().query(
+          'SELECT revision, rejected_at IS NOT NULL AS rejected FROM district_admin.outbox WHERE district_id=$1',
+          [id(10)],
+        )
+      ).rows
+    expect(await pending()).toEqual([{ revision: '1', rejected: true }])
+    await setHash(payload.contentHash)
+    expect(await repository().save(id(10), '96001', payload, true)).toBe('unchanged')
+    expect(await pending()).toEqual([{ revision: '1', rejected: true }])
+    const context = { ...payload.context, population: 57 }
+    await repository().save(
+      id(10),
+      '96001',
+      {
+        ...payload,
+        context,
+        contentHash: contentHash(payload.reference, context),
+      },
+      true,
+    )
+    expect(await pending()).toEqual([{ revision: '2', rejected: false }])
+    expect(await restarted.deliverOne(publish)).toBe(true)
+    expect(delivered.at(-1)).toBe(id(10))
+    expect(await pending()).toEqual([])
+  })
+
+  it('explicitly reseeds the projection without overwriting pending or rejected work', async () => {
+    await verifyOwner()
+    const sql = readFileSync(new URL('../sql/requeue-contexts.sql', import.meta.url), 'utf8')
+    const pool = servicePool()
+    await repository().save(id(12), '96001', payload, true)
+    await repository().save(id(13), '96001', payload, true)
+    const relay = createContextOutbox(pool)
+    while (await relay.deliverOne(async () => {})) {}
+    const first = await pool.query(sql)
+    expect(first.rowCount).toBeGreaterThan(0)
+    await pool.query('UPDATE district_admin.outbox SET rejected_at=now() WHERE district_id=$1', [
+      id(12),
+    ])
+    expect((await pool.query(sql)).rowCount).toBe(0)
+    const result = await pool.query(
+      'SELECT revision,rejected_at FROM district_admin.outbox WHERE district_id=$1',
+      [id(12)],
+    )
+    expect(result.rows).toEqual([{ revision: '1', rejected_at: expect.any(Date) }])
   })
 })
