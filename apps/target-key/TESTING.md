@@ -52,3 +52,43 @@ Ces commandes ne démarrent aucun service ni worker. Le contrat vérifie que les
 produits passent les vrais validateurs sans perte ; les tests export vérifient que
 ciblage/sélection privés ne fuient pas et ne produisent pas de faux DIFF. Mongo et la
 chaîne complète parser/merger/writer ne sont pas démarrés par ces tests.
+
+
+## Identifiants legacy dépréciés
+
+Les tests homonymes `legacy-deprecated.test.ts` vérifient collisions successives,
+rejeu, positions multiples, objets UUID distincts, toponymes sans adresse et bornes
+d'échec. `bal-identities.test.ts` vérifie la règle existante désormais consommée par
+le writer et target-key, dont `99999` et le numéro `0`.
+Le contrat transversal existant est étendu pour suivre la sortie réelle de target-key
+jusqu'au regroupement du writer et aux validateurs réellement utilisés, sans appeler
+leurs fonctions recovery. Le test FULL/DIFF existant vérifie l'absence de fuite de
+`legacyDeprecatedId` et l'absence de faux événement DIFF.
+
+Dans un terminal à la racine, après génération/compilation décrites ci-dessus et avec
+la même configuration fictive sur le loopback, exécuter :
+
+```sh
+# Vérification des identités partagées
+pnpm --filter @ban/shared-lib test
+# Vérification du microservice et de ses erreurs/reprises simulées
+pnpm --filter @ban/target-key test
+# Vérification du passage writer, des validateurs et des exports existants
+pnpm exec vitest run apps/ban-core-writer/src/helper.test.ts \
+  packages/api/src/api/target-key-meta.test.ts \
+  tests/contracts/target-key-writer.contract.test.ts \
+  apps/ban-core-exporter/src/export/helpers/ban-standard-formatters.test.ts
+```
+
+La [recette humaine](docs/legacy-deprecated.md) fonctionne sans service et sans
+configuration métier. Elle ne constitue pas une qualification Mongo/RabbitMQ de
+la chaîne complète ; celle-ci nécessite un parcours combinant enrichissements,
+publication Mongo et lecture HTTP.
+
+
+Validation du 5 décembre 2026, Node.js 24.11.1 et pnpm 10.12.4 : installation figée
+hors ligne, génération Prisma avec une URL fictive sans connexion, compilation
+complète du workspace et suite ordinaire réussies. Les intégrations PostgreSQL,
+RabbitMQ et S3 restent ignorées par défaut ; aucune infrastructure réelle n'a été
+contactée par ces contrôles. Les avertissements Biome hérités sur `any` et une
+assertion non nulle restent visibles ; aucune erreur Biome sur les fichiers du lot.

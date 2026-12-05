@@ -155,7 +155,7 @@ describe('writer target-key metadata preservation', () => {
       expect(parent.meta.ban).not.toHaveProperty('DEPRECATED_cleInterop')
       expect(parent.meta.ban).not.toHaveProperty('DEPRECATED_cleInteropBAN')
     }
-    expect(objects.commonToponyms[ids[1]].meta.ban.DEPRECATED_id).toBe('???')
+    expect(objects.commonToponyms[ids[1]].meta.ban).not.toHaveProperty('DEPRECATED_id')
   })
 
   it('accepts previous callers without enrichment and omits invented empty target keys', () => {
@@ -168,4 +168,21 @@ describe('writer target-key metadata preservation', () => {
       expect(object.meta.ban).not.toHaveProperty('targetKeys')
     expect(objects.addresses[ids[2]].meta).not.toHaveProperty('interop')
   })
+})
+
+it('stores explicit deprecated legacy identifiers separately for every object and keeps positions', () => {
+  const source = row({
+    ban_enrich_legacy_deprecated_id_district: '96001',
+    ban_enrich_legacy_deprecated_id_toponym: '96001_a001',
+    ban_enrich_legacy_deprecated_id_address: '96001_abc123_00012',
+    cle_interop: '96001_a001_00012',
+    ban_enrich_retained_cle_interop: '96001_a001_00012',
+  })
+  const objects = getBanObjectsFromBalRows([source, { ...source, long: 1 }], 'fra')
+  expect(objects.addresses[ids[2]].meta.ban.legacyDeprecatedId).toBe('96001_abc123_00012')
+  expect(objects.commonToponyms[ids[1]].meta.ban.legacyDeprecatedId).toBe('96001_a001')
+  expect(objects.districts[ids[0]].meta.ban.legacyDeprecatedId).toBe('96001')
+  expect(objects.addresses[ids[2]].positions).toHaveLength(2)
+  expect(objects.addresses[ids[2]].meta.interop.balProvidedKey).toBe('96001_a001_00012')
+  expect(objects.addresses[ids[2]].meta.interopSelection.retainedKey).toBe('96001_a001_00012')
 })

@@ -2,12 +2,11 @@ import { createHash } from 'node:crypto'
 
 import { normalize } from '@nivalis/normadresse'
 
-export class InvalidTargetKeyInput extends Error {
-  constructor() {
-    super('Invalid or inconsistent target-key input')
-    this.name = 'InvalidTargetKeyInput'
-  }
-}
+import { InvalidTargetKeyInput } from './errors.js'
+import type { LegacyDeprecatedRow } from './legacy-deprecated.js'
+import { assignLegacyDeprecatedIds } from './legacy-deprecated.js'
+
+export { InvalidTargetKeyInput }
 
 export interface Road {
   key: string
@@ -26,7 +25,7 @@ export interface PreparedMessage {
   numbers: number[]
 }
 
-export interface EnrichedRow extends Record<string, unknown> {
+export interface EnrichedRow extends LegacyDeprecatedRow {
   ban_enrich_deprecated_cle_interop?: string
   ban_enrich_retained_cle_interop: string
   ban_enrich_ban_target_keys_address: string[]
@@ -269,5 +268,5 @@ export const enrichMessage = (input: PreparedMessage, codes: Record<string, stri
       ban_enrich_ban_target_keys_district: [`${district}`],
     }
   })
-  return { ...input.original, rows }
+  return { ...input.original, rows: assignLegacyDeprecatedIds(rows) }
 }
