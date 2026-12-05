@@ -87,7 +87,9 @@ Attendre quatre réponses `200` avec les types `commune`, `voie` et `numero`, sa
 supplémentaire ; les deux lectures de commune doivent porter le même `banId`. Le cas
 absent répond `404`, le paramètre inconnu `400`, sous forme `{code,message}`. Pour une
 valeur comportant accents, espaces ou ponctuation, encoder l’identifiant avec
-`encodeURIComponent` dans votre client. Le lookup ne normalise pas l’identité fournie.
+`encodeURIComponent` dans votre client. Le lookup ne normalise pas l’identité fournie. Comme le producteur target-key, il refuse
+uniquement les contrôles ASCII U+0000–U+001F et U+007F. Les autres caractères Unicode,
+y compris un suffixe C1 fictif U+0085, restent accessibles par leur URL encodée.
 
 Arrêter seulement les processus de cette recette, puis supprimer les seuls conteneurs,
 volumes ou dossiers créés et identifiés pour elle. La lecture elle-même ne crée aucune
@@ -113,7 +115,7 @@ alias UUID/legacy, les erreurs, les montages BAL/exports/rapports et l’arrêt 
 Il ne prétend pas faire tourner un serveur MongoDB ou les workers métier.
 
 Qualification de cet incrément sous Node.js 24.11.1 et pnpm 10.12.4 : installation figée
-hors ligne, génération Prisma sur URL fictive sans connexion, build complet, **88 tests
+hors ligne, génération Prisma sur URL fictive sans connexion, build complet, **89 tests
 API** et **4 scénarios HTTP réels** réussis. Le parcours enrichissements → publication
 Mongo → réponse HTTP reste à qualifier après l’incrément runtime du writer 19.1.
 
