@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBalObjectIds, hasCompleteBanIds } from './bal-identities.js'
+import { canonicalBanUuid, getBalObjectIds, hasCompleteBanIds } from './bal-identities.js'
 
 const ids = {
   id_ban_commune: '00000000-0000-4000-8000-000000000001',
@@ -55,5 +55,66 @@ it.each([undefined, null, ''])('keeps the existing no-number UUID mode for %s', 
   expect(getBalObjectIds(row)).toEqual({
     idDistrict: ids.id_ban_commune,
     idCommonToponym: ids.id_ban_toponyme,
+  })
+})
+
+describe('historical case-insensitive BAN UUID identities', () => {
+  const canonical = {
+    id_ban_commune: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    id_ban_toponyme: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    id_ban_adresse: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  }
+  it.each(['id_ban_commune', 'id_ban_toponyme', 'id_ban_adresse'] as const)(
+    'groups two spellings of %s without changing the source row',
+    (field) => {
+      const lower = { ...canonical, numero: 12 }
+      const mixed = { ...lower, [field]: lower[field].toUpperCase() }
+      const original = { ...mixed }
+      expect(getBalObjectIds(mixed)).toEqual(getBalObjectIds(lower))
+      expect(mixed).toEqual(original)
+    },
+  )
+})
+
+it('canonicalizes only valid UUID spellings and leaves other identifiers and fallback unchanged', () => {
+  const uuid = 'abcdefab-abcd-4abc-8abc-abcdefabcdef'
+  expect(canonicalBanUuid(uuid.toUpperCase())).toBe(uuid)
+  expect(canonicalBanUuid(uuid)).toBe(uuid)
+  for (const identifier of [
+    '96001_A001_00012',
+    'no-id-address--96001--VOIE--12-BIS',
+    'ABCDEFAB-ABCD-4ABC-8ABC-ABCDEFABCDEG',
+    ' synthetic UUID ',
+    '',
+  ]) {
+    expect(canonicalBanUuid(identifier)).toBe(identifier)
+  }
+  expect(
+    getBalObjectIds({
+      id_ban_commune: 'Synthetic-District',
+      id_ban_toponyme: 'Synthetic-Toponym',
+      id_ban_adresse: 'Synthetic-Address',
+      numero: 12,
+    }),
+  ).toEqual({
+    idDistrict: 'Synthetic-District',
+    idCommonToponym: 'Synthetic-Toponym',
+    idAddress: 'Synthetic-Address',
+  })
+  expect(
+    getBalObjectIds(
+      {
+        id_ban_commune: uuid.toUpperCase(),
+        commune_insee: '96001',
+        voie_nom: 'Voie fictive',
+        numero: 12,
+        suffixe: 'BIS',
+      },
+      false,
+    ),
+  ).toEqual({
+    idDistrict: 'no-id-district--96001',
+    idCommonToponym: 'no-id-toponym--96001--VOIE_FICTIVE',
+    idAddress: 'no-id-address--96001--VOIE_FICTIVE--12-BIS',
   })
 })
