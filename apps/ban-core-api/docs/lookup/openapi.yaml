@@ -15,7 +15,7 @@ paths:
         `id` est un UUID BAN ou un alias legacy déprécié attribué à la BAL active ; le code
         communal est aussi un alias pour la commune. Comparaison littérale, sans normalisation.
         Encoder la valeur avec encodeURIComponent, notamment ses espaces, accents et barres obliques.
-        Identifiant non vide de 512 caractères Unicode maximum ; caractères de contrôle interdits.
+        Identifiant non vide de 512 caractères Unicode maximum ; contrôles ASCII U+0000–U+001F et U+007F interdits ; les autres caractères Unicode, dont C1, restent littéraux.
         Aucun paramètre query n'est accepté. Un alias inconnu répond 404, sans classification par longueur.
         La réponse appartient entièrement à une seule version communale. Une incohérence, un transfert
         concurrent ambigu ou une lecture indisponible après trois tentatives répond 503.
@@ -49,7 +49,7 @@ paths:
                     lieu-dit: "#/components/schemas/Toponym"
                     numero: "#/components/schemas/Address"
         "400":
-          description: Identifiant absent, trop long, mal encodé, contenant un contrôle ou paramètres query non acceptés.
+          description: Identifiant absent, trop long, mal encodé, contenant un contrôle ASCII ou paramètres query non acceptés.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LookupError" }

@@ -3,8 +3,18 @@ import express from 'express'
 
 import type { LookupReader } from './repository.js'
 
-export const validLookupId = (id: unknown): id is string =>
-  typeof id === 'string' && [...id].length > 0 && [...id].length <= 512 && !/\p{Cc}/u.test(id)
+export const validLookupId = (id: unknown): id is string => {
+  if (typeof id !== 'string') return false
+  const characters = [...id]
+  return (
+    characters.length > 0 &&
+    characters.length <= 512 &&
+    !characters.some((character) => {
+      const code = character.charCodeAt(0)
+      return code < 32 || code === 127
+    })
+  )
+}
 
 export const createLookupRoutes = (read: LookupReader) => {
   const router = express.Router()
@@ -12,7 +22,8 @@ export const createLookupRoutes = (read: LookupReader) => {
     response.status(400).json({ code: 400, message: 'Identifiant requis' }),
   )
   router.get('/:id', async (request, response) => {
-    if (!validLookupId(request.params.id) || Object.keys(request.query).length !== 0)
+    const rawQuery = (request.originalUrl || request.url).split('?').slice(1).join('?')
+    if (!validLookupId(request.params.id) || rawQuery.length !== 0)
       return response.status(400).json({ code: 400, message: 'Paramètres de lookup invalides' })
     try {
       const payload = await read(request.params.id)

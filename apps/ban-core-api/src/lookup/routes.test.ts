@@ -20,7 +20,7 @@ describe('lookup V1 HTTP route', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith('96001_a001_00012')
   })
   it('preserves literal Unicode, punctuation and URL-encoded slash aliases', async () => {
-    const id = '96001_a001_00012_étage / bis'
+    const id = '96001_a001_00012_étage\u0085 / bis'
     const read = vi.fn().mockResolvedValue(payloads.address)
     expect((await request(app(read), `/api/lookup/v1/${encodeURIComponent(id)}`)).status).toBe(200)
     expect(read).toHaveBeenCalledExactlyOnceWith(id)
@@ -31,7 +31,7 @@ describe('lookup V1 HTTP route', () => {
       body: { code: 404, message: 'Objet BAN introuvable' },
     })
   })
-  it.each(['?latest=true', '?version=2', '?id[]=other'])(
+  it.each(['?latest=true', '?version=2', '?id[]=other', '?__proto__[hidden]=ignored'])(
     'rejects unsupported query parameters %s',
     async (query) => {
       const read = vi.fn()
@@ -42,7 +42,7 @@ describe('lookup V1 HTTP route', () => {
   it.each([
     '/api/lookup/v1/',
     '/api/lookup/v1/%00',
-    '/api/lookup/v1/%C2%85',
+    '/api/lookup/v1/%7F',
     '/api/lookup/v1/%FF',
     `/api/lookup/v1/${'a'.repeat(513)}`,
   ])('rejects invalid identifier %s before reading', async (url) => {
@@ -52,6 +52,7 @@ describe('lookup V1 HTTP route', () => {
   })
   it('accepts the exact Unicode length limit without case normalization', () => {
     expect(validLookupId('é'.repeat(512))).toBe(true)
+    expect(validLookupId('\u0085')).toBe(true)
     expect(validLookupId('😀'.repeat(512))).toBe(true)
     expect(validLookupId('é'.repeat(513))).toBe(false)
   })
