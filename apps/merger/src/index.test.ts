@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 
+import type { Db } from 'mongodb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { memoryStore, message } from './merge.fixture.js'
 
 type Acknowledge = (error?: Error, recovery?: Record<string, unknown>) => void
 type Handler = (
-  message: { fields: { routingKey: string } },
+  message: { fields: { routingKey: string }; properties: { headers: Record<string, unknown> } },
   content: unknown,
   acknowledge: Acknowledge,
 ) => void
@@ -16,9 +19,10 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   create: vi.fn(),
   shutdown: vi.fn(),
+  createStore: vi.fn(),
 }))
 vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create: mocks.create } } }))
-vi.mock('@ban/rabbitmq', () => ({ connectionConfig: {} }))
+vi.mock('./durable.js', () => ({ createMongoEnrichmentStore: mocks.createStore }))
 
 it('imports merger without opening a network connection or loading runtime configuration', () => {
   const run = spawnSync(
@@ -51,6 +55,7 @@ describe('merger asynchronous publication', () => {
   let session: EventEmitter & { abort: ReturnType<typeof vi.fn> }
   beforeEach(() => {
     vi.resetModules()
+    mocks.createStore.mockReturnValue({ ...memoryStore().store, initialize: async () => {} })
     vi.useFakeTimers()
     mocks.on.mockReset()
     session = Object.assign(new EventEmitter(), { abort: vi.fn() })
@@ -58,7 +63,12 @@ describe('merger asynchronous publication', () => {
     mocks.shutdown.mockReset().mockResolvedValue(undefined)
     mocks.create.mockReset().mockResolvedValue({
       config: {
-        publications: { ready: { confirm: true, options: { mandatory: true, persistent: true } } },
+        publications: Object.fromEntries(
+          ['ready', 'mergerRetry', 'mergerFailed'].map((name) => [
+            name,
+            { confirm: true, options: { mandatory: true, persistent: true } },
+          ]),
+        ),
       },
       on: vi.fn(),
       subscribe: vi.fn().mockResolvedValue({ on: mocks.on }),
@@ -77,39 +87,40 @@ describe('merger asynchronous publication', () => {
 
   async function listener() {
     const { startMerger } = await import('./index.js')
-    const stop = await startMerger()
+    const stop = await startMerger({ db: {} as Db })
     const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
     assert.ok(callback)
     return { callback, stop }
   }
-  const content = {
-    id: 'synthetic-bal',
-    rows: [
-      {
-        __balRowIndex: 0,
-        voie_nom: 'Voie fictive',
-        ban_enrich_postal: { status: 'not-found', codes: [], labels: {} },
-      },
-    ],
-  }
-  const enrichers = ['beautifier', 'target-key', 'old-district', 'postal-code']
+  const content = message()
+  const enrichers = [
+    'beautifier',
+    'target-key',
+    'old-district',
+    'postal-code',
+    'ban-district-admin',
+  ]
   async function deliver(callback: Handler, acknowledge: Acknowledge) {
     for (const enricher of enrichers) {
-      callback({ fields: { routingKey: `bal.enriched.${enricher}` } }, content, acknowledge)
+      callback(
+        { fields: { routingKey: `bal.enriched.${enricher}` }, properties: { headers: {} } },
+        content,
+        acknowledge,
+      )
       await vi.advanceTimersByTimeAsync(0)
     }
   }
 
-  it('publishes once after all four enrichments and waits for confirmation before the final ACK', async () => {
+  it('publishes once after all five enrichments and waits for confirmation before the final ACK', async () => {
     const { callback, stop } = await listener()
     const acknowledge = vi.fn()
     await deliver(callback, acknowledge)
     expect(mocks.publish).toHaveBeenCalledOnce()
-    expect(acknowledge).toHaveBeenCalledTimes(3)
+    expect(acknowledge).toHaveBeenCalledTimes(4)
     session.emit('success')
     await vi.advanceTimersByTimeAsync(5000)
     expect(mocks.publish).toHaveBeenCalledOnce()
-    expect(acknowledge).toHaveBeenCalledTimes(4)
+    expect(acknowledge).toHaveBeenCalledTimes(5)
     expect(acknowledge.mock.calls.every((args) => args.length === 0)).toBe(true)
     expect(process.exit).not.toHaveBeenCalled()
     await stop()
@@ -120,9 +131,10 @@ describe('merger asynchronous publication', () => {
     const { callback } = await listener()
     const acknowledge = vi.fn()
     mocks.publish.mockRejectedValueOnce(new Error('Synthetic private publish failure'))
+    mocks.publish.mockRejectedValueOnce(new Error('Synthetic private retry failure'))
     await deliver(callback, acknowledge)
-    expect(mocks.publish).toHaveBeenCalledOnce()
-    expect(acknowledge).toHaveBeenCalledTimes(4)
+    expect(mocks.publish).toHaveBeenCalledTimes(2)
+    expect(acknowledge).toHaveBeenCalledTimes(5)
     expect(acknowledge).toHaveBeenLastCalledWith(new Error('BAL enrichment join requires retry'), {
       strategy: 'nack',
       requeue: true,

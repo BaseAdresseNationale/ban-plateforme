@@ -1,0 +1,71 @@
+# Publication lookup V1
+
+## Invariants
+
+Le writer reçoit un `ReadyBal` dont les cinq enrichissements sont achevés et corrélés.
+Le journal `lookupMessages` lie immuablement son identifiant au hash de son contenu complet.
+À sa **première réception durable par le writer**, un rang global monotone lui est attribué.
+Ce rang ordonne les demandes de publication et leurs reprises, pas les révisions métier,
+les requêtes HTTP en amont ni `idRevision`/`dateRevision`. Une BAL multicommunale est partitionnée
+par UUID communal ; toutes ses demandes `lookupRequests` héritent du même rang et sont réservées
+avant la première publication. La visibilité est atomique par commune, sans atomicité entre communes.
+
+`lookupCounters` contient un seul slot `pending` associant identifiant, hash, communes et rang
+attribué dans la même mise à jour atomique. Un worker suivant termine ce slot avant d’attribuer
+le suivant. Un crash avant la copie dans le journal ne permet donc jamais à une ancienne demande
+de recevoir un rang plus récent. Les trous locaux sont normaux. Réutiliser un identifiant avec
+un contenu différent est refusé avant publication, y compris pour une autre partition.
+
+La paire de publication est `(rang BAL, révision administrative)`. Une nouvelle BAL gagne sur
+une ancienne ; le contexte administratif ne peut toutefois jamais régresser. Le contexte retenu
+est le plus récent entre la contribution, le cache validé `administrativeContexts` et la version
+active. Un CAS détectant un contexte plus récent recommence la préparation avec le même rang BAL.
+Un refresh conserve le rang de la BAL active et compare précisément sa version source ; si une
+nouvelle BAL a basculé, il recommence sur cette nouvelle source. Les reprises sont bornées et une
+contention persistante reste une erreur technique réessayable.
+
+## Préparation et visibilité
+
+Les lignes sources sont conservées en blocs bornés dans `lookupSources`, avec hash, nombre de
+lignes et marqueur d’achèvement dans la demande. Aucune commune entière n’est stockée dans un
+unique document source. Les documents de lecture et alias sont immuables par version ; leur
+identité et leur hash doivent correspondre sur rejeu. La date technique de préparation est
+réservée une fois. Le bail de préparation a une durée de 60 secondes et est renouvelé par lots.
+
+Tous les payloads JSON, documents et alias doivent être prêts avant le basculement du seul
+`lookupManifests` communal. Le calcul BSON vérifie une marge de 1 Kio sous 16 Mio pour chaque
+document, y compris commune avec voies et voie avec numéros. Un dépassement refuse la nouvelle
+version ; il n’y a ni troncature ni publication partielle. Mongo standalone suffit : pas de
+transaction multidocument ni replica set requis. Écritures `majority`, lectures `primary`.
+
+La confirmation du manifeste peut précéder un crash avant la terminalisation de la version ;
+le rejeu répare cet état sans republier. Un ancien rang ne peut remplacer le manifeste récent.
+Un crash après publication broker et avant ACK peut provoquer des doublons ; aucune promesse
+« exactement une fois ». Le writer acquitte le message global seulement après l’achèvement
+ou dépassement de toutes les communes. Une panne de la seconde commune garde la première entière
+et le rejeu reprend sans réattribuer de rang.
+
+## Nettoyage sûr et éventuel
+
+Le nettoyage est déclenché après publication. Il peut aussi être appelé explicitement via
+`createLookupPublisher(store).cleanup(districtId)` sur un UUID vérifié et des destinations dédiées.
+Aucune donnée active n’est supprimée. Les préparations avec bail actif sont conservées ; une
+préparation expirée et strictement dépassée peut être terminalisée puis purgée.
+
+`deleting` est conservé jusqu’à confirmation de toutes les suppressions (documents, alias,
+sources) et de la mise à jour du marqueur source ; chaque étape est rejouable. `deleted` est un
+tombstone conservé pour empêcher republication. Les tombstones sont rebalayés sans recompter
+les suppressions, car un ancien propriétaire peut encore terminer un upsert retardé. Les demandes
+sources dépassées sans version sont également balayées. Un balayage ultérieur retire ces
+orphelins éventuels ; il ne s’agit pas d’une clôture instantanée des écritures déjà parties.
+Les journaux de demandes/ordres restent conservés pour la garantie de rejeu ; leur rétention
+métier n’est pas introduite dans ce lot. Un service arrêté ne réalise pas de nettoyage périodique.
+
+## Preuves
+
+Les unités testent les décisions et erreurs sans services ; les intégrations Mongo réelles
+simulent les fenêtres après attribution de rang, après basculement, pendant purge, avec baux
+expirés ou upserts retardés. Elles couvrent aussi la BAL multicommunale, le contexte ancien
+arrivant après le nouveau, la course refresh/nouvelle BAL et la limite BSON. Le test worker ajoute
+confirmations, retour TTL, DLQ et refresh réel. Le parcours merger→writer utilise les mêmes
+factories de runtime et des contributions fictives explicitement produites.

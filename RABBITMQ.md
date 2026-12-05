@@ -102,7 +102,9 @@ Les queues de service suivent la convention `ban.<service>` :
 | Contexte administratif | `ban.ban-district-admin` |
 | Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
-| Writer | `ban.writer` |
+| Writer canonique | `ban.writer` |
+| Writer lookup | `ban.lookup-writer` |
+| Refresh administratif lookup | `ban.lookup-writer.administrative` |
 
 Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et les parcours target-key, postal et administratif les utilisent avec un retour explicite vers sa file d’entrée. Les autres services hérités restent à raccorder.
 
@@ -318,7 +320,7 @@ routées. Ses reprises passent par `ban.postal-code.retry` puis retournent uniqu
 Après trois reprises, le message reste dans `ban.postal-code.dead-letter`. Un échec de
 publication de reprise/quarantaine conserve l'original à reprendre.
 
-Contrat, démarrage, limites du merger en mémoire et recette fictive :
+Contrat postal, démarrage et recette fictive :
 [enrichissement postal](apps/postal-code/ENRICHMENT.md).
 
 
@@ -334,3 +336,28 @@ quarantaine dédiée après trois reprises. Les doublons restent possibles.
 La projection Mongo `administrativeContexts` est une source pour la préparation lookup ; elle ne publie pas
 en place les documents lookup. Schémas, configuration et limites :
 [service administratif](apps/ban-district-admin/README.md#diffusion-du-contexte).
+
+
+## Publication complète
+
+Le merger attend explicitement les cinq réponses, corrélées par empreinte source, indices et
+identités de lignes. Les contributions sont persistées dans Mongo avant ACK ; un redémarrage
+ne perd pas les enrichissements reçus. Aucun timeout n’annonce un succès incomplet.
+`bal.ready` contient la liste d’achèvement et son empreinte ; le writer lookup la vérifie.
+
+Orchestrator, merger et worker lookup ont chacun des reprises TTL 30 secondes et une quarantaine
+après trois reprises, avec publications persistantes, confirmées et mandatory. Un échec de
+publication de reprise maintient l’original réessayable. Les doublons restent possibles.
+Le worker lookup utilise `ban.lookup-writer` et une file indépendante
+`ban.lookup-writer.administrative` pour ne pas voler les événements du writer canonique.
+Chaque file a ses suffixes `.retry` et `.dead-letter`.
+
+Le diagnostic du [merger](apps/merger/README.md) distingue reçus, manquants, erreur et publication
+`bal.ready`. La visibilité Mongo dépend uniquement du manifeste communal ; voir les
+[invariants et procédures](apps/ban-core-writer/src/lookup/publication.md). Les services hérités
+beautifier/old-district gardent leurs parcours existants ; une réponse manquante reste visible
+comme manque et ne devient jamais un succès par attente.
+
+Le worker postal et le worker administratif doivent être démarrés explicitement : leurs entrées
+HTTP/CLI seules ne consomment pas `bal.enrich`. Voir leurs README et le
+[démarrage lookup](apps/ban-core-writer/README.md#démarrage).

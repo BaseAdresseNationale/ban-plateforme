@@ -3,10 +3,6 @@ export const lookupCollections = {
   aliases: 'lookupAliases',
   documents: 'lookupDocuments',
   manifests: 'lookupManifests',
-  requests: 'lookupRequests',
-  sources: 'lookupSources',
-  versions: 'lookupVersions',
-  counters: 'lookupCounters',
 } as const
 
 export type LookupKind = 'district' | 'toponym' | 'address'

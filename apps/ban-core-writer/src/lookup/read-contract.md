@@ -1,6 +1,6 @@
 # Lecture Mongo lookup V1
 
-Les noms de collections et les types consommés par le writer et l’API sont dans
+Les trois noms de collections de lecture et les types consommés par le writer et l’API sont dans
 `@ban/shared-lib`, module `lookup-contract.ts`. Aucun code de préparation du writer
 n’est importé par l’API. Tous les objets de `lookupDocuments` ont `schemaVersion: 1`
 et un `payload` JSON entier : commune et voies, voie/lieu-dit et numéros, ou adresse
@@ -30,7 +30,9 @@ ou d’un calcul de statistiques/géographie n’est nécessaire dans l’API.
 ## Ordre et reprise
 
 Le rang monotone est `(génération BAL, révision administrative)` : la génération BAL
-est liée une fois à l’identifiant et au hash du traitement. Une reprise ne reçoit
+est attribuée à la première réception durable du ReadyBal global par le writer,
+puis liée une fois à son identifiant et au hash complet. Elle ordonne les demandes
+de publication, sans prétendre ordonner les révisions métier ou les requêtes HTTP amont. Une reprise ne reçoit
 pas une génération nouvelle ; réutiliser le même identifiant avec un contenu
 modifié est refusé. Les trous du compteur ne portent aucune sémantique métier.
 Un refresh conserve la génération BAL et ne remplace le manifeste que si sa version
@@ -39,7 +41,9 @@ Un refresh d’une ancienne BAL ne peut donc pas bloquer une BAL nouvelle.
 
 Les versions sont immuables ; les états de préparation et les demandes sont séparés
 des payloads. Nettoyage seulement des versions terminales strictement dépassées,
-jamais de la version active ni d’une préparation en cours. Les documents dépassés
+jamais de la version active ni d’une préparation avec bail actif. Une préparation
+expirée strictement dépassée peut être terminalisée puis purgée ; les tombstones
+sont rebalayés pour les upserts retardés. Voir [la procédure](publication.md). Les documents dépassés
 ne peuvent plus être republiés grâce au rang du manifeste et au journal des demandes.
 
 
@@ -50,7 +54,7 @@ notamment `getPopulatedCommune`, `getPopulatedVoie`, `getPopulatedNumero`, les h
 `format-to-legacy-helpers.js` et les requêtes de préparation SQL. Le client ID-Fix
 `a829d6e1805de2c536895c010a7ec3f71e7ac337` regroupe par UUID et accumule les positions.
 
-- Commune : `type: commune`, `id` code communal legacy, `banId`, nom BAL, contexte
+- Commune : `type: commune`, `id` code communal reçu, `banId`, nom BAL, contexte
   administratif, compteurs par objets uniques et voies résumées.
 - Voie/lieu-dit : `id` legacy déprécié, `type: voie|lieu-dit`, commune peuplée et
   numéros projetés selon le genre. Les lieux-dits conservent la sélection historique
@@ -80,7 +84,8 @@ Divergences documentées : la bbox communale utilise les positions disponibles,
 car les contours officiels ne sont pas téléchargés ; `analyseAdressage` n’est pas
 calculé sans son jeu externe de locaux. Aucun FANTOIR n’est recherché ici. Les
 statuts postaux absents/ambigus sont conservés sans code inventé ; les codes multiples
-résolus sont joints par `|` pour V1. Le stockage privé garde les tableaux et libellés
+résolus sont joints par `|` pour les adresses V1. La liste communale vient uniquement
+de `admin.context.postalCodes`, ou `[]` si elle est absente, comme dans le chemin historique. Le stockage privé garde les tableaux et libellés
 associés reçus des enrichisseurs.
 
 
@@ -105,6 +110,21 @@ JS
 ```
 
 Attendre trois lignes (`address`, `toponym`, `district`) et `Numéros uniques : 1`.
-Cette étape prépare des objets en mémoire, sans publication Mongo ; le worker et
-son parcours de publication font l’objet des incréments suivants du lot 19.1.
+Cette étape prépare des objets en mémoire, sans publication Mongo. La publication
+réelle et sa recette dédiée sont décrites dans le [README](../../README.md).
 Aucun fichier de données ni processus persistant n’est créé, aucun nettoyage requis.
+
+
+### Provenance des originaux et des dates
+
+`adressesOriginales` reste présent, mais contient désormais l’objet préparé par le
+helper du writer. L’historique y plaçait l’objet issu de sa projection SQL enrichie,
+avec ses propres `updateDate`, `bbox` et métadonnées. Les champs internes ne sont donc
+pas promis identiques. Les dates métier disponibles restent dans les champs métier ;
+`lastRecordDate` et `composedAt` sont des dates techniques de préparation réservées,
+jamais des substituts à l’ancienne date de mise à jour métier.
+
+Le code communal est conservé tel que reçu dans `payload.id` et `codeCommune` pour
+une commune. Son identifiant legacy déprécié reste distinct : par exemple, pour le
+code fictif `2A999`, les alias UUID, `2a999` (legacy D2) et `2A999` (code) désignent
+le même document. Pour les voies et adresses, `payload.id` est l’identifiant legacy.

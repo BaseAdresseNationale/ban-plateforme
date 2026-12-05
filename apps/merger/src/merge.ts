@@ -1,123 +1,197 @@
-export const requiredEnrichers = [
-  'beautifier',
-  'target-key',
-  'old-district',
-  'postal-code',
-] as const
-export type Enricher = (typeof requiredEnrichers)[number]
+import { randomUUID } from 'node:crypto'
 
-type Row = Record<string, unknown> & { __balRowIndex: number }
+import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
+import type { ReadyBal, RequiredEnricher } from '@ban/shared-lib'
+import {
+  InvalidEnrichment,
+  hash,
+  ownsField,
+  record,
+  requiredEnrichers,
+  sourceHash,
+  sourceRows,
+} from '@ban/shared-lib'
+
+export { InvalidEnrichment, requiredEnrichers }
+export type Enricher = RequiredEnricher
 export interface EnrichedBal {
   id: string
-  rows: Row[]
-  meta?: Record<string, unknown>
-  [key: string]: unknown
+  rows: (Record<string, unknown> & { __balRowIndex: number })[]
+  meta: Record<string, unknown>
 }
-interface Pending {
-  received: Set<string>
-  rows: Map<number, Row>
-  rowIndexes: number[]
-  message: EnrichedBal
+export interface EnrichmentStore {
+  put(input: EnrichedBal, service: Enricher): Promise<void>
+  contributions(id: string): Promise<{ service: Enricher; input: EnrichedBal }[]>
+  claim(id: string, owner: string): Promise<'claimed' | 'published' | 'busy'>
+  published(id: string, owner: string): Promise<boolean>
+  release(id: string, owner: string): Promise<void>
 }
-
-export class InvalidEnrichment extends Error {
-  constructor() {
-    super('Invalid BAL enrichment message')
-  }
-}
-
-const record = (input: unknown): input is Record<string, unknown> =>
-  input !== null && typeof input === 'object' && !Array.isArray(input)
-
-function parse(content: unknown, enricher: string): EnrichedBal {
+const labels = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every(
+    (label) =>
+      record(label) &&
+      typeof label.isoCode === 'string' &&
+      label.isoCode.length > 0 &&
+      typeof label.value === 'string' &&
+      label.value.length > 0,
+  )
+const strings = (value: unknown) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((item) => typeof item === 'string' && item.length > 0)
+export const parseEnrichment = (content: unknown, service: string): EnrichedBal => {
   let input = content
-  if (typeof content === 'string') {
-    try {
-      input = JSON.parse(content)
-    } catch {
-      throw new InvalidEnrichment()
-    }
+  try {
+    if (typeof input === 'string') input = JSON.parse(input)
+  } catch {
+    throw new InvalidEnrichment()
   }
   if (
     !record(input) ||
     typeof input.id !== 'string' ||
-    !input.id.trim() ||
+    !/^[\w.-]{1,128}$/.test(input.id) ||
     !Array.isArray(input.rows) ||
-    input.rows.length === 0 ||
-    !requiredEnrichers.includes(enricher as Enricher) ||
-    (input.meta !== undefined && !record(input.meta))
+    !input.rows.length ||
+    input.rows.length > 100_000 ||
+    !record(input.meta) ||
+    !requiredEnrichers.includes(service as Enricher) ||
+    !input.rows.every(record)
   )
     throw new InvalidEnrichment()
   const indexes = new Set<number>()
   for (const row of input.rows) {
     if (
-      !record(row) ||
       !Number.isSafeInteger(row.__balRowIndex) ||
       Number(row.__balRowIndex) < 0 ||
       indexes.has(Number(row.__balRowIndex))
     )
       throw new InvalidEnrichment()
     indexes.add(Number(row.__balRowIndex))
-    if (enricher === 'postal-code') {
+    if (
+      service === 'beautifier' &&
+      (!labels(row.ban_enrich_beautified_labels_voie_nom) ||
+        !(row.ban_enrich_beautified_labels_voie_nom as unknown[]).length ||
+        !labels(row.ban_enrich_beautified_labels_commune_nom) ||
+        !labels(row.ban_enrich_beautified_labels_lieudit_complement_nom) ||
+        typeof row.ban_enrich_beautified_suffixe !== 'string')
+    )
+      throw new InvalidEnrichment()
+    if (
+      service === 'target-key' &&
+      (!strings(row.ban_enrich_ban_target_keys_address) ||
+        !strings(row.ban_enrich_ban_target_keys_toponym) ||
+        !strings(row.ban_enrich_ban_target_keys_district) ||
+        typeof row.ban_enrich_retained_cle_interop !== 'string' ||
+        typeof row.ban_enrich_legacy_deprecated_id_toponym !== 'string' ||
+        typeof row.ban_enrich_legacy_deprecated_id_district !== 'string' ||
+        (Number(row.numero) !== 99999 &&
+          typeof row.ban_enrich_legacy_deprecated_id_address !== 'string'))
+    )
+      throw new InvalidEnrichment()
+    if (service === 'postal-code') {
       const postal = row.ban_enrich_postal
       if (
         !record(postal) ||
         !['matched', 'not-found', 'ambiguous'].includes(String(postal.status)) ||
         !Array.isArray(postal.codes) ||
-        !record(postal.labels)
+        !postal.codes.every((code) => typeof code === 'string' && /^\d{5}$/.test(code)) ||
+        !record(postal.labels) ||
+        (postal.status === 'matched' ? !postal.codes.length : postal.codes.length !== 0) ||
+        Object.entries(postal.labels).some(
+          ([code, label]) =>
+            !(postal.codes as string[]).includes(code) || typeof label !== 'string',
+        )
       )
         throw new InvalidEnrichment()
     }
-  }
-  return input as EnrichedBal
-}
-
-/** In-memory join only: a missing enricher never turns into a partial success. */
-export const createEnrichmentMerger = (publish: (message: EnrichedBal) => Promise<void>) => {
-  const pending = new Map<string, Pending>()
-  let tail = Promise.resolve()
-  const merge = async (content: unknown, enricher: string) => {
-    const input = parse(content, enricher)
-    const incomingIndexes = input.rows.map((row) => row.__balRowIndex).sort((a, b) => a - b)
-    const entry = pending.get(input.id) ?? {
-      received: new Set<string>(),
-      rows: new Map<number, Row>(),
-      rowIndexes: incomingIndexes,
-      message: input,
+    if (service === 'ban-district-admin') {
+      try {
+        const admin = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
+        if (admin.districtId !== row.id_ban_commune || admin.sourceCog !== row.commune_insee)
+          throw new Error()
+      } catch {
+        throw new InvalidEnrichment()
+      }
     }
+  }
+  if (input.meta.enrichmentSourceHash !== sourceHash(input.id, input.rows))
+    throw new InvalidEnrichment()
+  return input as unknown as EnrichedBal
+}
+export const contributionRows = (input: EnrichedBal, service: Enricher) => {
+  const base = sourceRows(input.rows)
+  return input.rows.map((row, index) => {
+    const owned = Object.fromEntries(Object.entries(row).filter(([key]) => ownsField(service, key)))
+    return { ...base[index], ...owned, __balRowIndex: row.__balRowIndex }
+  })
+}
+export const contributionHash = (input: EnrichedBal, service: Enricher) =>
+  hash({
+    sourceHash: input.meta.enrichmentSourceHash,
+    rows: contributionRows(input, service),
+  })
+export const metadataHash = (meta: Record<string, unknown>) => {
+  const { orchestratedAt: _, ...base } = meta
+  return hash(base)
+}
+export const assembleEnrichments = (
+  contributions: { service: Enricher; input: EnrichedBal }[],
+): ReadyBal => {
+  const first = contributions[0]?.input
+  if (
+    !first ||
+    !requiredEnrichers.every((service) => contributions.some((item) => item.service === service))
+  )
+    throw new InvalidEnrichment()
+  const base = sourceRows(first.rows)
+  for (const contribution of contributions) {
+    parseEnrichment(contribution.input, contribution.service)
     if (
-      incomingIndexes.length !== entry.rowIndexes.length ||
-      incomingIndexes.some((id, i) => id !== entry.rowIndexes[i])
+      contribution.input.id !== first.id ||
+      metadataHash(contribution.input.meta) !== metadataHash(first.meta) ||
+      hash(sourceRows(contribution.input.rows)) !== hash(base)
     )
       throw new InvalidEnrichment()
-    for (const row of input.rows)
-      entry.rows.set(row.__balRowIndex, { ...entry.rows.get(row.__balRowIndex), ...row })
-    entry.message = { ...entry.message, ...input, meta: { ...entry.message.meta, ...input.meta } }
-    entry.received.add(enricher)
-    pending.set(input.id, entry)
-    if (!requiredEnrichers.every((service) => entry.received.has(service))) return false
-    const output = {
-      ...entry.message,
-      rows: entry.rowIndexes.map((id) => {
-        const row = entry.rows.get(id)
-        if (!row) throw new InvalidEnrichment()
-        return row
-      }),
-    }
-    await publish(output)
-    pending.delete(input.id)
-    return true
   }
-  return {
-    accept(content: unknown, enricher: string) {
-      // Avoid duplicate concurrent publication while a broker confirmation is pending.
-      const task = tail.then(() => merge(content, enricher))
-      tail = task.then(
-        () => undefined,
-        () => undefined,
+  const rows = base.map((row) => ({ ...row }))
+  for (const { service, input } of contributions)
+    for (const [index, row] of input.rows.entries()) {
+      Object.assign(
+        rows[index],
+        Object.fromEntries(Object.entries(row).filter(([key]) => ownsField(service, key))),
       )
-      return task
-    },
-    pendingCount: () => pending.size,
+    }
+  return {
+    id: first.id,
+    meta: first.meta,
+    rows,
+    enrichment: { sourceHash: sourceHash(first.id, rows), completed: [...requiredEnrichers] },
   }
 }
+/** Durable state is mandatory. Early ACKs follow persisted contributions, final ACK follows broker confirmation. */
+export const createEnrichmentMerger = (
+  publish: (message: ReadyBal) => Promise<void>,
+  store: EnrichmentStore,
+) => ({
+  async accept(content: unknown, service: string) {
+    const input = parseEnrichment(content, service),
+      owner = randomUUID()
+    await store.put(input, service as Enricher)
+    const contributions = await store.contributions(input.id)
+    if (!requiredEnrichers.every((name) => contributions.some((item) => item.service === name)))
+      return false
+    const claim = await store.claim(input.id, owner)
+    if (claim === 'published') return true
+    if (claim === 'busy') throw new Error('Enrichment publication is already in progress')
+    try {
+      await publish(assembleEnrichments(contributions))
+      if (!(await store.published(input.id, owner)))
+        throw new Error('Enrichment publication lease changed')
+      return true
+    } catch (error) {
+      await store.release(input.id, owner).catch(() => {})
+      throw error
+    }
+  },
+})
