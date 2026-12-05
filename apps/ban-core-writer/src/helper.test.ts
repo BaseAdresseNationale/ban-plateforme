@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { administrativeFixture } from './administrative-context.fixture.js'
 import { getBanObjectsFromBalRows } from './helper.js'
 
 const row = {
@@ -81,5 +82,48 @@ describe('BAL object construction', () => {
     } finally {
       log.mockRestore()
     }
+  })
+})
+
+const administrativeRow = {
+  id_ban_commune: administrativeFixture.districtId,
+  commune_insee: '96001',
+  commune_nom: 'COMMUNE FICTIVE',
+  id_ban_toponyme: '11111111-1111-4111-8111-111111111102',
+  voie_nom: 'VOIE FICTIVE',
+  id_ban_adresse: '11111111-1111-4111-8111-111111111103',
+  numero: '1',
+  long: 1,
+  lat: 45,
+  x: 1,
+  y: 1,
+  ban_enrich_administrative_context: administrativeFixture,
+}
+
+describe('BAL writer administrative mapping', () => {
+  it('preserves the complete administrative context in the Mongo district document', () => {
+    const result = getBanObjectsFromBalRows([administrativeRow], 'fra')
+    expect(result.districts[administrativeRow.id_ban_commune].administrativeContext).toEqual(
+      administrativeFixture,
+    )
+    expect(result.addresses[administrativeRow.id_ban_adresse].districts).toEqual(
+      expect.objectContaining({ administrativeContext: administrativeFixture }),
+    )
+  })
+  it('refuses context assigned to another district instead of silently publishing it', () => {
+    expect(() =>
+      getBanObjectsFromBalRows(
+        [
+          {
+            ...administrativeRow,
+            ban_enrich_administrative_context: {
+              ...administrativeFixture,
+              districtId: administrativeRow.id_ban_adresse,
+            },
+          },
+        ],
+        'fra',
+      ),
+    ).toThrow('another district')
   })
 })
