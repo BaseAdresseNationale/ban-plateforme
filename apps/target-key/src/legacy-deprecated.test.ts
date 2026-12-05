@@ -139,3 +139,34 @@ describe('BAL-local deprecated legacy lookup identifiers', () => {
     expect(() => assignLegacyDeprecatedIds(source, () => 'x001')).toThrow(InvalidTargetKeyInput)
   })
 })
+
+it('keeps one deprecated legacy ID for mixed-case spellings of all three BAN UUIDs', () => {
+  const source = row({
+    id_ban_commune: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    id_ban_toponyme: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    id_ban_adresse: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  })
+  const mixed = {
+    ...source,
+    __balRowIndex: 1,
+    id_ban_commune: source.id_ban_commune.toUpperCase(),
+    id_ban_toponyme: source.id_ban_toponyme.toUpperCase(),
+    id_ban_adresse: source.id_ban_adresse.toUpperCase(),
+  }
+  const rows = [source, mixed]
+  const original = structuredClone(rows)
+  const result = enrichMessage(prepareMessage({ id: 'legacy-case-fixture', rows }), {}).rows
+  for (const kind of ['district', 'toponym', 'address']) {
+    expect(
+      new Set(result.map((item) => item[`ban_enrich_legacy_deprecated_id_${kind}`])).size,
+    ).toBe(1)
+  }
+  for (const [index, item] of result.entries()) {
+    for (const field of ['id_ban_commune', 'id_ban_toponyme', 'id_ban_adresse', 'cle_interop']) {
+      expect(item[field]).toBe(original[index][field as keyof typeof source])
+    }
+    expect(item.ban_enrich_retained_cle_interop).toBe(source.cle_interop)
+    expect(item).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+  }
+  expect(rows).toEqual(original)
+})
