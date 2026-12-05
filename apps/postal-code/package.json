@@ -8,13 +8,17 @@
     "dev": "tsx src/index.ts",
     "test": "vitest run",
     "test:postgres": "RUN_POSTAL_POSTGRES_TESTS=1 vitest run src/postal.postgres.test.ts",
-    "import:references": "tsx src/import-cli.ts"
+    "import:references": "tsx src/import-cli.ts",
+    "worker": "tsx src/worker.ts",
+    "test:pipeline": "RUN_POSTAL_PIPELINE_TESTS=1 tsx --test test/postal.pipeline.mts"
   },
   "dependencies": {
     "@ban/prisma-client": "workspace:*",
     "csv-parse": "6.2.1",
     "express": "^4.18.2",
-    "stream-json": "3.9.0"
+    "stream-json": "3.9.0",
+    "@ban/rabbitmq": "workspace:*",
+    "rascal": "^20.1.1"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",

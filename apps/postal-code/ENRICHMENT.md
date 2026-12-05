@@ -1,0 +1,197 @@
+# Enrichissement postal des BAL — 18.B.2
+
+`postal-code` reçoit `bal.enrich`, appelle sa consultation existante, puis publie
+`bal.enriched.postal-code`. Les accès SQL et règles postales restent dans ce service.
+Les routes HTTP et leurs contrats [OpenAPI](openapi.yaml) ne changent pas.
+
+## Démarrer le worker
+
+Depuis un terminal à la racine du worktree, avec Node.js et pnpm aux versions du
+[manifeste](../../package.json), installer les dépendances figées puis générer le client
+Prisma et construire les packages selon le [README général](../../README.md).
+
+Avant lancement, fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
+`RABBITMQ_USER` et `RABBITMQ_PASSWORD`. La base PostgreSQL doit contenir la migration
+`0012_postal_reference` et un référentiel postal alimenté selon [IMPORT.md](IMPORT.md).
+La destination du pool partagé est contrôlée contre `PG_URL`. Le worker ne charge aucun
+`.env`, ne migre rien et ne télécharge aucun fichier. Le token HTTP n'est pas nécessaire.
+
+`RABBITMQ_VHOST` vaut `/` par défaut. `POSTAL_CODE_RETRY_DELAY_MS`, entier strictement
+positif, vaut `30000` ; il configure le TTL de la file de reprise. Conserver la même
+valeur pour les processus partageant une topologie déjà déclarée : RabbitMQ refuse une
+redéclaration incompatible. Employer un broker/vhost et des files dédiés pour les essais.
+
+```sh
+# Construction des dépendances du worker
+pnpm --filter @ban/rabbitmq build
+pnpm --filter @ban/prisma-client build
+# Démarrage du processus postal avec les variables explicites du terminal
+pnpm --filter @ban/postal-code worker
+```
+
+Attendre `[postal-code] ready`. `Ctrl+C` ferme le broker et le pool du processus.
+Le worker reste distinct du serveur HTTP ; les deux peuvent être lancés séparément.
+
+## Contrat et acheminement
+
+L'enveloppe conserve `id`, `meta`, `rows` et les propriétés additionnelles. Chaque ligne
+requiert un `__balRowIndex` entier positif ou nul, unique dans le message. Les paramètres
+postaux réutilisent la validation de la consultation : code commune, position WGS84
+complète si fournie ; zéro est une coordonnée valide.
+
+Chaque ligne reçoit `ban_enrich_postal` :
+
+```json
+{
+  "status": "matched",
+  "codes": ["96001"],
+  "labels": {"96001": "COMMUNE FICTIVE"}
+}
+```
+
+- `matched` conserve tous les codes et leurs libellés appariés. Sans position, une
+  recherche communale peut légitimement retourner plusieurs codes.
+- `not-found` correspond à une consultation sans résultat ; codes et libellés restent vides.
+- `ambiguous` correspond aux contours concurrents ou aux libellés incompatibles ; aucun
+  code arbitraire n'est choisi.
+- Une référence absente/incomplète ou une panne SQL reste une erreur technique. Aucun
+  message d'enrichissement réussi n'est publié, même si les premières lignes ont réussi.
+
+Les lignes multiposition restent distinctes jusqu'au writer. Son mapper réunit les codes
+et libellés par objet BAN dans `meta.laPoste` : `codePostal` est un tableau plat trié,
+`libellesAcheminement` garde les paires et `libelleAcheminement` vaut le libellé du seul
+code, sinon `null`. `statuses` conserve les états rencontrés sur toutes les positions.
+Un même code associé à deux libellés dans une préparation provoque une erreur.
+Les clés UUID BAN, clés de ciblage et clés d'interopérabilité ne sont pas modifiées.
+
+Le merger attend explicitement `beautifier`, `target-key`, `old-district` et `postal-code`.
+Une attente prolongée ne publie jamais un `bal.ready` partiel. Le résultat est conservé
+jusqu'à confirmation de la publication `bal.ready` ; une erreur de publication reste à reprendre.
+
+## Erreurs et reprises
+
+Les publications sont persistantes, obligatoirement routées et confirmées par le broker.
+Le consumer acquitte l'entrée seulement après cette confirmation. Une panne technique
+est republiée dans `ban.postal-code.retry` avec le compteur `postal-code-attempts`.
+Après son TTL, RabbitMQ la redirige uniquement vers `ban.postal-code` ; elle ne repart pas
+vers tous les enrichisseurs. Trois reprises sont autorisées.
+
+Une entrée invalide, ou une panne après épuisement des reprises, est conservée dans
+`ban.postal-code.dead-letter` sous `{reason, original}`. Sa publication est également
+confirmée avant acquittement. Si même cette publication échoue, l'original est rejeté
+avec remise en file et délai, sans succès fictif. Les logs donnent seulement un événement
+technique, jamais le message complet ou une URI de connexion.
+
+Une livraison répétée peut republier le même résultat : ce service n'écrit pas d'objet
+BAN et ne promet pas une livraison exactement une fois. Après réparation du référentiel,
+un opérateur peut republier `original` sur `bal.enrich` pour une reprise de la BAL complète,
+dans son environnement dédié et après vérification de sa révision. Aucun rejeu automatique
+des messages mis en quarantaine n'est ajouté ici.
+
+## Recette humaine sans service
+
+**Statut : exécutée le 5 décembre 2026 sous Node.js 24.11.1 et pnpm 10.12.4.**
+Dans un terminal à la racine du worktree, cette recette
+utilise les fonctions réelles du lookup, de l'enrichissement et du mapper, avec des
+références fictives en mémoire. Elle n'ouvre ni port ni connexion. Le worker réseau est
+qualifié séparément par l'intégration automatisée ci-dessous.
+
+Après installation des dépendances figées et construction de `@ban/rabbitmq`, exécuter
+ce bloc. Il ne crée aucun fichier et n'a donc aucun nettoyage à effectuer.
+
+```sh
+# Consultation et mapping d'une adresse fictive puis d'une commune absente
+node --import tsx --input-type=module <<'JS'
+import { createPostalLookup } from './apps/postal-code/src/lookup.ts'
+import { createPostalEnricher } from './apps/postal-code/src/enrichment.ts'
+import { getBanObjectsFromBalRows } from './apps/ban-core-writer/src/helper.ts'
+const lookup = createPostalLookup(async ({ inseeCom }) => ({
+  available: true,
+  matches: inseeCom === '96001' ? [{code: '96001', label: 'COMMUNE FICTIVE'}] : []
+}))
+const enrich = createPostalEnricher(lookup)
+const row = { __balRowIndex: 0, commune_insee: '96001', commune_nom: 'Commune fictive',
+  id_ban_commune: '00000000-0000-4000-8000-000000096001',
+  id_ban_toponyme: '00000000-0000-4000-8000-000000096002',
+  id_ban_adresse: '00000000-0000-4000-8000-000000096003',
+  voie_nom: 'Voie fictive', numero: '12', long: 2, lat: 46 }
+const ready = await enrich({id: 'recette-postale-fictive', rows: [row]})
+const objects = getBanObjectsFromBalRows(ready.rows, 'fra')
+console.log(JSON.stringify(objects.addresses[row.id_ban_adresse].meta.laPoste, null, 2))
+const absent = await enrich({id: 'recette-postale-absente', rows: [{...row, commune_insee: '96099'}]})
+console.log(JSON.stringify(absent.rows[0].ban_enrich_postal))
+try {
+  await enrich({id: 'recette-postale-invalide', rows: [{...row, lat: undefined}]})
+} catch (error) { console.log(error.name) }
+JS
+```
+
+Attendre d'abord `codePostal: ["96001"]`, le libellé `COMMUNE FICTIVE` et
+`statuses: ["matched"]`. Le second résultat contient `status: "not-found"`, `codes: []`
+et `labels: {}`. Le cas d'erreur affiche `InvalidPostalMessage` ; il ne donne pas une
+absence de résultat. Pour essayer une panne, remplacer `available: true` par `false` :
+le bloc doit s'arrêter sur `Postal references are unavailable`.
+
+## Tests automatisés
+
+Depuis un terminal à la racine, dépendances et packages préparés :
+
+```sh
+# Unités postales et contrats sans services métier
+pnpm --filter @ban/postal-code test
+# Contrats du merger, du mapper writer et des confirmations broker
+pnpm --filter @ban/merger test
+pnpm --filter @ban/ban-core-writer test
+pnpm --filter @ban/rabbitmq test
+# Intégration opt-in sur PostGIS et RabbitMQ jetables créés par le harnais
+pnpm --filter @ban/postal-code test:pipeline
+```
+
+La dernière commande exige un Docker local via socket Unix et les images **déjà locales**
+`postgis/postgis:17-3.4` et `rabbitmq:3.13-management` ; elle ne télécharge rien. Elle crée
+deux conteneurs nommés `ban-postal-pipeline-test-<aléa>-pg` et `...-rabbit`, avec label,
+stockage tmpfs et ports loopback automatiques. Elle vérifie identité Docker, nom, image,
+label et base effective avant écriture ; elle ferme les processus et supprime uniquement
+ces conteneurs par ID après vérification. Aucun service partagé ni `.env` utilisateur.
+
+Ce test transversal est justifié par les raccordements entre référentiel SQL, worker
+RabbitMQ réel, merger et mapper writer. Trois scénarios vérifient le parcours nominal et
+son rejeu, absence/ambiguïté, puis erreur technique, trois reprises TTL, quarantaine et
+rejeu explicite après correction d'une référence fictive. Les tests de consommation et
+de publication simulés couvrent aussi les messages non routables, l'échec des reprises,
+la perte de confirmation et l'erreur d'acquittement. Sans activation explicite
+`RUN_POSTAL_PIPELINE_TESTS=1`, ce harnais reste ignoré ; le script `test:pipeline` l'active.
+
+## Limites et provenance
+
+Référence historique lue sans changer son checkout : BAN `origin/master` à `a4734617`.
+Le chemin BAN/ID-Fix calcule le code communal Datanova unique, puis les contours avec un
+tampon d'adresse de 10 m, puis son repli DGFIP/`codes-postaux`. Compose consulte directement
+`codes-postaux` par commune, voie FANTOIR, numéro et suffixe. Ce lot conserve la consultation
+B.1 existante : point strict `ST_Contains`, sans tampon ni nouvelle cascade de référentiels.
+Aucune gestion multicouche, correction historique ou alimentation réelle n'est introduite.
+
+Le merger livré ici reste en mémoire : un redémarrage perd les résultats déjà acquittés.
+Il faut alors rejouer la BAL complète. La persistance des étapes et la publication Mongo
+cohérente par commune appartiennent au lot 19.1 ; cette PR n'annonce pas leur livraison.
+Le test transversal s'arrête aux objets remis à l'enregistrement, sans utiliser les
+fonctions `recovery` comme raccourci de persistance. Les exports FULL/DIFF v0.4 restent
+inchangés et ne reçoivent aucun nouveau champ postal dans ce lot.
+
+### Résultats de qualification du 5 décembre 2026
+
+Sous Node.js 24.11.1 et pnpm 10.12.4 : installation figée hors ligne, génération Prisma
+sur URL fictive sans connexion et compilation de tous les projets réussies. La suite
+ordinaire complète compte 522 tests réussis et 33 intégrations optionnelles ignorées ;
+les vérifications finales ciblées ajoutent le contrôle de l'entrée RabbitMQ pure et
+quatre refus de contrat postal. Le parcours PostGIS/RabbitMQ décrit ci-dessus réussit
+ses trois scénarios et a nettoyé ses deux conteneurs. La recette humaine sans service,
+y compris variante référence indisponible, a été exécutée avec les résultats attendus.
+
+La référence avant modifications avait 207 tests postaux réussis et 29 ignorés ; la suite
+CLI ne pouvait pas être collectée avant génération/construction du package Prisma dans
+ce worktree neuf. Après préparation et modifications, les 272 tests postaux passent.
+Les intégrations historiques B.1 `test:postgres` n'ont pas été relancées pour ce lot ;
+le nouveau harnais teste le chemin postal effectif mais n'est pas une validation complète
+des routes d'administration et de l'import. Aucune persistance Mongo cohérente 19.1 n'est
+annoncée ici. Biome conserve uniquement les avertissements `any` hérités du mapper writer.
