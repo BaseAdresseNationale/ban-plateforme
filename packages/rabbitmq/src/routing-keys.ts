@@ -5,6 +5,8 @@ export const routingKeys = {
   balBeautified: 'bal.enriched.beautifier',
   balEnrichedTargetKey: 'bal.enriched.target-key',
   balEnrichedOldDistrict: 'bal.enriched.old-district',
+  balEnrichedAdministrativeContext: 'bal.enriched.ban-district-admin',
+  administrativeContextUpdated: 'district.administrative-context.updated',
   balEnrichedAll: 'bal.enriched.*',
   balReady: 'bal.ready',
   exportRequested: 'export.requested',
@@ -12,9 +14,8 @@ export const routingKeys = {
   exportFailed: 'export.failed',
   retryAll: '#',
   deadLetterAll: '#',
-} as const;
+} as const
 
-export const RABBITMQ_ROUTING_KEYS = routingKeys;
+export const RABBITMQ_ROUTING_KEYS = routingKeys
 
-export type RabbitMqRoutingKey =
-  typeof routingKeys[keyof typeof routingKeys];
+export type RabbitMqRoutingKey = (typeof routingKeys)[keyof typeof routingKeys]

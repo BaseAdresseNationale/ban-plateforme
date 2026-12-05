@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   FatalMessageError,
@@ -20,21 +20,21 @@ import {
   retryQueueOptions,
   routingKeys,
   subscriptionDefaults,
-} from './index.js';
+} from './index.js'
 
-const originalEnv = { ...process.env };
+const originalEnv = { ...process.env }
 
 afterEach(() => {
-  vi.resetModules();
+  vi.resetModules()
 
   for (const key of Object.keys(process.env)) {
     if (!(key in originalEnv)) {
-      delete process.env[key];
+      delete process.env[key]
     }
   }
 
-  Object.assign(process.env, originalEnv);
-});
+  Object.assign(process.env, originalEnv)
+})
 
 describe('shared RabbitMQ topology', () => {
   it('declares the shared exchange names', () => {
@@ -44,9 +44,9 @@ describe('shared RabbitMQ topology', () => {
       events: 'ban.events',
       retry: 'ban.retry',
       deadLetter: 'ban.dead-letter',
-    });
-    expect(RABBITMQ_EXCHANGES).toBe(rabbitExchanges);
-  });
+    })
+    expect(RABBITMQ_EXCHANGES).toBe(rabbitExchanges)
+  })
 
   it('declares durable topic exchanges for every shared exchange', () => {
     expect(exchangesConfig).toEqual({
@@ -80,15 +80,15 @@ describe('shared RabbitMQ topology', () => {
         assert: true,
         options: { durable: true },
       },
-    });
-  });
+    })
+  })
 
   it('keeps queue naming conventions stable', () => {
-    expect(rabbitQueues.service('beautifier')).toBe('ban.beautifier');
-    expect(rabbitQueues.retry('beautifier')).toBe('ban.beautifier.retry');
-    expect(rabbitQueues.deadLetter('beautifier')).toBe('ban.beautifier.dead-letter');
-    expect(RABBITMQ_QUEUES).toBe(rabbitQueues);
-  });
+    expect(rabbitQueues.service('beautifier')).toBe('ban.beautifier')
+    expect(rabbitQueues.retry('beautifier')).toBe('ban.beautifier.retry')
+    expect(rabbitQueues.deadLetter('beautifier')).toBe('ban.beautifier.dead-letter')
+    expect(RABBITMQ_QUEUES).toBe(rabbitQueues)
+  })
 
   it('declares shared routing keys', () => {
     expect(routingKeys).toEqual({
@@ -98,6 +98,8 @@ describe('shared RabbitMQ topology', () => {
       balBeautified: 'bal.enriched.beautifier',
       balEnrichedTargetKey: 'bal.enriched.target-key',
       balEnrichedOldDistrict: 'bal.enriched.old-district',
+      balEnrichedAdministrativeContext: 'bal.enriched.ban-district-admin',
+      administrativeContextUpdated: 'district.administrative-context.updated',
       balEnrichedAll: 'bal.enriched.*',
       balReady: 'bal.ready',
       exportRequested: 'export.requested',
@@ -105,70 +107,72 @@ describe('shared RabbitMQ topology', () => {
       exportFailed: 'export.failed',
       retryAll: '#',
       deadLetterAll: '#',
-    });
-    expect(RABBITMQ_ROUTING_KEYS).toBe(routingKeys);
-  });
+    })
+    expect(RABBITMQ_ROUTING_KEYS).toBe(routingKeys)
+  })
 
   it('declares shared connection and vhost configuration', () => {
-    expect(RABBITMQ_VHOST).toBe('/');
-    expect(connectionConfig.protocol).toBe('amqp');
-    expect(connectionConfig.hostname).toEqual(expect.any(String));
-    expect(connectionConfig.port).toEqual(expect.any(Number));
-    expect(connectionConfig.user).toEqual(expect.any(String));
-    expect(connectionConfig.password).toEqual(expect.any(String));
-  });
+    expect(RABBITMQ_VHOST).toBe('/')
+    expect(connectionConfig.protocol).toBe('amqp')
+    expect(connectionConfig.hostname).toEqual(expect.any(String))
+    expect(connectionConfig.port).toEqual(expect.any(Number))
+    expect(connectionConfig.user).toEqual(expect.any(String))
+    expect(connectionConfig.password).toEqual(expect.any(String))
+  })
 
   it('returns a defensive copy of the connection configuration', () => {
-    const copiedConnectionConfig = getRabbitMqConnectionConfig();
+    const copiedConnectionConfig = getRabbitMqConnectionConfig()
 
-    expect(copiedConnectionConfig).toEqual(connectionConfig);
-    expect(copiedConnectionConfig).not.toBe(connectionConfig);
-  });
+    expect(copiedConnectionConfig).toEqual(connectionConfig)
+    expect(copiedConnectionConfig).not.toBe(connectionConfig)
+  })
 
   it('keeps RabbitMQ defaults limited to non-production environments', async () => {
-    vi.resetModules();
-    process.env.NODE_ENV = 'test';
-    process.env.RABBITMQ_HOST = '';
-    process.env.RABBITMQ_PORT = '';
-    process.env.RABBITMQ_USER = '';
-    process.env.RABBITMQ_PASSWORD = '';
+    vi.resetModules()
+    process.env.NODE_ENV = 'test'
+    process.env.RABBITMQ_HOST = ''
+    process.env.RABBITMQ_PORT = ''
+    process.env.RABBITMQ_USER = ''
+    process.env.RABBITMQ_PASSWORD = ''
 
-    const config = await import('./config.js');
+    const config = await import('./config.js')
 
     expect(config.connectionConfig).toMatchObject({
       hostname: 'localhost',
       port: 5672,
       user: 'guest',
       password: 'guest',
-    });
-  });
+    })
+  })
 
   it('requires explicit RabbitMQ configuration in production', async () => {
-    vi.resetModules();
-    process.env.NODE_ENV = 'production';
-    process.env.RABBITMQ_HOST = '';
-    process.env.RABBITMQ_PORT = '5672';
-    process.env.RABBITMQ_USER = 'guest';
-    process.env.RABBITMQ_PASSWORD = 'guest';
+    vi.resetModules()
+    process.env.NODE_ENV = 'production'
+    process.env.RABBITMQ_HOST = ''
+    process.env.RABBITMQ_PORT = '5672'
+    process.env.RABBITMQ_USER = 'guest'
+    process.env.RABBITMQ_PASSWORD = 'guest'
 
-    await expect(import('./config.js')).rejects.toThrow('Missing required environment variable RABBITMQ_HOST');
-  });
+    await expect(import('./config.js')).rejects.toThrow(
+      'Missing required environment variable RABBITMQ_HOST',
+    )
+  })
 
   it('declares shared durability, publication, retry and recovery defaults', () => {
-    expect(queueOptions).toEqual({ durable: true });
+    expect(queueOptions).toEqual({ durable: true })
     expect(retryQueueOptions).toEqual({
       durable: true,
       messageTtl: 30_000,
       deadLetterExchange: rabbitExchanges.pipeline,
-    });
-    expect(deadLetterQueueOptions).toEqual({ durable: true });
-    expect(publishOptions).toEqual({ persistent: true });
-    expect(subscriptionDefaults).toEqual({ prefetch: 1 });
+    })
+    expect(deadLetterQueueOptions).toEqual({ durable: true })
+    expect(publishOptions).toEqual({ persistent: true })
+    expect(subscriptionDefaults).toEqual({ prefetch: 1 })
     expect(retryPolicy).toEqual({
       attempts: 3,
       delayMs: 30_000,
       exchange: rabbitExchanges.retry,
-    });
+    })
     expect(recoveryStrategies).toEqual({
       acknowledge: {
         strategy: 'ack',
@@ -177,30 +181,30 @@ describe('shared RabbitMQ topology', () => {
         strategy: 'nack',
         requeue: false,
       },
-    });
-  });
-});
+    })
+  })
+})
 
 describe('message classification errors', () => {
   it('exposes retryable message errors as standard errors', () => {
-    const cause = new Error('network timeout');
-    const error = new RetryableMessageError('temporary failure', { cause });
+    const cause = new Error('network timeout')
+    const error = new RetryableMessageError('temporary failure', { cause })
 
-    expect(error).toBeInstanceOf(Error);
-    expect(error).toBeInstanceOf(RetryableMessageError);
-    expect(error.name).toBe('RetryableMessageError');
-    expect(error.message).toBe('temporary failure');
-    expect(error.cause).toBe(cause);
-  });
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toBeInstanceOf(RetryableMessageError)
+    expect(error.name).toBe('RetryableMessageError')
+    expect(error.message).toBe('temporary failure')
+    expect(error.cause).toBe(cause)
+  })
 
   it('exposes fatal message errors as standard errors', () => {
-    const cause = new Error('invalid payload');
-    const error = new FatalMessageError('fatal failure', { cause });
+    const cause = new Error('invalid payload')
+    const error = new FatalMessageError('fatal failure', { cause })
 
-    expect(error).toBeInstanceOf(Error);
-    expect(error).toBeInstanceOf(FatalMessageError);
-    expect(error.name).toBe('FatalMessageError');
-    expect(error.message).toBe('fatal failure');
-    expect(error.cause).toBe(cause);
-  });
-});
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toBeInstanceOf(FatalMessageError)
+    expect(error.name).toBe('FatalMessageError')
+    expect(error.message).toBe('fatal failure')
+    expect(error.cause).toBe(cause)
+  })
+})
