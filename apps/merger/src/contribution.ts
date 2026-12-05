@@ -91,6 +91,7 @@ function fieldOwner(field: string): Enricher | undefined {
   if (
     field === 'ban_enrich_deprecated_cle_interop' ||
     field === 'ban_enrich_retained_cle_interop' ||
+    field.startsWith('ban_enrich_legacy_deprecated_id_') ||
     field.startsWith('ban_enrich_ban_target_keys_')
   ) {
     return 'target-key'
