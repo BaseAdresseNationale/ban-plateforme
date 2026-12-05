@@ -11,7 +11,7 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 - Sinon, le service calcule `ban_enrich_deprecated_cle_interop` avec le code conservé ou
   un pseudo-code BAN historique de six caractères. La sélection utilise ce calcul.
 - Une clé fournie prioritaire n'exige ni allocation ni commune initialisée. Elle
-  n'enseigne pas le registre. Les clés restent non uniques et ne remplacent aucun UUID.
+  n'enseigne pas le registre. Les clés d'interop restent non uniques et ne remplacent aucun UUID.
 - Résolution : UUID dans la commune, puis libellé non ambigu, puis allocation.
   Normalisation v1 : NFC, espaces et casse ; accents et ponctuation conservés.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
@@ -23,9 +23,41 @@ clé fournie ≤512. Les objets décodés ont les mêmes limites que les chaîne
 
 Le writer conserve source/calcul dans `meta.interop`, sélection dans
 `meta.interopSelection` et ciblage dans `meta.ban.targetKeys`. Sélection et ciblage sont
-absents du FULL/DIFF public. Aucun identifiant CSV/lookup historique n'est inventé.
+absents du FULL/DIFF public. Les identifiants legacy dépréciés suivent le contrat ci-dessous.
 Les `DEPRECATED_cleInterop*` des parents, copiés depuis la dernière adresse du lot,
-sont supprimés. Les `DEPRECATED_id` existants restent inchangés.
+sont supprimés. Aucun document historique existant n'est réécrit par ce traitement.
+
+## Identifiants legacy dépréciés — 18.D.2
+
+Avant le writer, `target-key` produit les champs
+`ban_enrich_legacy_deprecated_id_district`, `ban_enrich_legacy_deprecated_id_toponym`
+et `ban_enrich_legacy_deprecated_id_address`. Chaque objet reçoit ensuite son propre
+`meta.ban.legacyDeprecatedId`. Ces identifiants sont **legacy et dépréciés** : ils ne
+remplacent ni les UUID BAN, ni les clés de ciblage, ni la clé d'interop redistribuée.
+
+La sélection est locale à la BAL : clé d'interop retenue pour l'adresse lorsqu'elle
+est libre ; préfixe commune/voie pour le toponyme ; code commune pour la commune.
+Une collision entre objets distincts change seulement le code voie de l'identifiant
+legacy. Les lignes/positions du même objet partagent son identifiant ; la clé source
+et la clé retenue restent intactes. Le code de collision reprend le fallback HMAC
+historique de six caractères, avec réessais bornés et déterministes. Il n'introduit
+pas la convention temporaire `xNNN`. Le pseudo-code du registre de voies reste distinct.
+
+L'unicité vaut pour les objets de la BAL de remplacement, sans réservation permanente.
+Une BAL suivante peut réutiliser un identifiant. Le rejeu du même traitement retrouve
+les mêmes identifiants ; le journal de requêtes et les confirmations RabbitMQ de D.1
+restent utilisés. Les identifiants legacy et leur sélection ne sont pas ajoutés aux
+exports FULL/DIFF v0.4.
+
+Identité : les UUID BAN, ou le regroupement sans UUID déjà utilisé par le writer
+lorsque son mode de compatibilité est nécessaire. Cette règle commune est extraite
+dans `@ban/shared-lib`, sans regroupement par position ou clé d'interop. `99999` est
+un toponyme sans adresse et n'exige pas d'UUID adresse ; le numéro `0` en exige un
+dans le mode avec UUID. Une commune ne peut pas avoir deux UUID distincts pour le
+même code dans une BAL publiée : ce cas incohérent est refusé pour les identifiants
+legacy, sans inventer un nouveau code de commune.
+
+Procédure et écarts historiques : [legacy-deprecated.md](docs/legacy-deprecated.md).
 
 ## Démarrage
 
@@ -36,6 +68,7 @@ Aucun `.env` chargé par ce service. Construire Prisma et RabbitMQ avant le serv
 ```sh
 pnpm --filter @ban/prisma-client build
 pnpm --filter @ban/rabbitmq build
+pnpm --filter @ban/shared-lib build
 pnpm --filter @ban/target-key build
 node apps/target-key/dist/index.js
 ```
