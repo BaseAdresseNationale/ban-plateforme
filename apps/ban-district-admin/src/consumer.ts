@@ -1,0 +1,66 @@
+import type { Recovery } from 'rascal'
+
+import type { ConfirmedPublishBroker } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed } from '@ban/rabbitmq/pipeline'
+
+import {
+  AdministrativeContextUnavailable,
+  AdministrativeInputError,
+  enrichAdministrativeContext,
+} from './enrichment.js'
+import { publications } from './rabbitmq.config.js'
+import type { DistrictRepository } from './repository.js'
+
+export const createAdministrativeConsumer =
+  (
+    repository: Pick<DistrictRepository, 'read'>,
+    broker: ConfirmedPublishBroker,
+    report: (event: string) => void = () => {},
+  ) =>
+  async (
+    content: unknown,
+    attempts: unknown,
+    ack: (error?: Error, recovery?: Recovery) => unknown,
+  ): Promise<void> => {
+    let failure: unknown
+    try {
+      const enriched = await enrichAdministrativeContext(content, repository)
+      await publishConfirmed(broker, publications.enriched, enriched)
+    } catch (error) {
+      failure = error
+    }
+    if (!failure) {
+      await ack()
+      return
+    }
+    const count = Number.isSafeInteger(attempts) && Number(attempts) >= 0 ? Number(attempts) : 0
+    const invalid = failure instanceof AdministrativeInputError
+    const unavailable = failure instanceof AdministrativeContextUnavailable
+    try {
+      if (!invalid && !unavailable && count < 3) {
+        await publishConfirmed(broker, publications.retry, content, {
+          'administrative-attempts': count + 1,
+        })
+        report('retry-confirmed')
+      } else {
+        await publishConfirmed(broker, publications.failed, {
+          reason: invalid
+            ? 'invalid-input'
+            : unavailable
+              ? 'context-missing-or-stale'
+              : 'retry-exhausted',
+          original: content,
+        })
+        report('quarantine-confirmed')
+      }
+    } catch {
+      report('recovery-publication-failed')
+      await ack(new Error('Administrative enrichment requires retry'), {
+        strategy: 'nack',
+        requeue: true,
+        defer: 5_000,
+      })
+      return
+    }
+    await ack()
+  }

@@ -1,5 +1,5 @@
+import type { ConnectionConfig, RabbitMqBrokerConfig } from '@ban/rabbitmq/pipeline'
 import {
-  connectionConfig,
   exchangesConfig,
   publishOptions,
   queueOptions,
@@ -7,53 +7,39 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq/pipeline'
 
-const exchangeName = rabbitExchanges.pipeline;
-const queueName = rabbitQueues.service('merger');
+export const subscriptions = { balEnriched: 'balEnriched' } as const
+export const publications = { ready: 'ready' } as const
 
-export const subscriptions = {
-  balEnriched: 'balEnriched',
-} as const;
-
-export const publications = {
-  ready: 'ready',
-} as const;
-
-export const rabbitmqConfig = {
-  vhosts: {
-    '/': {
-      connection: connectionConfig,
-      exchanges: {
-        [exchangeName]: exchangesConfig.pipeline,
-      },
-      queues: {
-        [queueName]: {
-          assert: true,
-          options: queueOptions,
+export const createMergerRabbitConfig = (connection: ConnectionConfig, vhost = '/') => {
+  const exchangeName = rabbitExchanges.pipeline
+  const queueName = rabbitQueues.service('merger')
+  return {
+    vhosts: {
+      [vhost]: {
+        connection,
+        exchanges: { [exchangeName]: exchangesConfig.pipeline },
+        queues: { [queueName]: { assert: true, options: queueOptions } },
+        bindings: {
+          enrichedInput: {
+            source: exchangeName,
+            destination: queueName,
+            bindingKey: routingKeys.balEnrichedAll,
+          },
         },
-      },
-      bindings: {
-        [`${exchangeName}[${routingKeys.balEnrichedAll}] -> ${queueName}`]: {
-          source: exchangeName,
-          destination: queueName,
-          bindingKey: routingKeys.balEnrichedAll,
+        subscriptions: {
+          [subscriptions.balEnriched]: { queue: queueName, ...subscriptionDefaults },
         },
-      },
-      subscriptions: {
-        [subscriptions.balEnriched]: {
-          queue: queueName,
-          ...subscriptionDefaults,
-        },
-      },
-      publications: {
-        [publications.ready]: {
-          exchange: exchangeName,
-          routingKey: routingKeys.balReady,
-          options: publishOptions,
+        publications: {
+          [publications.ready]: {
+            exchange: exchangeName,
+            routingKey: routingKeys.balReady,
+            confirm: true,
+            options: { ...publishOptions, mandatory: true },
+          },
         },
       },
     },
-  },
-} satisfies RabbitMqBrokerConfig;
+  } satisfies RabbitMqBrokerConfig
+}

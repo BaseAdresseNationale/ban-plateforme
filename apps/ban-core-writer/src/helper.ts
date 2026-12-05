@@ -1,23 +1,70 @@
+import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
+import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBalObjectIds } from '@ban/shared-lib'
+
+const legacyDeprecatedId = (value: unknown): { legacyDeprecatedId?: string } => {
+  if (value === undefined) return {}
+  if (typeof value !== 'string' || !value || value.length > 512) {
+    throw new TypeError('Invalid deprecated legacy identifier')
+  }
+  return { legacyDeprecatedId: value }
+}
+
 type Label = {
-  isoCode: string;
-  value: string;
-};
+  isoCode: string
+  value: string
+}
 
-export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999; // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
+const targetKeys = (value: unknown): { targetKeys?: string[] } => {
+  if (value === undefined) return {}
+  if (
+    !Array.isArray(value) ||
+    value.length > 100 ||
+    value.some((key) => typeof key !== 'string' || !key || key.length > 1024)
+  ) {
+    throw new TypeError('Invalid target-key metadata')
+  }
+  return { targetKeys: [...value] }
+}
 
-const getLabelsFromRow = (row: Record<string, any>, defaultIsoCode: string = 'fra') => (colName: string) => {
-  const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : [];
-  Object.entries(row).forEach(([key, value]) => {
-    if (key.startsWith(`${colName}_`)) {
-      const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '');
-      labels.push({ isoCode, value });
+const addressInterop = (row: Record<string, unknown>) => {
+  const provided = row.cle_interop
+  const computed = row.ban_enrich_deprecated_cle_interop
+  const retained = row.ban_enrich_retained_cle_interop
+  for (const value of [provided, computed, retained]) {
+    if (value !== undefined && (typeof value !== 'string' || value.length > 512)) {
+      throw new TypeError('Invalid interop metadata')
     }
-  });
-  return labels;
-};
+  }
+  return {
+    ...(provided !== undefined || computed !== undefined
+      ? {
+          interop: {
+            ...(provided !== undefined ? { balProvidedKey: provided } : {}),
+            ...(computed !== undefined ? { banComputedKey: computed } : {}),
+          },
+        }
+      : {}),
+    ...(retained !== undefined ? { interopSelection: { retainedKey: retained } } : {}),
+  }
+}
+
+export { EMPTY_TOPONYM_BAL_IDENTIFIER }
+
+const getLabelsFromRow =
+  (row: Record<string, any>, defaultIsoCode: string = 'fra') =>
+  (colName: string) => {
+    const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
+    Object.entries(row).forEach(([key, value]) => {
+      if (key.startsWith(`${colName}_`)) {
+        const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
+        labels.push({ isoCode, value })
+      }
+    })
+    return labels
+  }
 
 const getItemPositions = (item: Record<string, any> | undefined, row: Record<string, any>) => {
-  const position = item?.positions || [];
+  const position = item?.positions || []
   position.push({
     type: row.position || 'unknown', // TODO : Convert position name to a standard type if needed
     geometry: {
@@ -29,66 +76,95 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
         coordinates: [row.x, row.y],
       },
     },
-  });
-  return position;
-};
-
-export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, isWithId: boolean = true) => {
-  const addresses: Record<string, any> = {};
-  const commonToponyms: Record<string, any> = {};
-  const districts: Record<string, any> = {};
-
-  const standardizeLabel = (label: string) => {
-    var string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, ''); // Old method: .replace(/[\u0300-\u036f]/g, "");
-    console.log(string_norm);
-
-    return string_norm.trim().toUpperCase().replace(/\s+/g, '_');
+  })
+  return position
 }
+
+type PostalMetadata = {
+  codePostal: string[]
+  libelleAcheminement: string | null
+  libellesAcheminement: Record<string, string>
+  statuses: string[]
+}
+
+/** Preserve each code/label pair and all terminal states across position rows. */
+const getPostalMetadata = (
+  previous: PostalMetadata | undefined,
+  enrichment: unknown,
+): PostalMetadata => {
+  const empty = previous ?? {
+    codePostal: [],
+    libelleAcheminement: null,
+    libellesAcheminement: {},
+    statuses: [],
+  }
+  if (enrichment === undefined) return empty
+  if (!enrichment || typeof enrichment !== 'object') throw new Error('Invalid postal enrichment')
+  const value = enrichment as Record<string, unknown>
+  if (
+    !['matched', 'not-found', 'ambiguous'].includes(String(value.status)) ||
+    !Array.isArray(value.codes) ||
+    !value.codes.every((code) => typeof code === 'string' && /^\d{5}$/.test(code)) ||
+    !value.labels ||
+    typeof value.labels !== 'object' ||
+    Array.isArray(value.labels)
+  )
+    throw new Error('Invalid postal enrichment')
+  if (
+    (value.status === 'matched' && value.codes.length === 0) ||
+    (value.status !== 'matched' && value.codes.length !== 0) ||
+    Object.keys(value.labels).some((code) => !(value.codes as string[]).includes(code))
+  )
+    throw new Error('Invalid postal enrichment')
+  const incoming = value.labels as Record<string, unknown>
+  const labels = { ...empty.libellesAcheminement }
+  for (const code of value.codes as string[]) {
+    const label = incoming[code]
+    if (typeof label !== 'string' || !label.trim()) throw new Error('Invalid postal enrichment')
+    if (labels[code] !== undefined && labels[code] !== label)
+      throw new Error('Inconsistent postal delivery labels')
+    labels[code] = label
+  }
+  const codes = [...new Set([...empty.codePostal, ...(value.codes as string[])])].sort()
+  return {
+    codePostal: codes,
+    libelleAcheminement: codes.length === 1 ? labels[codes[0]] : null,
+    libellesAcheminement: labels,
+    statuses: [...new Set([...empty.statuses, String(value.status)])].sort(),
+  }
+}
+
+export const getBanObjectsFromBalRows = (
+  rows: any[],
+  defaultIsoCode: string,
+  isWithId: boolean = true,
+) => {
+  const addresses: Record<string, any> = {}
+  const commonToponyms: Record<string, any> = {}
+  const districts: Record<string, any> = {}
+
   rows.forEach((row: any) => {
-    const getterLabels = getLabelsFromRow(row, defaultIsoCode);
+    const getterLabels = getLabelsFromRow(row, defaultIsoCode)
 
-    const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {};
-
-    // Utilisation des IDs-BAN stables si disponibles, sinon 
-    // fallback sur des IDs instables générés à partir des données de la BAL
-    if(isWithId) {
-      if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune;
-      if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme;
-      if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse;
-    } else {
-      // - District : Code INSEE
-      if(row.commune_insee)
-        rowIds.idDistrict = `no-id-district--${row.commune_insee}`; // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
-      // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
-      if(getterLabels('voie_nom')[0]?.value)
-        rowIds.idCommonToponym =
-          `no-id-toponym--${
-          rowIds.idDistrict?.split('--')[1] }--${
-          standardizeLabel(getterLabels('voie_nom')[0].value) }`;
-      // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      if(row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
-        rowIds.idAddress =
-          `no-id-address--${
-          rowIds.idDistrict?.split('--')[1]}--${
-          rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'}--${
-          row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`;
-    }
+    const rowIds = getBalObjectIds(row, isWithId)
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
 
     // District // TODO: Ne plus composer les district à partir des données de la BAL, mais directement à partir de celle de la BDD PostgreSQL
     if (rowIds.idDistrict) {
       districts[rowIds.idDistrict] = {
-        ...districts?.[rowIds.idDistrict] || {},
+        ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
+        ...(row.ban_enrich_administrative_context && {
+          administrativeContext: getAdministrativeContext(row, rowIds.idDistrict),
+        }),
         labels: getterLabels('commune_nom') || [],
         meta: {
           ban: {
             source: row.source || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            DEPRECATED_cleInterop: row.cle_interop || '',
-            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
-            targetKeys: row.ban_enrich_ban_target_keys_district || [''],
+            ...targetKeys(row.ban_enrich_ban_target_keys_district),
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_district),
           },
           dgfip: {
             codeDepartement: row.code_departement || '',
@@ -102,13 +178,13 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
 
     // Toponym
     if (rowIds.idCommonToponym) {
       commonToponyms[rowIds.idCommonToponym] = {
-        ...commonToponyms?.[rowIds.idCommonToponym] || {},
+        ...(commonToponyms?.[rowIds.idCommonToponym] || {}),
         id: rowIds.idCommonToponym,
         districtID: rowIds.idDistrict,
         district: districts[rowIds.idDistrict as string] || {},
@@ -124,11 +200,9 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             source: row.source || '',
             sourceNomVoie: row.ban_source_nom_voie || '', // TODO: WHAT IS THIS?
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            DEPRECATED_id: '???',
             DEPRECATED_groupId: row.slug || '',
-            DEPRECATED_cleInterop: row.cle_interop || '',
-            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
-            targetKeys: row.ban_enrich_ban_target_keys_toponym || [''],
+            ...targetKeys(row.ban_enrich_ban_target_keys_toponym),
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_toponym),
           },
           dgfip: {
             cadastre: (row.cadastre_parcelles || row.cad_parcelles || null)?.split('|') || [],
@@ -140,22 +214,25 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(
+            commonToponyms[rowIds.idCommonToponym]?.meta?.laPoste,
+            row.ban_enrich_postal,
+          ),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
 
     // Address
     if (rowIds.idAddress) {
       addresses[rowIds.idAddress] = {
-        ...addresses?.[rowIds.idAddress] || {},
+        ...(addresses?.[rowIds.idAddress] || {}),
         id: rowIds.idAddress,
         mainCommonToponymID: rowIds.idCommonToponym,
-        secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires ? row.id_ban_toponymes_secondaires.split('|') : [],
+        secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires
+          ? row.id_ban_toponymes_secondaires.split('|')
+          : [],
         districtID: rowIds.idDistrict,
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
@@ -165,22 +242,25 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
         certified: [1, '1', 'oui', 'true', true].includes(row.certification_commune),
         positions: getItemPositions(addresses[rowIds.idAddress as string], row),
         meta: {
+          ...addressInterop(row),
           ban: {
             source: row.source || '',
             sourcePosition: row.ban_source_source_position || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            DEPRECATED_cleInterop: row.cle_interop || '',
-            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
-            targetKeys: row.ban_enrich_ban_target_keys_address || [''],
-            oldDistrict: row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
-              ? {
-                "labels": [{
-                  "isoCode": "fra",
-                  "value": row.ban_enrich_old_district_name
-                }],
-                "code": row.ban_enrich_old_district_code
-              }
-              : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
+            ...targetKeys(row.ban_enrich_ban_target_keys_address),
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_address),
+            oldDistrict:
+              row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
+                ? {
+                    labels: [
+                      {
+                        isoCode: 'fra',
+                        value: row.ban_enrich_old_district_name,
+                      },
+                    ],
+                    code: row.ban_enrich_old_district_code,
+                  }
+                : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
           },
           dgfip: {
             cadastre: (row.cadastre_parcelles || row.cad_parcelles || null)?.split('|') || [],
@@ -192,19 +272,28 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(
+            addresses[rowIds.idAddress]?.meta?.laPoste,
+            row.ban_enrich_postal,
+          ),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
-  });
+  })
 
   return {
     districts,
     commonToponyms,
     addresses,
-  };
+  }
+}
+
+function getAdministrativeContext(row: Record<string, unknown>, districtId: string) {
+  const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
+  if (context.districtId !== districtId || context.sourceCog !== row.commune_insee) {
+    throw new Error('Administrative context belongs to another district')
+  }
+  return context
 }
