@@ -25,6 +25,7 @@ export interface StoredContext {
   reference: AdministrativeReference
   context: AdministrativeContext
   contentHash: string
+  revision?: number
 }
 
 export interface DistrictState {
@@ -35,14 +36,14 @@ export interface DistrictState {
 
 export const districtQuery = `
 SELECT d.meta->'insee'->>'cog' AS cog, d."isActive" AS active,
-  c.source_cog, c.reference, c.context, c.content_hash
+  c.source_cog, c.reference, c.context, c.content_hash, c.revision
 FROM ban.district d
 LEFT JOIN district_admin.context c ON c.district_id = d.id
 WHERE d.id = $1::uuid`
 
 export const lockDistrictQuery = 'SELECT cog, active FROM district_admin.lock_district($1::uuid)'
 const storedQuery = `
-SELECT source_cog, reference, context, content_hash
+SELECT source_cog, reference, context, content_hash, revision
 FROM district_admin.context WHERE district_id = $1::uuid`
 
 const upsertQuery = `
@@ -51,8 +52,17 @@ INSERT INTO district_admin.context
 VALUES ($1::uuid, $2, $3::jsonb, $4::jsonb, $5)
 ON CONFLICT (district_id) DO UPDATE SET
   source_cog = EXCLUDED.source_cog, reference = EXCLUDED.reference,
-  context = EXCLUDED.context, content_hash = EXCLUDED.content_hash, recorded_at = now()
+  context = EXCLUDED.context, content_hash = EXCLUDED.content_hash, recorded_at = now(),
+  revision = district_admin.context.revision + 1
 WHERE district_admin.context.content_hash IS DISTINCT FROM EXCLUDED.content_hash`
+
+export function parseRevision(value: unknown): number {
+  const revision = typeof value === 'string' ? Number(value) : value
+  if (!Number.isSafeInteger(revision) || Number(revision) < 1) {
+    throw new Error('Invalid administrative context revision')
+  }
+  return Number(revision)
+}
 
 function parseState(row: Record<string, unknown> | undefined): DistrictState | undefined {
   if (!row) return undefined
@@ -74,6 +84,7 @@ function parseState(row: Record<string, unknown> | undefined): DistrictState | u
       reference,
       context,
       contentHash: digest,
+      ...(row.revision !== undefined && { revision: parseRevision(row.revision) }),
     },
   }
 }
@@ -124,6 +135,14 @@ export function createDistrictRepository(database: Database) {
               JSON.stringify(payload.context),
               payload.contentHash,
             ])
+            // La révision et sa demande de livraison sont atomiques avec le contexte.
+            await client.query(
+              `
+INSERT INTO district_admin.outbox (district_id, revision)
+SELECT district_id, revision FROM district_admin.context WHERE district_id = $1::uuid
+ON CONFLICT (district_id) DO UPDATE SET revision = EXCLUDED.revision`,
+              [id],
+            )
           }
         }
         await client.query('COMMIT')
