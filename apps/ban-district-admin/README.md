@@ -1,8 +1,9 @@
 # ban-district-admin
 
-Commande d’enrichissement administratif d’un district existant. Les données restent dans
-`district_admin.context`, liées par UUID au district ; aucun champ BAN, historique ou export
-FULL/DIFF n’est modifié. Aucun service réseau permanent ni traitement annuel du COG.
+Enrichissement administratif d’un district existant : commande de référence et worker RabbitMQ.
+Les données restent dans `district_admin.context`, liées par UUID au district. Le worker diffuse
+le contexte déjà enregistré aux BAL et au cache Mongo du writer ; aucun champ BAN PostgreSQL,
+historique ou export FULL/DIFF n’est modifié. Le traitement annuel du COG reste hors périmètre.
 
 ## Utiliser
 
@@ -12,10 +13,16 @@ La migration additive `0013_district_administrative_context` passe par le runner
 jamais au lancement de la commande. Elle ne dépend pas de la migration postale 0012.
 
 ```sh
+# Compilation de la commande administrative
 pnpm --filter @ban/ban-district-admin build
-pnpm --filter @ban/ban-district-admin district refresh --district <UUID>
-pnpm --filter @ban/ban-district-admin district refresh --district <UUID> --apply
-pnpm --filter @ban/ban-district-admin district read --district <UUID>
+# Identifiant fictif à remplacer par celui d'une commune de recette existante
+export DISTRICT_REVIEW_ID='11111111-1111-4111-8111-111111111101'
+# Simulation du chargement de référence, sans écriture
+pnpm --filter @ban/ban-district-admin district refresh --district "$DISTRICT_REVIEW_ID"
+# Application explicite à la seule base dédiée préalablement vérifiée
+pnpm --filter @ban/ban-district-admin district refresh --district "$DISTRICT_REVIEW_ID" --apply
+# Lecture du seul contexte déjà enregistré
+pnpm --filter @ban/ban-district-admin district read --district "$DISTRICT_REVIEW_ID"
 ```
 
 `refresh` simule par défaut ; seul `--apply` écrit. La lecture `read` n’accède à aucune URL.
@@ -45,7 +52,8 @@ exacte explicite. Le millésime du référentiel n’est pas l’année de chaqu
 ## Droits PostgreSQL
 
 Le rôle de service requiert `USAGE` sur `ban` et `district_admin`, `SELECT` sur les colonnes
-`id`, `meta`, `isActive` de `ban.district`, et `SELECT/INSERT/UPDATE` sur sa seule table.
+`id`, `meta`, `isActive` de `ban.district`, et `SELECT/INSERT/UPDATE` sur sa table de contexte. Le worker requiert aussi
+`SELECT/INSERT/UPDATE/DELETE` sur `district_admin.outbox` pour verrouiller et livrer les révisions.
 Il n’a besoin d’aucun droit `UPDATE` ou `DELETE` sur BAN. La fonction
 `district_admin.lock_district(uuid)` lit/verrouille le district sous le rôle de migration :
 `SECURITY DEFINER`, `search_path=pg_catalog`, objets qualifiés, aucun SQL dynamique/écriture BAN.
@@ -56,8 +64,11 @@ Le schéma et la fonction doivent rester possédés par le rôle de migration, p
 ## Vérifier
 
 ```sh
+# Suites ordinaires sans services
 pnpm --filter @ban/ban-district-admin test
+# Contrôle TypeScript après préparation des packages
 pnpm --filter @ban/ban-district-admin exec tsc --noEmit
+# Intégration PostgreSQL activée sur un conteneur jetable propre au runner
 pnpm --filter @ban/ban-district-admin test:postgres
 ```
 
@@ -66,3 +77,100 @@ conteneur depuis l’image déjà locale `postgis/postgis:17-3.4`, port loopback
 éphémère. Elle vérifie identité/base/rôle avant migration et seed, teste le runner et les droits,
 le rejeu concurrent, les lectures CLI et la stabilité exacte des objets/exports BAN, puis ne
 supprime que son conteneur identifié. Aucune URL de base utilisateur ni donnée réelle utilisée.
+
+
+## Diffusion du contexte — Step 18.C.2
+
+La migration additive `0016_admin_context_delivery` ajoute `revision` et une outbox au stockage
+administratif. Les contextes existants y sont inscrits pour leur première diffusion. Une
+actualisation appliquée augmente la révision et inscrit sa livraison **dans la même transaction**.
+Un rejeu inchangé n'augmente pas la révision et conserve une livraison encore en attente.
+L'outbox regroupe les changements successifs d'une commune ; le relais publie son contexte
+courant complet, après validation de la provenance. Il retire sa demande seulement après
+confirmation RabbitMQ. Une panne peut produire un doublon ; aucune garantie « exactement une
+fois ». Plusieurs relais se répartissent les entrées avec `FOR UPDATE SKIP LOCKED`.
+
+Le worker s'abonne à `bal.enrich`. Il lit uniquement le stockage dédié et ajoute à chaque ligne :
+`ban_enrich_administrative_context = {districtId,sourceCog,reference,context,contentHash,revision}`.
+Il préserve l'enveloppe, les métadonnées et les positions/lignes, puis publie sur
+`bal.enriched.ban-district-admin`. Les lignes d'une commune partagent une seule lecture de contexte.
+Nom/type de commune, département, région, population et provenance sont transmis sans déductions.
+Zéro et absence de valeur restent distincts ; les codes postaux communaux ne remplacent pas le
+calcul postal géographique.
+
+**Prérequis :** district BAN déjà actif, COG correspondant et contexte administratif déjà enregistré.
+Un UUID nouvellement créé sans district persistant n'est pas résolu automatiquement. Aucun
+référentiel n'est téléchargé par le worker. Le contexte absent/périmé produit un diagnostic
+`context-missing-or-stale` en quarantaine, sans réponse d'enrichissement réussie. Après correction,
+rejouer le message original dans la file d'entrée. Le suivi strict des enrichissements requis au
+merger est livré en 19.1 ; le délai historique du merger ne doit pas servir de preuve de réussite.
+
+Une erreur SQL/publication déclenche jusqu'à trois reprises différées de 30 secondes, puis la
+quarantaine dédiée. Si la publication de reprise ou de quarantaine échoue, l'original reste
+réessayable avec NACK/requeue. Les confirmations exigent persistance et routage mandatory ;
+les diagnostics ne contiennent ni URI ni erreurs SQL brutes.
+
+### Démarrer le worker
+
+Depuis la racine du worktree, Node.js/pnpm selon le manifeste, dépendances installées et packages
+construits. La migration passe par le runner Prisma sur la destination vérifiée, pas au démarrage.
+Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`,
+`RABBITMQ_PASSWORD` ; `RABBITMQ_VHOST` vaut `/` par défaut. Ne pas utiliser une infrastructure
+partagée pour une recette. Le point d'entrée ne charge pas de `.env` ; le pool partagé conserve
+le chargement de configuration du projet, donc vérifier l'absence de fichier personnel dans le
+worktree isolé. Le writer doit utiliser le même broker/vhost.
+
+```sh
+# Compilation locale du service et de ses dépendances préparées
+pnpm --filter @ban/ban-district-admin build
+# Démarrage explicite du worker et de son relais d'outbox
+pnpm --filter @ban/ban-district-admin worker
+```
+
+### Projection dans Mongo et frontière avec 19.1
+
+`district.administrative-context.updated` transporte le contexte complet et sa révision. Le
+writer le conserve dans `administrativeContexts`, identifiée par `_id = districtId`. L'upsert
+conditionnel et l'index unique `_id` empêchent un événement ancien/concurrent de rétrograder la
+projection. Une même révision avec une empreinte différente est une erreur. Mongo n'accède à
+aucune table ou référence administrative externe. Le helper du writer incorpore aussi le contexte
+reçu dans le document de commune issu de la BAL.
+
+Cette collection est une **projection source**, distincte des documents publiés pour lookup.
+Les notifications ne modifient pas en place les documents lookup existants. En 19.1, le callback
+`onContextUpdated` re-préparera puis publiera une version cohérente de la commune et de ses
+objets. Il est appelé après stockage réussi, y compris sur un doublon : une panne du callback
+reste ainsi rejouable. La révision courante relue est transmise au callback ; la publication
+19.1 doit également refuser une préparation devenue obsolète en concurrence.
+
+## Recette manuelle du contexte diffusé
+
+Parcours humain fictif : [création, actualisation et observation de Mongo](docs/context-review.md).
+**État :** recette proposée, non exécutée comme manipulation humaine. Le contrat automatisé
+ci-dessous a été exécuté séparément le 5 décembre 2026 sur ressources jetables.
+
+## Tests automatisés de diffusion
+
+Dans un terminal à la racine du worktree isolé, sans `.env` personnel, sous Node.js 24 et
+pnpm 10.12.4 :
+
+```sh
+# Unités du service, sans connexion ni téléchargement à l'import
+pnpm --filter @ban/ban-district-admin test
+# Contrats partagés de transport et confirmations RabbitMQ
+pnpm --filter @ban/rabbitmq test
+# Projection Mongo simulée, concurrence de révisions et reprise du callback
+pnpm --filter @ban/ban-core-writer test
+# Migration et outbox sur un PostgreSQL jetable possédé par le runner
+pnpm --filter @ban/ban-district-admin test:postgres
+# Parcours transversal SQL, RabbitMQ, Mongo et BAL, sur trois conteneurs dédiés
+RUN_ADMIN_CONTEXT_PIPELINE_TESTS=1 pnpm exec tsx --test tests/contracts/administrative-context.pipeline.mts
+```
+
+Le parcours transversal est justifié par les frontières entre stockage administratif,
+confirmation broker et écriture Mongo. Il utilise uniquement les images déjà locales
+`postgis/postgis:17-3.4`, `rabbitmq:3.13-management`, `mongo:6`, des noms/labels uniques, ports
+loopback libres et stockages tmpfs. Les identités sont contrôlées avant migration/écriture et
+nettoyage. Il teste le défaut de raccord RabbitMQ, le callback interrompu puis rejoué, les
+actualisations successives, la notification ancienne et le transport BAL jusqu'au document de
+commune. Les suites ordinaires n'activent pas ces intégrations.

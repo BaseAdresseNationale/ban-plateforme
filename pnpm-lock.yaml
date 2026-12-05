@@ -241,6 +241,12 @@ importers:
       '@ban/prisma-client':
         specifier: workspace:*
         version: link:../../packages/prisma-client
+      '@ban/rabbitmq':
+        specifier: workspace:*
+        version: link:../../packages/rabbitmq
+      rascal:
+        specifier: ^20.1.1
+        version: 20.1.1(amqplib@0.10.8)
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -248,6 +254,9 @@ importers:
       '@types/pg':
         specifier: ^8.15.5
         version: 8.15.5
+      '@types/rascal':
+        specifier: ^10.2.1
+        version: 10.2.1
       pg:
         specifier: ^8.16.3
         version: 8.16.3
