@@ -9,6 +9,9 @@ export interface PublishBroker {
   ): Promise<EventEmitter & { abort(): void }>
 }
 
+/** Nom conservé pour les consommateurs administratifs du même contrat de transport. */
+export type ConfirmedPublishBroker = PublishBroker
+
 export class PublicationFailed extends Error {
   constructor() {
     super('Publication was not confirmed and routed')

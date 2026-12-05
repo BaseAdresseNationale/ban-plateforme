@@ -17,6 +17,8 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Clés de ciblage](#clés-de-ciblage)
 
 - [Service postal](#service-postal)
+
+- [Contexte administratif](#contexte-administratif)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -368,8 +370,9 @@ partagés ; un package n’est pas un microservice supplémentaire.
 ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
+│   ├── ban-district-admin/   # Commande et worker de contexte administratif PostgreSQL
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── postal-code/          # API et référentiel postal PostgreSQL/PostGIS
+│   ├── postal-code/          # API, worker BAL et référentiel postal PostgreSQL/PostGIS
 │   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
@@ -438,6 +441,28 @@ Les routes d’administration nécessitent une activation et des droits SQL expl
 Voir le [guide du service](apps/postal-code/README.md), les
 [formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
 [contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
+
+## Contexte administratif
+
+`ban-district-admin` fournit une commande de consultation/actualisation et un worker
+RabbitMQ pour le contexte administratif d’une commune existante. Le worker
+`dist/worker.js` lit le stockage dédié et transmet le contexte aux lignes BAL ;
+les actualisations rejoignent la projection source Mongo du writer par une outbox
+transactionnelle et une notification complète à révision monotone.
+
+Le contexte est conservé dans `district_admin.context`, lié au district BAN.
+La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
+FULL/DIFF. Les références administratives sont versionnées et leur provenance
+est enregistrée avec le contexte.
+
+Les migrations `0013_district_administrative_context` et `0016_admin_context_delivery`,
+ainsi que des droits PostgreSQL adaptés, sont requises. Fournissez explicitement `PG_URL` : la commande ne charge
+pas le `.env` local. `refresh` simule par défaut ; seul `--apply` écrit.
+`read` consulte le contexte enregistré sans téléchargement de référence.
+
+Le [guide du service](apps/ban-district-admin/README.md) décrit la préparation,
+les droits, les contrats et la [recette fictive](apps/ban-district-admin/docs/context-review.md).
+La publication cohérente des documents lookup à partir de cette projection relève de 19.1.
 
 ## Parcours d’un fichier BAL
 
@@ -707,5 +732,5 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Clés de ciblage et registre des voies | [Guide de target-key](apps/target-key/README.md) · [Vérifications](apps/target-key/TESTING.md) |
-
 | Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
+| Contexte administratif des communes | [Guide de ban-district-admin](apps/ban-district-admin/README.md) |

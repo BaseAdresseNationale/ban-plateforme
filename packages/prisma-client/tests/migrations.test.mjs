@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 16)
+  assert.equal(names.length, 18)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -43,7 +43,20 @@ test('preparation migrations sort before the first consumers without renaming hi
     names.indexOf('0011_cache_diff_district_metadata') < names.indexOf('0012_postal_reference'),
   )
   assert.ok(names.indexOf('0012_postal_reference') < names.indexOf('0014_target_key_registry'))
-  assert.equal(names.at(-1), '0014_target_key_registry')
+  assert.equal(names.at(-2), '0014_target_key_registry')
+  assert.equal(names.at(-5), '0011_cache_diff_district_metadata')
+  assert.equal(names.at(-3), '0013_district_administrative_context')
+  assert.equal(names.at(-1), '0016_admin_context_delivery')
+  assert.ok(
+    names.indexOf('0012_postal_reference') < names.indexOf('0013_district_administrative_context'),
+  )
+  assert.ok(
+    names.indexOf('0013_district_administrative_context') <
+      names.indexOf('0014_target_key_registry'),
+  )
+  assert.ok(
+    names.indexOf('0014_target_key_registry') < names.indexOf('0016_admin_context_delivery'),
+  )
 })
 
 test('new index prerequisites provide UUID GiST support and the restored baseline index', () => {

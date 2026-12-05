@@ -6,6 +6,7 @@ import { env } from '@ban/config'
 import { hasCompleteBanIds } from '@ban/shared-lib'
 import { logger } from '@ban/tools'
 
+import { createAdministrativeProjectionConsumer } from './administrative-context.js'
 import { getBanObjectsFromBalRows } from './helper.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
@@ -17,7 +18,7 @@ const mongoUrl =
   env.MONGO.username && env.MONGO.password
     ? `mongodb+srv://${env.MONGO.username}:${env.MONGO.password}@${env.MONGO.host}?replicaSet=replicaset&tls=true&authSource=admin&readPreference=primary`
     : `mongodb://${env.MONGO.host}:${env.MONGO.port}`
-logger.info(`[writer] Mongo URL: ${mongoUrl}`)
+logger.info('[writer] MongoDB configured')
 const mongoDbName = env.MONGO.db
 
 async function main() {
@@ -32,6 +33,28 @@ async function main() {
   } as unknown as MongoCollections
 
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+  const administrativeCollection = mongoDb.collection<{ _id: string }>('administrativeContexts')
+  const administrativeConsumer = createAdministrativeProjectionConsumer(
+    {
+      updateOne: (filter, update, options) =>
+        administrativeCollection.updateOne(filter, update, options),
+      findOne: (filter) => administrativeCollection.findOne(filter),
+    },
+    broker,
+  )
+  const administrativeSubscription = await broker.subscribe(
+    subscriptions.administrativeContextUpdated,
+  )
+  administrativeSubscription.on('error', () =>
+    logger.error('[writer] administrative subscription unavailable'),
+  )
+  administrativeSubscription.on('message', (message, content, ack) => {
+    void administrativeConsumer(
+      content,
+      message.properties.headers?.['administrative-projection-attempts'],
+      ack,
+    ).catch(() => logger.error('[writer] administrative acknowledgement failed'))
+  })
   const subscription = await broker.subscribe(subscriptions.balReady)
 
   subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
