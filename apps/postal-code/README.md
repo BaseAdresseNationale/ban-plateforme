@@ -110,8 +110,15 @@ Aucune URL de base utilisateur utilisée par ce harnais ; détails dans son en-t
 L’enveloppe et `code_postal` sont conservés ; libellés appariés ajoutés. Paramètres query
 uniquement, WGS84 réellement transformé en Lambert-93, absence/ambiguïté/erreurs explicites.
 Recherche ponctuelle `ST_Contains`, distincte du tampon historique BAN/ID-Fix de 10 m.
-Pas de calcul pour un toponyme complet, worker BAL, raccord merger/writer ou audit.
+Le worker BAL et le raccord merger/writer sont décrits dans [ENRICHMENT.md](ENRICHMENT.md).
+Pas de calcul postal géométrique propre au toponyme complet ni audit.
 Aucun référentiel réel fourni, téléchargé ou chargé pendant les tests.
 
 La consultation et l’alimentation utilisent du SQL paramétré via le pool Prisma,
 des migrations Prisma et des tests isolés. Les limites fonctionnelles sont décrites ci-dessus.
+
+## Enrichissement des BAL
+
+Le processus RabbitMQ utilise exactement la même consultation que HTTP ; il ne fait
+aucun appel HTTP interne. Démarrage explicite : `pnpm --filter @ban/postal-code worker`.
+Configuration, contrat, reprises et recette fictive : [ENRICHMENT.md](ENRICHMENT.md).
