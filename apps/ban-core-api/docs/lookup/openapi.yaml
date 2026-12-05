@@ -19,6 +19,8 @@ paths:
         Aucun paramètre query n'est accepté. Un alias inconnu répond 404, sans classification par longueur.
         La réponse appartient entièrement à une seule version communale. Une incohérence, un transfert
         concurrent ambigu ou une lecture indisponible après trois tentatives répond 503.
+        Le scan est limité à 1000 alias, toutes versions préparées ou obsolètes comprises ;
+        un dépassement répond 503 sans sélectionner un résultat tronqué.
         Les anciennes URL /lookup/:id, la V2 et un alias vers la dernière version sont hors périmètre.
       parameters:
         - name: id
@@ -103,7 +105,7 @@ components:
       type: object
       required: [id, nom, code]
       properties:
-        id: { type: string, description: Code communal source COG, dont la casse est conservée. }
+        id: { type: string, description: "Code communal source COG, dont la casse est conservée." }
         banId: { type: string, description: UUID BAN présent dans la commune d’un toponyme. }
         nom: { type: string }
         code: { type: string }
@@ -142,7 +144,7 @@ components:
           voies,
         ]
       properties:
-        id: { type: string, description: Code communal source COG, dont la casse est conservée. }
+        id: { type: string, description: "Code communal source COG, dont la casse est conservée." }
         type: { type: string, const: commune }
         codeCommune: { type: string }
         banId: { type: string }
