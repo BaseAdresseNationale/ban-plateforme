@@ -20,7 +20,10 @@
     "mongodb": "^6.18.0",
     "pg": "^8.16.3",
     "rascal": "^20.1.1",
-    "@ban/shared-lib": "workspace:*"
+    "@ban/shared-lib": "workspace:*",
+    "@etalab/project-legal": "0.6.0",
+    "@mapbox/tilebelt": "1.0.2",
+    "proj4": "2.8.1"
   },
   "devDependencies": {
     "@types/pg": "^8.15.5"
