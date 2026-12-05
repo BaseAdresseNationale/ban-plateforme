@@ -72,6 +72,7 @@ describe('real target-key consumer contract', () => {
         {
           cle_interop: '96002_a001_00012_bis_a',
           ban_enrich_retained_cle_interop: '96002_a001_00012_bis_a',
+          ban_enrich_legacy_deprecated_id_address: '96002_a001_00012_bis_a',
         },
       ],
     })
@@ -151,4 +152,32 @@ describe('real target-key consumer contract', () => {
     await assertion
     expect(test.broker.publish).toHaveBeenCalledOnce()
   })
+})
+
+it('quarantines incoherent district identities before publishing any enriched success', async () => {
+  const test = fixture()
+  const source = {
+    ...content.rows[0],
+    id_ban_commune: '00000000-0000-4000-8000-000000000001',
+    id_ban_toponyme: '00000000-0000-4000-8000-000000000002',
+    id_ban_adresse: '00000000-0000-4000-8000-000000000003',
+  }
+  const task = createConsumer(test.registry, test.broker, test.report)(
+    {
+      ...content,
+      rows: [
+        source,
+        { ...source, __balRowIndex: 1, id_ban_commune: '00000000-0000-4000-8000-000000000004' },
+      ],
+    },
+    0,
+    test.ack,
+  )
+  await until(() => test.sessions.length === 1)
+  expect(test.broker.publish.mock.calls[0][0]).toBe(publications.failed)
+  expect(test.ack).not.toHaveBeenCalled()
+  test.sessions[0].emit('success')
+  await task
+  expect(test.ack).toHaveBeenCalledExactlyOnceWith()
+  expect(test.report).toHaveBeenCalledExactlyOnceWith('quarantine-confirmed')
 })
