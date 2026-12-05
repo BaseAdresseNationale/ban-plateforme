@@ -26,6 +26,21 @@ describe('lookup V1 OpenAPI', () => {
     const response = operation?.responses?.['200'] as {
       content?: Record<string, { schema?: { oneOf?: unknown[] } }>
     }
-    expect(response.content?.['application/json']?.schema?.oneOf).toHaveLength(3)
+    const representations = response.content?.['application/json']?.schema?.oneOf
+    expect(representations).toHaveLength(3)
+    const commune = representations?.[0] as { properties: Record<string, unknown> }
+    const address = representations?.[2] as {
+      allOf: { properties: Record<string, { properties: Record<string, unknown> }> }[]
+    }
+    const code = {
+      type: 'string',
+      description: 'Code communal source COG, dont la casse est conservée.',
+    }
+    expect(commune.properties.id).toEqual(code)
+    expect(address.allOf[1].properties.commune.properties.id).toEqual(code)
+    expect(address.allOf[1].properties.cleInterop).toEqual({
+      type: 'string',
+      description: 'Clé d’interopérabilité conservée, distincte de l’identifiant legacy.',
+    })
   })
 })

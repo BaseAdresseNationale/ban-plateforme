@@ -121,6 +121,8 @@ export async function startCoreApi(runtime: Runtime = {}) {
       activeLegacy = legacy
     let stopping: Promise<void> | undefined
     report('ready')
+    const address = server.address()
+    if (address && typeof address !== 'string') report(`HTTP ${config.host}:${address.port}`)
     return {
       app,
       server,

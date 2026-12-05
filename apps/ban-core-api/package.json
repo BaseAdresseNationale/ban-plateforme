@@ -14,7 +14,9 @@
     "docs:check": "node --import tsx src/documentation/openapi.ts check",
     "docs:build": "node --import tsx src/documentation/openapi.ts build",
     "docs:dev": "node --import tsx src/documentation/preview.ts",
-    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts"
+    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts",
+    "test:lookup:pipeline": "RUN_LOOKUP_PIPELINE_TESTS=1 tsx --test test/lookup.pipeline.mts",
+    "lookup:recipe": "tsx scripts/lookup-recipe.mts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",
