@@ -97,8 +97,8 @@ Confirmation persistante/routable avant ACK. Trois reprises via `ban.target-key.
 `ban.target-key.dead-letter`. Validation/ambiguïté : quarantaine directe. Si sa publication
 échoue, original remis en file. Les arguments de la queue d'entrée sont préservés.
 
-**Activation production bloquée** avant coordination du merger : il publie actuellement
-des partiels après 5 s, avant ces reprises. Ni exactement une fois, ni succès du writer ou
+Le merger persiste les contributions et attend les cinq enrichisseurs avant de publier.
+Une contribution manquante reste en attente et demande un diagnostic puis une reprise. Ni exactement une fois, ni succès du writer ou
 de la BAL ne sont garantis. Le rejeu conserve les allocations ; même id avec un autre
 contenu est refusé. Pas de purge automatique du registre/journal.
 

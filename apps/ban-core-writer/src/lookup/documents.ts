@@ -179,6 +179,14 @@ export const prepareLookupDocuments = (
     )
   )
     throw new InvalidLookupInput('Invalid BAL number')
+  if (
+    bal.rows.some((row) =>
+      ['ban_enrich_old_district_code', 'ban_enrich_old_district_name'].some(
+        (key) => row[key] !== undefined && row[key] !== null && typeof row[key] !== 'string',
+      ),
+    )
+  )
+    throw new InvalidLookupInput('Invalid old-district completion')
   const districtIds = new Set(bal.rows.map((row) => row.id_ban_commune))
   const cogs = new Set(bal.rows.map((row) => row.commune_insee))
   if (

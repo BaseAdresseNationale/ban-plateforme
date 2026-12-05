@@ -71,6 +71,11 @@ ID-Fix. Un suffixe ou complément vide conserve la valeur précédente ; les mé
 source non vides remplacent le bloc précédent, sans union nouvelle des parcelles. Une date technique ne remplace jamais une date métier. Les libellés embellis
 sont réutilisés ; aucun appel externe dans le writer ou l’API.
 
+Les champs `ban_enrich_old_district_code` et `ban_enrich_old_district_name` sont
+contrôlés au merger et à la préparation : toute valeur non nulle doit être une chaîne.
+L’absence, `null` ou une chaîne vide valent absence de résultat ; seule une paire
+code/nom complète et non vide expose `codeAncienneCommune` et `nomAncienneCommune`.
+
 Projection légale : `@etalab/project-legal` **0.6.0**, `proj4` **2.8.1**, versions
 historiques vérifiées dans `yarn.lock` du dépôt historique et déclarées explicitement.
 Tuiles : `@mapbox/tilebelt` **1.0.2**, zooms adresse 12–14 et voisin du bord d’étendue

@@ -89,6 +89,13 @@ export const parseEnrichment = (content: unknown, service: string): EnrichedBal 
           typeof row.ban_enrich_legacy_deprecated_id_address !== 'string'))
     )
       throw new InvalidEnrichment()
+    if (
+      service === 'old-district' &&
+      ['ban_enrich_old_district_code', 'ban_enrich_old_district_name'].some(
+        (key) => row[key] !== undefined && row[key] !== null && typeof row[key] !== 'string',
+      )
+    )
+      throw new InvalidEnrichment()
     if (service === 'postal-code') {
       const postal = row.ban_enrich_postal
       if (

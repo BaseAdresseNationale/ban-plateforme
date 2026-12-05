@@ -263,3 +263,39 @@ it.each(['', 'unknown-position'])(
     expect(address.positions).toMatchObject([{ positionType: 'autre' }])
   },
 )
+
+describe('old-district prepared payload contract', () => {
+  it.each([
+    { ban_enrich_old_district_code: 42, ban_enrich_old_district_name: {} },
+    ...['ban_enrich_old_district_code', 'ban_enrich_old_district_name'].flatMap((field) =>
+      [42, 0, true, false, {}, []].map((value) => ({ [field]: value })),
+    ),
+  ])('rejects malformed old-district values in an injected ReadyBal (%j)', (extra) => {
+    expect(() => prepared([fixtureRow(extra)])).toThrow(InvalidLookupInput)
+  })
+  it('preserves a complete nominal pair of old-district strings', () => {
+    expect(
+      prepared([
+        fixtureRow({
+          ban_enrich_old_district_code: '96000',
+          ban_enrich_old_district_name: 'Ancienne commune fictive',
+        }),
+      ])[0].payload,
+    ).toMatchObject({
+      codeAncienneCommune: '96000',
+      nomAncienneCommune: 'Ancienne commune fictive',
+    })
+  })
+  it.each([
+    {},
+    { ban_enrich_old_district_code: undefined, ban_enrich_old_district_name: undefined },
+    { ban_enrich_old_district_code: null, ban_enrich_old_district_name: null },
+    { ban_enrich_old_district_code: '', ban_enrich_old_district_name: '' },
+    { ban_enrich_old_district_code: '96000', ban_enrich_old_district_name: null },
+    { ban_enrich_old_district_code: '', ban_enrich_old_district_name: 'Ancienne commune fictive' },
+  ])('keeps absent, null, empty and incomplete string results absent from lookup (%j)', (extra) => {
+    const payload = prepared([fixtureRow(extra)])[0].payload
+    expect(payload).not.toHaveProperty('codeAncienneCommune')
+    expect(payload).not.toHaveProperty('nomAncienneCommune')
+  })
+})

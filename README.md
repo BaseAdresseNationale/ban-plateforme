@@ -311,7 +311,7 @@ Le chemin `./data/gazetteer.sqlite` utilisé par le service est relatif à
 ne télécharge et ne copie aucun fichier.
 
 Sans ce référentiel, `old-district` ne peut pas démarrer correctement ; les
-autres services peuvent continuer et produire des résultats partiels.
+autres services peuvent continuer, mais le merger ne publie aucun lot incomplet.
 Installez le fichier avant de démarrer les applications.
 
 ### 7. Démarrer les applications
@@ -563,8 +563,8 @@ auprès de son code ; les points d’entrée sont regroupés en fin de ce docume
 ## Service postal
 
 `postal-code` est un service HTTP indépendant qui consulte un référentiel
-postal PostgreSQL/PostGIS. Il ne consomme pas les messages BAL et n’est pas
-raccordé au merger ou au writer.
+postal PostgreSQL/PostGIS. Son worker distinct consomme les messages BAL et fournit
+une contribution obligatoire au merger ; son lancement est explicite.
 
 La migration `0012_postal_reference` crée les tables du schéma `postal`.
 L’alimentation des références est une opération explicite à partir de fichiers
@@ -579,6 +579,8 @@ Les routes d’administration nécessitent une activation et des droits SQL expl
 Voir le [guide du service](apps/postal-code/README.md), les
 [formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
 [contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
+Le [guide du worker](apps/postal-code/ENRICHMENT.md) décrit le raccord BAL.
+
 ## Clés de ciblage
 
 `target-key` enrichit les messages `bal.enrich` et publie
@@ -594,8 +596,8 @@ d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocatio
 
 Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
 les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
-en production reste conditionnée à la coordination avec le merger**, qui peut
-publier un résultat partiel après 5 secondes, avant la fin de ces reprises.
+en production reste conditionnée au suivi durable des enrichissements requis**. Le merger
+attend les enrichissements requis et ne publie plus après une simple attente.
 
 Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
 les limites de résolution et la conservation des codes ; la
@@ -604,8 +606,8 @@ les limites de résolution et la conservation des codes ; la
 ## Contexte administratif
 
 `ban-district-admin` est une commande de consultation et d’enrichissement du
-contexte administratif d’une commune existante. Elle ne démarre pas de serveur
-permanent et ne participe pas aux échanges RabbitMQ du pipeline BAL.
+contexte administratif d’une commune existante. Son worker distinct participe aux
+échanges RabbitMQ du pipeline BAL et diffuse les actualisations par une outbox.
 
 Le contexte est conservé dans `district_admin.context`, lié au district BAN.
 La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
@@ -642,7 +644,7 @@ flowchart LR
     PIPELINE -->|"bal.parsed · ban.orchestrator"| ORCH["orchestrator"]
     ORCH -->|"bal.enrich"| PIPELINE
 
-    PIPELINE -->|"bal.enrich · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
+    PIPELINE -->|"bal.enrich · 5 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district<br/>postal-code<br/>ban-district-admin"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
     ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
@@ -656,9 +658,9 @@ flowchart LR
 
 Une flèche pleine représente un transfert HTTP, un message ou une écriture,
 selon son libellé. La flèche pointillée représente une dépendance de lecture.
-Le regroupement des trois enrichisseurs sert à garder le schéma lisible :
+Le regroupement des cinq enrichisseurs sert à garder le schéma lisible :
 ils sont des processus indépendants, avec les queues `ban.beautifier`,
-`ban.target-key` et `ban.old-district`.
+`ban.target-key`, `ban.old-district`, `ban.postal-code` et `ban.ban-district-admin`.
 
 ### Du dépôt du fichier aux bases de données
 
@@ -667,8 +669,8 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
 | 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
 | 3. Distribution | `orchestrator` | Ajoute les métadonnées d’orchestration et publie `bal.enrich`. Chaque enrichisseur reçoit le lot via sa propre queue. |
-| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Rassemble les réponses par identifiant de traitement et index de ligne, puis publie `bal.ready`. |
+| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district`, `postal-code`, `ban-district-admin` | Produisent les libellés/suffixes, clés, anciennes communes, données postales et contexte administratif. Chacun publie son résultat sur `bal.enriched.<service>`. |
+| 5. Fusion | `merger` | Persiste les cinq réponses corrélées par empreinte source et index de ligne, puis publie `bal.ready` après confirmation RabbitMQ. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 
@@ -678,16 +680,16 @@ Elles ne doivent pas être confondues avec le parcours `/bal/file` et `/bal/text
 
 ### Limites actuelles à connaître
 
-- Le merger conserve ses lots en mémoire. Après la première réponse reçue,
-  il attend au plus **5 secondes** les autres enrichisseurs avant de publier
-  un résultat partiel. Un service arrêté ou retardé peut donc laisser manquer
-  un enrichissement.
+- Le merger conserve les contributions dans Mongo et attend les cinq enrichisseurs.
+  Un service arrêté ou retardé laisse le lot en attente, sans publication partielle.
+  Le diagnostic et les procédures de reprise sont décrits dans le [guide du merger](apps/merger/README.md).
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
   Une erreur peut survenir entre les deux écritures ; le schéma ne garantit
   pas leur synchronisation atomique.
-- Le pipeline BAL ne fournit pas un suivi de complétude par commune
-  avec une relance globale garantie. Les reprises et quarantaines doivent être
-  décrites service par service ; elles ne sont pas uniformes dans tout le pipeline.
+- La projection lookup, activée explicitement, publie une version complète par commune
+  via son manifeste Mongo. Les écritures canoniques restent distinctes. Les reprises et
+  quarantaines sont décrites service par service ; les doublons restent possibles.
+  Voir le [guide du writer](apps/ban-core-writer/README.md).
 
 Les noms exacts, les bindings et les configurations locales sont détaillés dans
 [RABBITMQ.md](./RABBITMQ.md). Les contrats HTTP sont dans
