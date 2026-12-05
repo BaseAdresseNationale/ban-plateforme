@@ -10,17 +10,37 @@ import {
 } from '@ban/rabbitmq/pipeline'
 
 export const subscriptions = { balEnriched: 'balEnriched' } as const
-export const publications = { ready: 'ready' } as const
+export const publications = {
+  ready: 'ready',
+  retry: 'mergerRetry',
+  failed: 'mergerFailed',
+} as const
 
-export const createMergerRabbitConfig = (connection: ConnectionConfig, vhost = '/') => {
+export const createMergerRabbitConfig = (
+  connection: ConnectionConfig,
+  vhost = '/',
+  queueName = rabbitQueues.service('merger'),
+  delay = 30_000,
+) => {
   const exchangeName = rabbitExchanges.pipeline
-  const queueName = rabbitQueues.service('merger')
   return {
     vhosts: {
       [vhost]: {
         connection,
         exchanges: { [exchangeName]: exchangesConfig.pipeline },
-        queues: { [queueName]: { assert: true, options: queueOptions } },
+        queues: {
+          [queueName]: { assert: true, options: queueOptions },
+          [`${queueName}.retry`]: {
+            assert: true,
+            options: {
+              ...queueOptions,
+              messageTtl: delay,
+              deadLetterExchange: '',
+              deadLetterRoutingKey: queueName,
+            },
+          },
+          [`${queueName}.dead-letter`]: { assert: true, options: queueOptions },
+        },
         bindings: {
           enrichedInput: {
             source: exchangeName,
@@ -32,6 +52,16 @@ export const createMergerRabbitConfig = (connection: ConnectionConfig, vhost = '
           [subscriptions.balEnriched]: { queue: queueName, ...subscriptionDefaults },
         },
         publications: {
+          [publications.retry]: {
+            queue: `${queueName}.retry`,
+            confirm: true,
+            options: { ...publishOptions, mandatory: true },
+          },
+          [publications.failed]: {
+            queue: `${queueName}.dead-letter`,
+            confirm: true,
+            options: { ...publishOptions, mandatory: true },
+          },
           [publications.ready]: {
             exchange: exchangeName,
             routingKey: routingKeys.balReady,
