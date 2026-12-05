@@ -57,6 +57,18 @@ dans le mode avec UUID. Une commune ne peut pas avoir deux UUID distincts pour l
 même code dans une BAL publiée : ce cas incohérent est refusé pour les identifiants
 legacy, sans inventer un nouveau code de commune.
 
+Le regroupement avec UUID utilise leur écriture canonique en minuscules, comme
+`csv-bal-to-json-bal.ts` d’ID-Fix `a829d6e1805de2c536895c010a7ec3f71e7ac337`.
+Deux casses du même UUID désignent donc le même objet et partagent le même legacy ;
+les positions ne sont pas séparées et aucune collision communale artificielle n’est créée.
+Les trois champs UUID de la BAL source restent inchangés : seule leur représentation
+utilisée pour l’identité/le regroupement est canonisée, sans changer la valeur UUID.
+La fonction pure partagée `canonicalBanUuid` laisse les chaînes non UUID intactes ;
+elle est déjà utilisée par ce regroupement. Aucune normalisation de `cle_interop`, des
+clés source/retenue/calculée, des alias legacy ou du mode sans UUID n’est ajoutée ici.
+Les points d’entrée de pipeline qui lisent directement les champs source devront
+réutiliser cette égalité UUID lors de leur raccord 19.1/19.2.
+
 Procédure et écarts historiques : [legacy-deprecated.md](docs/legacy-deprecated.md).
 
 ## Démarrage
