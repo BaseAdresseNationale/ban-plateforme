@@ -300,6 +300,12 @@ importers:
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
+      mongodb:
+        specifier: ^6.18.0
+        version: 6.21.0(socks@2.8.7)
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -327,6 +333,9 @@ importers:
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
