@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "test:prisma": "tsx  --env-file=../../.env src/test/prisma-test.ts",
     "dev": "tsx watch src/index.ts || true",
@@ -16,7 +18,8 @@
     "@ban/tools": "workspace:*",
     "mongodb": "^6.18.0",
     "pg": "^8.16.3",
-    "rascal": "^20.1.1"
+    "rascal": "^20.1.1",
+    "@ban/shared-lib": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "^8.15.5"
