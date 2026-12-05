@@ -1,0 +1,262 @@
+openapi: 3.1.0
+info:
+  title: BAN Core API — lookup V1
+  version: 1.0.0
+  description: Lecture des représentations préparées et publiées dans MongoDB.
+paths:
+  /api/lookup/v1/{id}:
+    get:
+      summary: Consulter une commune, une voie, un lieu-dit ou une adresse
+      operationId: lookupV1
+      tags: [Lookup V1]
+      security: []
+      description: |
+        Retourne le document V1 complet préparé par le writer, sans enveloppe supplémentaire.
+        `id` est un UUID BAN ou un alias legacy déprécié attribué à la BAL active ; le code
+        communal est aussi un alias pour la commune. Comparaison littérale, sans normalisation.
+        Encoder la valeur avec encodeURIComponent, notamment ses espaces, accents et barres obliques.
+        Identifiant non vide de 512 caractères Unicode maximum ; caractères de contrôle interdits.
+        Aucun paramètre query n'est accepté. Un alias inconnu répond 404, sans classification par longueur.
+        La réponse appartient entièrement à une seule version communale. Une incohérence, un transfert
+        concurrent ambigu ou une lecture indisponible après trois tentatives répond 503.
+        Les anciennes URL /lookup/:id, la V2 et un alias vers la dernière version sont hors périmètre.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: UUID BAN ou identifiant legacy déprécié littéral de la version active.
+          schema: { type: string, minLength: 1, maxLength: 512 }
+          examples:
+            uuid: { value: "00000000-0000-4000-8000-000000096003" }
+            commune: { value: "96001" }
+            voie: { value: "96001_a001" }
+            adresse: { value: "96001_a001_00012" }
+      responses:
+        "200":
+          description: Représentation V1 complète ; les propriétés facultatives absentes ne sont pas inventées.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Commune"
+                  - $ref: "#/components/schemas/Toponym"
+                  - $ref: "#/components/schemas/Address"
+                discriminator:
+                  propertyName: type
+                  mapping:
+                    commune: "#/components/schemas/Commune"
+                    voie: "#/components/schemas/Toponym"
+                    lieu-dit: "#/components/schemas/Toponym"
+                    numero: "#/components/schemas/Address"
+        "400":
+          description: Identifiant absent, trop long, mal encodé, contenant un contrôle ou paramètres query non acceptés.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LookupError" }
+              example: { code: 400, message: Paramètres de lookup invalides }
+        "404":
+          description: Aucun objet actif pour cet alias.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LookupError" }
+              example: { code: 404, message: Objet BAN introuvable }
+        "503":
+          description: MongoDB indisponible, données incohérentes, alias actif ambigu ou version nettoyée pendant les lectures bornées.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LookupError" }
+              example: { code: 503, message: Lookup temporairement indisponible }
+components:
+  schemas:
+    LookupError:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code: { type: integer, enum: [400, 404, 503] }
+        message: { type: string }
+    Point:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, const: Point }
+        coordinates:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: number }
+    BoundingBox:
+      type: array
+      minItems: 4
+      maxItems: 4
+      items: { type: number }
+    AlternateLabels:
+      type: object
+      additionalProperties: { type: string }
+    AdministrativeUnit:
+      type: object
+      required: [nom, code]
+      properties:
+        nom: { type: string }
+        code: { type: string }
+    CommuneReference:
+      type: object
+      required: [id, nom, code]
+      properties:
+        id: { type: string, description: Code communal legacy déprécié. }
+        banId: { type: string, description: UUID BAN présent dans la commune d’un toponyme. }
+        nom: { type: string }
+        code: { type: string }
+        departement: { $ref: "#/components/schemas/AdministrativeUnit" }
+        region: { $ref: "#/components/schemas/AdministrativeUnit" }
+    ToponymSummary:
+      type: object
+      required: [id, type, idVoie, banId, nomVoie]
+      properties:
+        id: { type: string, description: Identifiant legacy déprécié ; ne remplace pas banId. }
+        type: { type: string, enum: [voie, lieu-dit] }
+        idVoie:
+          { type: string, description: Identifiant legacy déprécié de la voie ou du lieu-dit. }
+        banId: { type: string }
+        nomVoie: { type: string }
+        nomVoieAlt: { $ref: "#/components/schemas/AlternateLabels" }
+        sourceNomVoie: { type: string }
+        sources: { type: array, items: { type: string } }
+        nbNumeros: { type: integer, minimum: 0 }
+        nbNumerosCertifies: { type: integer, minimum: 0 }
+    Commune:
+      type: object
+      required:
+        [
+          id,
+          type,
+          codeCommune,
+          banId,
+          nomCommune,
+          codesPostaux,
+          nbNumeros,
+          nbNumerosCertifies,
+          nbVoies,
+          nbLieuxDits,
+          typeComposition,
+          voies,
+        ]
+      properties:
+        id: { type: string, description: Code communal legacy déprécié. }
+        type: { type: string, const: commune }
+        codeCommune: { type: string }
+        banId: { type: string }
+        nomCommune: { type: string }
+        departement: { $ref: "#/components/schemas/AdministrativeUnit" }
+        region: { $ref: "#/components/schemas/AdministrativeUnit" }
+        codesPostaux: { type: array, items: { type: string } }
+        population: { type: integer, minimum: 0 }
+        typeCommune: { type: string }
+        nbNumeros: { type: integer, minimum: 0 }
+        nbNumerosCertifies: { type: integer, minimum: 0 }
+        nbVoies: { type: integer, minimum: 0 }
+        nbLieuxDits: { type: integer, minimum: 0 }
+        typeComposition: { type: string, const: bal }
+        displayBBox: { $ref: "#/components/schemas/BoundingBox" }
+        idRevision: { type: [string, "null"] }
+        dateRevision: { type: [string, "null"] }
+        composedAt: { type: string, format: date-time }
+        config: { type: object, additionalProperties: true }
+        withBanId: { type: boolean }
+        voies: { type: array, items: { $ref: "#/components/schemas/ToponymSummary" } }
+    NumberSummary:
+      type: object
+      required: [id, banId, numero, certifie, position]
+      properties:
+        id: { type: string, description: Identifiant legacy déprécié du numéro. }
+        banId: { type: string }
+        numero: { type: integer, minimum: 0 }
+        suffixe: { type: [string, "null"] }
+        idVoie: { type: string, description: Présent dans les numéros projetés d’un lieu-dit. }
+        lieuDitComplementNom: { type: string }
+        lieuDitComplementNomAlt: { $ref: "#/components/schemas/AlternateLabels" }
+        parcelles: { type: array, items: { type: string } }
+        sources: { type: array, items: { type: string } }
+        position: { $ref: "#/components/schemas/Point" }
+        positionType: { type: string }
+        sourcePosition: { type: string }
+        certifie: { type: boolean }
+        codePostal:
+          type: string
+          description: Codes déjà résolus joints par | ; propriété omise pour une absence ou ambiguïté non résolue.
+        libelleAcheminement: { type: string, description: Libellés déjà préparés joints par |. }
+        dateMAJ: { type: string, format: date }
+    Toponym:
+      allOf:
+        - $ref: "#/components/schemas/ToponymSummary"
+        - type: object
+          required: [nomVoieAlt, commune, numeros]
+          properties:
+            commune: { $ref: "#/components/schemas/CommuneReference" }
+            numeros: { type: array, items: { $ref: "#/components/schemas/NumberSummary" } }
+            source: { type: string, description: Source d’un lieu-dit. }
+            displayBBox: { $ref: "#/components/schemas/BoundingBox" }
+            position: { $ref: "#/components/schemas/Point" }
+            dateMAJ: { type: string, format: date }
+            parcelles: { type: array, items: { type: string } }
+    Address:
+      allOf:
+        - $ref: "#/components/schemas/NumberSummary"
+        - type: object
+          required:
+            [
+              type,
+              suffixe,
+              parcelles,
+              sources,
+              positionType,
+              positions,
+              voie,
+              commune,
+              adressesOriginales,
+            ]
+          properties:
+            type: { type: string, const: numero }
+            cleInterop:
+              {
+                type: string,
+                description: Clé d’interopérabilité conservée,
+                distincte de l’identifiant legacy.,
+              }
+            banIdDistrict: { type: string }
+            banIdMainCommonToponym: { type: string }
+            banIdSecondaryCommonToponyms:
+              type: [array, "null"]
+              items: { type: string }
+            codeAncienneCommune: { type: string }
+            nomAncienneCommune: { type: string }
+            positions:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [position, positionType]
+                properties:
+                  position: { $ref: "#/components/schemas/Point" }
+                  positionType: { type: string }
+            displayBBox: { $ref: "#/components/schemas/BoundingBox" }
+            lon: { type: number }
+            lat: { type: number }
+            x: { type: number }
+            y: { type: number }
+            tiles: { type: array, items: { type: string } }
+            voie:
+              type: object
+              required: [id, nomVoie, nomVoieAlt]
+              properties:
+                id:
+                  { type: string, description: Identifiant legacy déprécié du toponyme principal. }
+                idVoie: { type: string }
+                nomVoie: { type: string }
+                nomVoieAlt: { $ref: "#/components/schemas/AlternateLabels" }
+            commune: { $ref: "#/components/schemas/CommuneReference" }
+            adressesOriginales:
+              type: array
+              minItems: 1
+              items: { type: object, additionalProperties: true }
+            withBanId: { type: boolean }
