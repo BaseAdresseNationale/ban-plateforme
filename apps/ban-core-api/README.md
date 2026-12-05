@@ -1,6 +1,6 @@
 # @ban/ban-core-api
 
-Service API minimaliste pour envoyer des fichiers BAL dans RabbitMQ.
+API BAN pour les dépôts BAL, les exports asynchrones et le lookup V1 en lecture MongoDB.
 
 ## Endpoints
 
@@ -73,3 +73,19 @@ RABBITMQ_PORT=5672
 RABBITMQ_USER=guest
 RABBITMQ_PASSWORD=guest
 ```
+
+## Lookup V1
+
+`GET /api/lookup/v1/:id` lit exclusivement les représentations préparées et publiées
+par `ban-core-writer`. Le routeur ne consulte ni PostgreSQL ni référentiel externe et
+ne recalcule aucune statistique, projection ou information géographique. Il lit un
+payload entier d’une seule version communale dans les trois collections de lecture.
+Les anciens documents `addresses`, `commonToponyms` et `districts` ne sont pas utilisés.
+
+Le contrat HTTP complet, ses représentations et ses erreurs sont dans
+[OpenAPI lookup](docs/lookup/openapi.yaml), référencé depuis [OpenAPI racine](openapi.yaml).
+Les procédures, la recette et les écarts historiques sont dans le [guide lookup](docs/lookup/README.md).
+
+Le démarrage usuel conserve les routeurs BAL, exports et rapports. Sa fabrique Express
+est importable sans environnement, connexion ou écoute ; les modules métier existants
+sont chargés seulement au démarrage explicite de `src/index.ts`.

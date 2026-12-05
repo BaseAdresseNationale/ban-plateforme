@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/lookup/v1/{id}:
+    $ref: "./docs/lookup/openapi.yaml#/paths/~1api~1lookup~1v1~1{id}"
   /api/data/full/{dep}:
     get:
       summary: Demander un export FULL asynchrone
@@ -16,7 +18,7 @@ paths:
       tags:
         - Exports
       parameters:
-        - $ref: '#/components/parameters/DepartmentPath'
+        - $ref: "#/components/parameters/DepartmentPath"
         - name: at
           in: query
           required: false
@@ -24,29 +26,29 @@ paths:
           schema:
             type: string
             format: date-time
-          example: '2026-01-31T00:00:00.000Z'
-        - $ref: '#/components/parameters/DataTypes'
+          example: "2026-01-31T00:00:00.000Z"
+        - $ref: "#/components/parameters/DataTypes"
       responses:
-        '202':
+        "202":
           description: Demande d'export acceptee.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AsyncExportAcceptedResponse'
+                $ref: "#/components/schemas/AsyncExportAcceptedResponse"
               examples:
                 accepted:
                   value:
-                    date: '2026-07-30T12:00:00.000Z'
+                    date: "2026-07-30T12:00:00.000Z"
                     status: success
                     message: Export request accepted
                     response:
                       token: V1StGXR8_Z5jdHi6B-myT
                       exportType: full
                       status: pending
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /api/data/diff/{dep}:
     get:
       summary: Demander un export differentiel asynchrone
@@ -59,7 +61,7 @@ paths:
       tags:
         - Exports
       parameters:
-        - $ref: '#/components/parameters/DepartmentPath'
+        - $ref: "#/components/parameters/DepartmentPath"
         - name: from
           in: query
           required: true
@@ -67,7 +69,7 @@ paths:
           schema:
             type: string
             format: date-time
-          example: '2026-01-01T00:00:00.000Z'
+          example: "2026-01-01T00:00:00.000Z"
         - name: to
           in: query
           required: false
@@ -75,29 +77,29 @@ paths:
           schema:
             type: string
             format: date-time
-          example: '2026-01-31T00:00:00.000Z'
-        - $ref: '#/components/parameters/DataTypes'
+          example: "2026-01-31T00:00:00.000Z"
+        - $ref: "#/components/parameters/DataTypes"
       responses:
-        '202':
+        "202":
           description: Demande d'export acceptee.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AsyncExportAcceptedResponse'
+                $ref: "#/components/schemas/AsyncExportAcceptedResponse"
               examples:
                 accepted:
                   value:
-                    date: '2026-07-30T12:00:00.000Z'
+                    date: "2026-07-30T12:00:00.000Z"
                     status: success
                     message: Export request accepted
                     response:
                       token: V1StGXR8_Z5jdHi6B-myT
                       exportType: diff
                       status: pending
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /api/reports/exports/{token}:
     get:
       summary: Consulter le rapport d'une demande d'export
@@ -115,16 +117,16 @@ paths:
             type: string
           example: V1StGXR8_Z5jdHi6B-myT
       responses:
-        '200':
+        "200":
           description: Rapport de la demande d'export.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AsyncExportStatusResponse'
+                $ref: "#/components/schemas/AsyncExportStatusResponse"
               examples:
                 success:
                   value:
-                    date: '2026-07-30T12:05:00.000Z'
+                    date: "2026-07-30T12:05:00.000Z"
                     status: success
                     message: Export report
                     response:
@@ -140,16 +142,16 @@ paths:
                           key: exports/2026-06/full--dep-33--2026-06-01--V1StGXR8_Z5jdHi6B-myT.ndjson
                           endpoint: http://localhost:9000
                           size: 12345
-                      createdAt: '2026-07-30T12:00:00.000Z'
-                      updatedAt: '2026-07-30T12:05:00.000Z'
-        '404':
+                      createdAt: "2026-07-30T12:00:00.000Z"
+                      updatedAt: "2026-07-30T12:05:00.000Z"
+        "404":
           description: Rapport d'export introuvable.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 components:
   parameters:
     DepartmentPath:
@@ -161,9 +163,9 @@ components:
         type: string
       examples:
         single:
-          value: '33'
+          value: "33"
         multiple:
-          value: '33,24'
+          value: "33,24"
     DataTypes:
       name: dataTypes
       in: query
@@ -182,13 +184,13 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: "#/components/schemas/ErrorResponse"
     InternalServerError:
       description: Erreur interne lors de la creation de la demande d'export.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: "#/components/schemas/ErrorResponse"
   schemas:
     ApiResponseBase:
       type: object
@@ -212,7 +214,7 @@ components:
           type: object
     AsyncExportAcceptedResponse:
       allOf:
-        - $ref: '#/components/schemas/ApiResponseBase'
+        - $ref: "#/components/schemas/ApiResponseBase"
         - type: object
           properties:
             response:
@@ -236,7 +238,7 @@ components:
                     - pending
     AsyncExportStatusResponse:
       allOf:
-        - $ref: '#/components/schemas/ApiResponseBase'
+        - $ref: "#/components/schemas/ApiResponseBase"
         - type: object
           properties:
             response:
@@ -257,7 +259,7 @@ components:
                 status:
                   type:
                     - string
-                    - 'null'
+                    - "null"
                   enum:
                     - pending
                     - processing
@@ -267,7 +269,7 @@ components:
                 exportType:
                   type:
                     - string
-                    - 'null'
+                    - "null"
                   enum:
                     - full
                     - diff
@@ -275,16 +277,16 @@ components:
                 count:
                   type:
                     - integer
-                    - 'null'
+                    - "null"
                   description: Nombre de lignes exportees lorsque le traitement est termine.
                 message:
                   type:
                     - string
-                    - 'null'
+                    - "null"
                 report:
                   type:
                     - object
-                    - 'null'
+                    - "null"
                   additionalProperties: true
                 createdAt:
                   type: string
@@ -294,7 +296,7 @@ components:
                   format: date-time
     ErrorResponse:
       allOf:
-        - $ref: '#/components/schemas/ApiResponseBase'
+        - $ref: "#/components/schemas/ApiResponseBase"
         - type: object
           properties:
             status:
