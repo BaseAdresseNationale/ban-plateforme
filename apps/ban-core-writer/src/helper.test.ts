@@ -171,7 +171,7 @@ describe('writer target-key metadata preservation', () => {
 })
 
 it('stores explicit deprecated legacy identifiers separately for every object and keeps positions', () => {
-  const source = row({
+  const source = targetRow({
     ban_enrich_legacy_deprecated_id_district: '96001',
     ban_enrich_legacy_deprecated_id_toponym: '96001_a001',
     ban_enrich_legacy_deprecated_id_address: '96001_abc123_00012',
@@ -183,6 +183,35 @@ it('stores explicit deprecated legacy identifiers separately for every object an
   expect(objects.commonToponyms[ids[1]].meta.ban.legacyDeprecatedId).toBe('96001_a001')
   expect(objects.districts[ids[0]].meta.ban.legacyDeprecatedId).toBe('96001')
   expect(objects.addresses[ids[2]].positions).toHaveLength(2)
-  expect(objects.addresses[ids[2]].meta.interop.balProvidedKey).toBe('96001_a001_00012')
-  expect(objects.addresses[ids[2]].meta.interopSelection.retainedKey).toBe('96001_a001_00012')
+  expect(objects.addresses[ids[2]].meta.interop).toMatchObject({
+    balProvidedKey: '96001_a001_00012',
+  })
+  expect(objects.addresses[ids[2]].meta.interopSelection).toMatchObject({
+    retainedKey: '96001_a001_00012',
+  })
+})
+
+it('groups mixed-case BAN UUID spellings as one object while retaining both positions', () => {
+  const source = targetRow({
+    id_ban_commune: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    id_ban_toponyme: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    id_ban_adresse: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  })
+  const objects = getBanObjectsFromBalRows(
+    [
+      source,
+      {
+        ...source,
+        long: 1,
+        id_ban_commune: source.id_ban_commune.toUpperCase(),
+        id_ban_toponyme: source.id_ban_toponyme.toUpperCase(),
+        id_ban_adresse: source.id_ban_adresse.toUpperCase(),
+      },
+    ],
+    'fra',
+  )
+  expect(Object.keys(objects.districts)).toEqual([source.id_ban_commune])
+  expect(Object.keys(objects.commonToponyms)).toEqual([source.id_ban_toponyme])
+  expect(Object.keys(objects.addresses)).toEqual([source.id_ban_adresse])
+  expect(objects.addresses[source.id_ban_adresse].positions).toHaveLength(2)
 })

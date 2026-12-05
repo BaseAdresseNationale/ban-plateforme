@@ -92,3 +92,36 @@ complète du workspace et suite ordinaire réussies. Les intégrations PostgreSQ
 RabbitMQ et S3 restent ignorées par défaut ; aucune infrastructure réelle n'a été
 contactée par ces contrôles. Les avertissements Biome hérités sur `any` et une
 assertion non nulle restent visibles ; aucune erreur Biome sur les fichiers du lot.
+
+
+## Casse des UUID BAN
+
+Les fixtures de régression utilisent des UUID synthétiques contenant `a–f`, puis leur
+écriture majuscule : les exemples uniquement numériques ne vérifient pas cette égalité.
+`bal-identities.test.ts`, `legacy-deprecated.test.ts` et `helper.test.ts` vérifient le
+regroupement, les positions conservées et l’absence de mutation des champs source.
+Le contrat transversal ajoute le producteur réel `prepareMessage`/`enrichMessage`,
+le helper du writer et ses validateurs : une adresse en deux casses garde deux positions
+et un seul identifiant legacy ; un autre UUID reste un objet distinct.
+
+Dans un terminal à la racine du worktree, Node.js 24 et pnpm 10.12.4, après génération
+Prisma/construction des packages et avec les variables fictives documentées ci-dessus :
+
+```sh
+# Construction du contrat d'identité réellement consommé par les deux services
+pnpm --filter @ban/shared-lib build
+# Régressions du producteur, du regroupement et des validateurs, sans services
+pnpm exec vitest run packages/shared-lib/src/bal-identities.test.ts \
+  apps/target-key/src/legacy-deprecated.test.ts apps/ban-core-writer/src/helper.test.ts \
+  tests/contracts/target-key-writer.contract.test.ts
+```
+
+Les cinq régressions initiales ont échoué sur le contenu antérieur : trois égalités UUID,
+la collision communale dans le producteur et le regroupement des positions du writer.
+La recette humaine générale reste proposée ; cette correction a été vérifiée par les
+suites automatisées, sans PostgreSQL, MongoDB, RabbitMQ ou référentiel réel.
+
+Validation complémentaire du 5 décembre 2026 sur cette correction, Node.js 24.11.1 /
+pnpm 10.12.4 : construction du package partagé avant les tests, 28 tests ciblés réussis,
+compilation complète du workspace réussie et suite ordinaire à 327 réussites / 14
+intégrations opt-in ignorées. Aucun service lancé ni dépendance modifiée.

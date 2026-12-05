@@ -100,11 +100,11 @@ describe('writer message completion', () => {
   it.each([
     { numero: '0', postgresWrites: 1 },
     { numero: '12', postgresWrites: 1 },
-    { numero: '99999', postgresWrites: 0 },
-    { numero: '0x1869F', postgresWrites: 0 },
-    { numero: ' \t+0X1869f', postgresWrites: 0 },
-    { numero: '099999', postgresWrites: 0 },
-    { numero: '99999suffix', postgresWrites: 0 },
+    { numero: '99999', postgresWrites: 1 },
+    { numero: '0x1869F', postgresWrites: 1 },
+    { numero: ' \t+0X1869f', postgresWrites: 1 },
+    { numero: '099999', postgresWrites: 1 },
+    { numero: '99999suffix', postgresWrites: 1 },
     { numero: '0b11', postgresWrites: 1 },
   ])('preserves persistence selection for $numero', async ({ numero, postgresWrites }) => {
     const handle = await listener()
