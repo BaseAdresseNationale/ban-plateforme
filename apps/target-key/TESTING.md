@@ -58,3 +58,76 @@ la conservation des clés et positions et l'absence d'adresse pour `99999`.
 Les tests export vérifient que ciblage et sélection restent privés et ne créent
 pas de faux DIFF. Le contrat appelle les fonctions métier directement, sans broker,
 PostgreSQL ni MongoDB.
+
+## Identifiants legacy dépréciés
+
+Les tests homonymes `legacy-deprecated.test.ts` vérifient collisions successives,
+rejeu, positions multiples, objets UUID distincts, toponymes sans adresse et bornes
+d'échec. `bal-identities.test.ts` vérifie la règle existante désormais consommée par
+le writer et target-key, dont `99999` et le numéro `0`.
+Le contrat transversal suit les identifiants de `target-key` à travers le `merger`,
+le regroupement du writer et les validateurs de persistance. Une ligne finale `99999`
+doit conserver l’identifiant du toponyme partagé avec les adresses précédentes.
+Le test FULL/DIFF existant vérifie l'absence de fuite de
+`legacyDeprecatedId` et l'absence de faux événement DIFF.
+
+Dans un terminal à la racine, après génération/compilation décrites ci-dessus et avec
+la même configuration fictive sur le loopback, exécuter :
+
+```sh
+# Vérification des identités partagées
+pnpm --filter @ban/shared-lib test
+# Vérification du microservice et de ses erreurs/reprises simulées
+pnpm --filter @ban/target-key test
+# Vérification du passage writer, des validateurs et des exports existants
+pnpm exec vitest run apps/ban-core-writer/src/helper.test.ts \
+  packages/api/src/api/target-key-meta.test.ts \
+  tests/contracts/target-key-writer.contract.test.ts \
+  apps/ban-core-exporter/src/export/helpers/ban-standard-formatters.test.ts
+```
+
+La [recette humaine](docs/legacy-deprecated.md) fonctionne sans service et sans
+configuration métier. Elle ne constitue pas une qualification Mongo/RabbitMQ de
+la chaîne complète ; celle-ci nécessite un parcours combinant enrichissements,
+publication Mongo et lecture HTTP.
+
+
+Validation du 5 décembre 2026, Node.js 24.11.1 et pnpm 10.12.4 : installation figée
+hors ligne, génération Prisma avec une URL fictive sans connexion, compilation
+complète du workspace et suite ordinaire réussies. Les intégrations PostgreSQL,
+RabbitMQ et S3 restent ignorées par défaut ; aucune infrastructure réelle n'a été
+contactée par ces contrôles. Les avertissements Biome hérités sur `any` et une
+assertion non nulle restent visibles ; aucune erreur Biome sur les fichiers du lot.
+
+
+## Casse des UUID BAN
+
+Les fixtures de régression utilisent des UUID synthétiques contenant `a–f`, puis leur
+écriture majuscule : les exemples uniquement numériques ne vérifient pas cette égalité.
+`bal-identities.test.ts`, `legacy-deprecated.test.ts` et `helper.test.ts` vérifient le
+regroupement, les positions conservées et l’absence de mutation des champs source.
+Le contrat transversal ajoute le producteur réel `prepareMessage`/`enrichMessage`,
+le helper du writer et ses validateurs : une adresse en deux casses garde deux positions
+et un seul identifiant legacy ; un autre UUID reste un objet distinct.
+
+Dans un terminal à la racine du worktree avec Node.js et pnpm du manifeste, après génération
+Prisma/construction des packages et avec les variables fictives documentées ci-dessus :
+
+```sh
+# Construction du contrat d'identité réellement consommé par les deux services
+pnpm --filter @ban/shared-lib build
+# Régressions du producteur, du regroupement et des validateurs, sans services
+pnpm exec vitest run packages/shared-lib/src/bal-identities.test.ts \
+  apps/target-key/src/legacy-deprecated.test.ts apps/ban-core-writer/src/helper.test.ts \
+  tests/contracts/target-key-writer.contract.test.ts
+```
+
+Les cinq régressions initiales ont échoué sur le contenu antérieur : trois égalités UUID,
+la collision communale dans le producteur et le regroupement des positions du writer.
+La recette humaine générale reste proposée ; cette correction a été vérifiée par les
+suites automatisées, sans PostgreSQL, MongoDB, RabbitMQ ou référentiel réel.
+
+Validation complémentaire du 5 décembre 2026 sur cette correction, Node.js 24.11.1 /
+pnpm 10.12.4 : construction du package partagé avant les tests, 28 tests ciblés réussis,
+compilation complète du workspace réussie et suite ordinaire à 327 réussites / 14
+intégrations opt-in ignorées. Aucun service lancé ni dépendance modifiée.

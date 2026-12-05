@@ -1,6 +1,14 @@
 import type { BalRow } from '@ban/rabbitmq'
 import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
-import { canonicalBanUuid } from '@ban/shared-lib'
+import { canonicalBanUuid, getBalObjectIds } from '@ban/shared-lib'
+
+const legacyDeprecatedId = (value: unknown): { legacyDeprecatedId?: string } => {
+  if (value === undefined) return {}
+  if (typeof value !== 'string' || !value || value.length > 512) {
+    throw new TypeError('Invalid deprecated legacy identifier')
+  }
+  return { legacyDeprecatedId: value }
+}
 
 type Label = {
   isoCode: string
@@ -61,13 +69,7 @@ const addressInterop = (row: Record<string, unknown>) => {
   }
 }
 
-export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
-
-export const isToponymWithoutAddress = (row: BalRow) => {
-  const number = String(row.numero ?? '')
-  // Détecter le préfixe conserve le comportement historique de parseInt sans base.
-  return parseInt(number, /^\s*[+-]?0x/i.test(number) ? 16 : 10) === EMPTY_TOPONYM_BAL_IDENTIFIER
-}
+export { EMPTY_TOPONYM_BAL_IDENTIFIER, isToponymWithoutAddress } from '@ban/shared-lib'
 
 const getLabelsFromRow =
   (row: BalRow, defaultIsoCode: string = 'fra') =>
@@ -178,11 +180,6 @@ export const getBanObjectsFromBalRows = (
   const commonToponyms: Record<string, BalEntity> = {}
   const districts: Record<string, BalEntity> = {}
 
-  const standardizeLabel = (label: string) => {
-    const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
-
-    return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
-  }
   rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
     const cog = row.commune_insee?.trim()
@@ -194,30 +191,7 @@ export const getBanObjectsFromBalRows = (
           }
         : {}
 
-    const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
-
-    // Utilisation des IDs-BAN stables si disponibles, sinon
-    // fallback sur des IDs instables générés à partir des données de la BAL
-    if (isWithId) {
-      if (row.id_ban_commune) rowIds.idDistrict = canonicalBanUuid(row.id_ban_commune)
-      if (row.id_ban_toponyme) rowIds.idCommonToponym = canonicalBanUuid(row.id_ban_toponyme)
-      if (row.id_ban_adresse && !isToponymWithoutAddress(row))
-        rowIds.idAddress = canonicalBanUuid(row.id_ban_adresse)
-    } else {
-      // - District : Code INSEE
-      if (cog) rowIds.idDistrict = `no-id-district--${cog}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
-      // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
-      if (getterLabels('voie_nom')[0]?.value)
-        rowIds.idCommonToponym = `no-id-toponym--${
-          rowIds.idDistrict?.split('--')[1]
-        }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
-      // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      const number = String(row.numero ?? '').trim()
-      if ((number || row.id_ban_adresse) && !isToponymWithoutAddress(row))
-        rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
-          rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
-        }--${number || `sans-numero-${row.id_ban_adresse}`}${row.suffixe ? `-${row.suffixe}` : ''}`
-    }
+    const rowIds = getBalObjectIds(row, isWithId, getterLabels('voie_nom')[0]?.value)
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
 
@@ -236,6 +210,7 @@ export const getBanObjectsFromBalRows = (
             hashIdFix: row.ban_enrich_hash_id_fix || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_district),
             ...legacyFallbackInterop,
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_district),
           },
           dgfip: {
             codeDepartement: row.code_departement || '',
@@ -271,10 +246,10 @@ export const getBanObjectsFromBalRows = (
             source: row.source || '',
             sourceNomVoie: row.ban_source_nom_voie || '', // TODO: WHAT IS THIS?
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            DEPRECATED_id: '???',
             DEPRECATED_groupId: row.slug || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_toponym),
             ...legacyFallbackInterop,
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_toponym),
           },
           dgfip: {
             cadastre: (row.cadastre_parcelles || row.cad_parcelles || null)?.split('|') || [],
@@ -324,6 +299,7 @@ export const getBanObjectsFromBalRows = (
             hashIdFix: row.ban_enrich_hash_id_fix || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_address),
             ...legacyFallbackInterop,
+            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_address),
             oldDistrict:
               row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
                 ? {

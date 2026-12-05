@@ -317,6 +317,10 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
         {
           ban_enrich_retained_cle_interop: expect.stringMatching(/^96001_[a-z0-9]{6}_00012$/),
           ban_enrich_ban_target_keys_address: ['96001~VOIE-DE-TEST~12'],
+          ban_enrich_legacy_deprecated_id_district: '96001',
+          ban_enrich_legacy_deprecated_id_toponym: expect.stringMatching(/^96001_[a-z0-9]{6}$/),
+          ban_enrich_legacy_deprecated_id_address:
+            expect.stringMatching(/^96001_[a-z0-9]{6}_00012$/),
         },
       ],
     })
