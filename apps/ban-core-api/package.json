@@ -10,7 +10,10 @@
     "dev": "tsx watch src/index.ts || true",
     "build": "tsc --project tsconfig.json",
     "test": "vitest run",
-    "lint": "biome lint"
+    "lint": "biome lint",
+    "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts",
+    "test:lookup:pipeline": "RUN_LOOKUP_PIPELINE_TESTS=1 tsx --test test/lookup.pipeline.mts",
+    "lookup:recipe": "tsx scripts/lookup-recipe.mts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",
@@ -24,12 +27,14 @@
     "papaparse": "^5.4.1",
     "pg": "^8.16.3",
     "rascal": "^20.1.1",
-    "uuid": "^9.0.0"
+    "uuid": "^9.0.0",
+    "@ban/shared-lib": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5.0.3",
     "@types/multer": "^2.0.0",
     "@types/papaparse": "^5.3.16",
-    "@types/uuid": "^10.0.0"
+    "@types/uuid": "^10.0.0",
+    "@apidevtools/swagger-parser": "13.1.0"
   }
 }
