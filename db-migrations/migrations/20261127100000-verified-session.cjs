@@ -38,8 +38,6 @@ module.exports = {
         ALTER TABLE ban.session
           ADD COLUMN "tokenHash" VARCHAR(64) NULL,
           ADD COLUMN "idTokenHash" VARCHAR(64) NULL,
-          ADD COLUMN "acr" VARCHAR(255) NULL,
-          ADD COLUMN "amr" VARCHAR(255)[] NULL,
           ADD COLUMN "expiresAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
           ADD COLUMN "lastSeenAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now();
         CREATE UNIQUE INDEX session_token_hash_key ON ban.session ("tokenHash");
@@ -59,8 +57,6 @@ module.exports = {
         ALTER TABLE ban.session
           DROP COLUMN "tokenHash",
           DROP COLUMN "idTokenHash",
-          DROP COLUMN "acr",
-          DROP COLUMN "amr",
           DROP COLUMN "expiresAt",
           DROP COLUMN "lastSeenAt";
         ALTER TABLE ban.action DROP CONSTRAINT "${fkName}";
