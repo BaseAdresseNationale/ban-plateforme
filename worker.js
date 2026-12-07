@@ -6,7 +6,7 @@ import ms from 'ms'
 import apiConsumer from './lib/api/consumers/api-consumer.js'
 import exportToExploitationDBConsumer from './lib/api/consumers/export-to-exploitation-db-consumer.js'
 import cleanJobStatusConsumer from './lib/api/consumers/clean-job-status-consumer.js'
-import purgeSessionsConsumer from './lib/api/consumers/purge-sessions-consumer.js'
+import purgeSessionsConsumer, {schedulePurgeSessions} from './lib/api/consumers/purge-sessions-consumer.js'
 
 import mongo from './lib/util/mongo.cjs'
 import {redis} from './lib/util/redis.cjs'
@@ -79,9 +79,7 @@ async function main() {
   }
 
   // Hors du lock scheduler, qu'un worker précédent peut tenir 24 h ; Bull ignore le doublon d'un job répétable.
-  queue('purge-sessions').add({}, {jobId: 'purgeSessionsJobId', repeat: {every: ms('1d')}, removeOnComplete: true})
-    .then(() => console.log('[worker] Cron purge-sessions enregistré (tous les jours)'))
-    .catch(error => console.warn('[worker] Enregistrement du cron purge-sessions impossible:', error.message))
+  schedulePurgeSessions(queue('purge-sessions'))
 
   // Recovery optionnelle après crash Valkey confirmé (RECOVERY_SCAN_ON_BOOT=true)
   if (process.env.RECOVERY_SCAN_ON_BOOT === 'true') {
