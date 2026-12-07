@@ -2,30 +2,13 @@
 
 const ACTION_SESSION_FK = 'action_sessionID_fkey'
 
-const getActionSessionFkName = async ({queryInterface, transaction}) => {
-  const [rows] = await queryInterface.sequelize.query(`
-    SELECT conname FROM pg_constraint
-    WHERE conrelid = 'ban.action'::regclass
-      AND contype = 'f'
-      AND confrelid = 'ban.session'::regclass
-  `, {transaction})
-
-  if (rows.length !== 1) {
-    throw new Error(`Expected one foreign key from ban.action to ban.session, found ${rows.length}`)
-  }
-
-  return rows[0].conname
-}
-
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
     await queryInterface.sequelize.transaction(async transaction => {
-      const fkName = await getActionSessionFkName({queryInterface, transaction})
-
       // An action outlives the session it was made with: the link is cleared when the session is purged.
       await queryInterface.sequelize.query(`
-        ALTER TABLE ban.action DROP CONSTRAINT "${fkName}";
+        ALTER TABLE ban.action DROP CONSTRAINT "${ACTION_SESSION_FK}";
         ALTER TABLE ban.action ALTER COLUMN "sessionID" DROP NOT NULL;
         ALTER TABLE ban.action ADD CONSTRAINT "${ACTION_SESSION_FK}"
           FOREIGN KEY ("sessionID") REFERENCES ban.session(id) ON DELETE SET NULL;
@@ -49,8 +32,6 @@ module.exports = {
   // Sessions purged since the migration and their cleared action links are not restored, and "sessionID" stays nullable.
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async transaction => {
-      const fkName = await getActionSessionFkName({queryInterface, transaction})
-
       await queryInterface.sequelize.query(`
         DROP INDEX IF EXISTS ban.session_id_token_hash_key;
         DROP INDEX IF EXISTS ban.session_token_hash_key;
@@ -59,7 +40,7 @@ module.exports = {
           DROP COLUMN "idTokenHash",
           DROP COLUMN "expiresAt",
           DROP COLUMN "lastSeenAt";
-        ALTER TABLE ban.action DROP CONSTRAINT "${fkName}";
+        ALTER TABLE ban.action DROP CONSTRAINT "${ACTION_SESSION_FK}";
         ALTER TABLE ban.action ADD CONSTRAINT "${ACTION_SESSION_FK}"
           FOREIGN KEY ("sessionID") REFERENCES ban.session(id);
       `, {transaction})
