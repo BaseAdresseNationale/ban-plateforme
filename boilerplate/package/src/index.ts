@@ -1,1 +1,1 @@
-export const shared = () => "Hello from shared-lib";
+export const shared = () => 'Hello from shared-lib';

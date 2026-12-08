@@ -10,7 +10,7 @@ import { getDiffExportRequestParams } from '../exports/request.js'
 
 const app = express.Router()
 
-app.get("/:dep", async (req, res) => {
+app.get('/:dep', async (req, res) => {
   const parsedRequest = getDiffExportRequestParams(req, requestConfig);
 
   if (!parsedRequest.ok) {
@@ -20,7 +20,7 @@ app.get("/:dep", async (req, res) => {
   try {
     const exportRequest = await enqueueDataExportRequest('diff', parsedRequest.params);
 
-    logger.info('[ban-core-api] Demande d\'export differentiel envoyee', exportRequest);
+    logger.info("[ban-core-api] Demande d'export differentiel envoyee", exportRequest);
     return handleApiResponse(res, 202, 'Export request accepted', exportRequest);
   } catch (error) {
     logger.error('[ban-core-api] Error enqueueing differential export request', error);
