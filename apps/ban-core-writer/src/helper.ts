@@ -175,7 +175,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             oldDistrict: row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
               ? {
                 "labels": [{
-                  "isoCode": "fra",
+                  "isoCode": 'fra',
                   "value": row.ban_enrich_old_district_name
                 }],
                 "code": row.ban_enrich_old_district_code

@@ -11,7 +11,7 @@ export const diffRequestConfigs = {
         $4::text[]          -- departements
       )
     `,
-    params: ["from", "to", "district_ids", "departements"],
+    params: ['from', 'to', 'district_ids', 'departements'],
   },
   toponym: {
     dataName: 'diff_common_toponym_ndjson',
@@ -26,7 +26,7 @@ export const diffRequestConfigs = {
         $5::text[]          -- departements
       )
     `,
-    params: ["from", "to", "common_toponym_ids", "district_ids", "departements"],
+    params: ['from', 'to', 'common_toponym_ids', 'district_ids', 'departements'],
   },
   address: {
     dataName: 'diff_address_ndjson',
@@ -42,6 +42,6 @@ export const diffRequestConfigs = {
         $6::text[]          -- departements
       )
     `,
-    params: ["from", "to", "address_ids", "common_toponym_ids", "district_ids", "departements"],
+    params: ['from', 'to', 'address_ids', 'common_toponym_ids', 'district_ids', 'departements'],
   },
 };
