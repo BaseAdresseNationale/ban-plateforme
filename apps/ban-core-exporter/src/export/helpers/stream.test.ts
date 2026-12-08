@@ -12,12 +12,12 @@ describe('streamCursorData', () => {
     isActive: true, updateDate: oldDate,
     meta: { insee: { cog: '96001' }, source: 'bal', interop: { banComputedKey: 'ancienne' } },
     ...(type === 'district' ? { config: { logo: 'avant' } } : {
-      districtID: id,
-      ...(type === 'toponym' ? { geometry: null } : {
-        mainToponymID: id, secondaryToponymIDs: [], certified: false,
-        positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } },], postalCodes: [],
-      }),
-    }),
+          districtID: id,
+          ...(type === 'toponym' ? { geometry: null } : {
+                mainToponymID: id, secondaryToponymIDs: [], certified: false,
+                positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } },], postalCodes: [],
+              }),
+        }),
   })
   it.each([null, undefined])('skips absent cursor values before conversion (%s)', (absent) => {
     const rows = [{ candidate: absent }, { candidate: JSON.stringify({ event: 'created' }) }]

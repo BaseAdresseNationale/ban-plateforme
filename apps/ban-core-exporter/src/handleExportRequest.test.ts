@@ -11,26 +11,26 @@ vi.mock('./export/status.js', () => ({
 }))
 const { handleExportRequest } = await import('./handleExportRequest.js')
 const message = { token: 'job', exportType: 'diff', params: {
-  dataTypes: ['address'], departements: ['31'], address_ids: null, common_toponym_ids: null, district_ids: null,
-  from: '2026-06-01T00:00:00+02:00', to: '2026-06-08T00:00:00+02:00',
-}, } satisfies DataExportRequestMessage
+    dataTypes: ['address'], departements: ['31'], address_ids: null, common_toponym_ids: null, district_ids: null,
+    from: '2026-06-01T00:00:00+02:00', to: '2026-06-08T00:00:00+02:00',
+  }, } satisfies DataExportRequestMessage
 
 describe('handleExportRequest', () => {
   beforeEach(() => { Object.values(mocks).forEach(mock => { mock.mockReset() }) })
 
   it.each(['local', 's3', 'both'])('publishes success only after the %s destinations finish', async storage => {
-    const broker = { publish: vi.fn().mockResolvedValue(undefined) } as any
-    const result = { stats: { count: 2, params: message.params }, output: { storage, size: 123, sha256: 'hash' }, }
-    mocks.generateExport.mockResolvedValue(result)
-    await handleExportRequest(broker, message)
-    expect(mocks.markExportProcessing).toHaveBeenCalledWith('job')
-    expect(mocks.generateExport).toHaveBeenCalledWith('job', 'diff', message.params)
-    expect(mocks.markExportSuccess).toHaveBeenCalledWith('job', { ...result.stats, output: result.output }, 2,)
-    expect(broker.publish).toHaveBeenCalledWith('export.completed', {
-      token: 'job', exportType: 'diff', status: 'success', report: { ...result.stats, output: result.output },
-    })
-    expect(mocks.markExportError).not.toHaveBeenCalled()
-  },)
+      const broker = { publish: vi.fn().mockResolvedValue(undefined) } as any
+      const result = { stats: { count: 2, params: message.params }, output: { storage, size: 123, sha256: 'hash' }, }
+      mocks.generateExport.mockResolvedValue(result)
+      await handleExportRequest(broker, message)
+      expect(mocks.markExportProcessing).toHaveBeenCalledWith('job')
+      expect(mocks.generateExport).toHaveBeenCalledWith('job', 'diff', message.params)
+      expect(mocks.markExportSuccess).toHaveBeenCalledWith('job', { ...result.stats, output: result.output }, 2,)
+      expect(broker.publish).toHaveBeenCalledWith('export.completed', {
+        token: 'job', exportType: 'diff', status: 'success', report: { ...result.stats, output: result.output },
+      })
+      expect(mocks.markExportError).not.toHaveBeenCalled()
+    },)
 
   it('does not mark success while storage is still pending', async () => {
     let complete!: (value: unknown) => void

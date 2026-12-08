@@ -25,7 +25,7 @@ function fixture(t, overrides = {}) {
     calls.push({ args, configuration })
     const sql = args.find(a => a.startsWith('--command=')) ?? ''
     if (args[0] === 'inspect') return JSON.stringify([{ Id: 'synthetic-container-id', State: { Running: true },
-      HostConfig: { Memory: 4e9 }, Mounts: overrides.mounts ?? [{ Type: 'volume', Source: '/vm/backups', Destination: '/backups', RW: true },], },])
+          HostConfig: { Memory: 4e9 }, Mounts: overrides.mounts ?? [{ Type: 'volume', Source: '/vm/backups', Destination: '/backups', RW: true },], },])
     if (args[0] === 'info') return JSON.stringify({ MemTotal: 8e9 })
     if (args[0] === 'stats') return JSON.stringify({ MemUsage: '100 MiB / 4 GiB' })
     if (args.includes('--version')) return `${args.includes('pg_dump') ? 'pg_dump' : 'pg_restore'} (PostgreSQL) ${overrides.clientVersion ?? '17.7'}`
@@ -41,8 +41,8 @@ function fixture(t, overrides = {}) {
     if (args.includes('sha256sum')) return `${overrides.hash ?? 'a'.repeat(64)}  /backups/archive.dump`
     if (args.includes('--list')) return overrides.toc ?? toc
     if (sql.includes('ban-tools:identity')) return JSON.stringify({ database: overrides.identityDb ?? 'postgres', user: 'ban_user',
-      version: overrides.version ?? '170007', dataDirectory: '/var/lib/postgresql/data', sharedBuffers: 128e6,
-      databases: overrides.databases ?? [{ name: 'ban', bytes: 1e9 }, { name: 'postgres', bytes: 1e7 },], })
+        version: overrides.version ?? '170007', dataDirectory: '/var/lib/postgresql/data', sharedBuffers: 128e6,
+        databases: overrides.databases ?? [{ name: 'ban', bytes: 1e9 }, { name: 'postgres', bytes: 1e7 },], })
     if (sql.includes('ban-tools:extensions')) return JSON.stringify(overrides.extensions ?? ['postgis', 'btree_gist'])
     if (sql.includes('SELECT EXISTS')) return overrides.race ? 't' : 'f'
     if (sql.includes('SELECT current_database()')) return args.find(a => a.startsWith('--dbname=')).slice(9)
@@ -57,7 +57,7 @@ function fixture(t, overrides = {}) {
     throw Error(`Unexpected mock command: ${JSON.stringify(args)}`)
   }
   const options = (command = 'restore', extra = []) => parseArgs([command, '--target', 'ban_restore', '--archive', '/backups/archive.dump',
-    '--report-directory', reportDirectory, ...extra,], {},)
+        '--report-directory', reportDirectory, ...extra,], {},)
   return { calls, output, reportDirectory, options, dependencies: { docker, print: s => output.push(s), confirm: async () => 'RESTAURER ban_restore', }, }
 }
 const writes = calls => calls.filter(c => c.args.some(a => a.includes('CREATE DATABASE') || a.includes('exec pg_dump'))
@@ -108,11 +108,11 @@ for (const [name, overrides, pattern] of [
   ['extension absente', { extensions: ['postgis'] }, /btree_gist/],
   ['format invalide', { toc: '; Format: TAR' }, /custom/],
 ]) test(`--yes reste bloqué : ${name}`, async t => {
-  const f = fixture(t, overrides)
-  await assert.rejects(run(f.options('restore', ['-y']), f.dependencies), pattern)
-  assert.equal(writes(f.calls).length, 0)
-  assert.equal(fs.existsSync(f.reportDirectory), false)
-})
+    const f = fixture(t, overrides)
+    await assert.rejects(run(f.options('restore', ['-y']), f.dependencies), pattern)
+    assert.equal(writes(f.calls).length, 0)
+    assert.equal(fs.existsSync(f.reportDirectory), false)
+  })
 
 test('empreinte attendue contrôlée avant toute écriture', async t => {
   const f = fixture(t)
@@ -131,10 +131,10 @@ for (const [name, overrides, pattern] of [
   ['base apparue', { race: true }, /apparue/],
   ['archive modifiée', { changedArchive: true }, /Archive modifiée/],
 ]) test(`contrôle répété après confirmation : ${name}`, async t => {
-  const f = fixture(t, overrides)
-  await assert.rejects(run(f.options(), f.dependencies), pattern)
-  assert.equal(writes(f.calls).length, 0)
-})
+    const f = fixture(t, overrides)
+    await assert.rejects(run(f.options(), f.dependencies), pattern)
+    assert.equal(writes(f.calls).length, 0)
+  })
 
 test('restore : création sur postgres, identité cible puis pg_restore isolé et rapport', async t => {
   const f = fixture(t)
@@ -204,7 +204,7 @@ test('base applicative après bascule : protège son nouveau nom', async t => {
   assert.throws(() => parseArgs(['restore', '--current', 'ban_restore', '--target', 'ban_restore', '--archive', '/x', '-y'], {},), /protégée/,)
   const f = fixture(t, { databases: [{ name: 'ban', bytes: 1e9 }, { name: 'ban_restore', bytes: 2e9 },], })
   const o = parseArgs(['restore', '--current', 'ban_restore', '--target', 'ban_restore_20261101', '--archive', '/backups/archive.dump',
-    '--report-directory', f.reportDirectory, '--dry-run',], {},)
+      '--report-directory', f.reportDirectory, '--dry-run',], {},)
   const report = await run(o, f.dependencies)
   assert.equal(report.currentDatabase, 'ban_restore'); assert.equal(report.sourceDatabase, 'ban_restore')
   assert.equal(report.space.referenceBytes, 2e9); assert.equal(writes(f.calls).length, 0)

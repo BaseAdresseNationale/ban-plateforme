@@ -11,8 +11,8 @@ async function main() {
     const subscription = await broker.subscribe(subscriptions.exportRequested)
 
     subscription.on('message', async (_message: unknown, content: unknown, ackOrNack: (error?: Error) => void) => {
-      await handleExportRequestedMessage(broker, content, ackOrNack)
-    },)
+        await handleExportRequestedMessage(broker, content, ackOrNack)
+      },)
 
     logger.info('[ban-core-exporter] En ecoute...')
   } catch (error) {

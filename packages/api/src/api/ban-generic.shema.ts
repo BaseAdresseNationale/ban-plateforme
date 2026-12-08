@@ -9,42 +9,42 @@ export const pgDateString = z.date().refine((dateStr) => !isNaN(dateStr.getTime(
 // ----------------
 
 const balPositionsEnum = [
-    'entrée',
-    'bâtiment',
-    'cage d’escalier',
-    'logement',
-    'service technique',
-    'délivrance postale',
-    'parcelle',
-    'segment',
-    'autre',
+  'entrée',
+  'bâtiment',
+  'cage d’escalier',
+  'logement',
+  'service technique',
+  'délivrance postale',
+  'parcelle',
+  'segment',
+  'autre',
 ] as const
 const balPositionTypes = z.enum(balPositionsEnum)
 
 const banPositionsEnum = [
-    'entrance',
-    'building',
-    'staircase identifier',
-    'unit identifier',
-    'utility service',
-    'postal delivery',
-    'parcel',
-    'segment',
-    'other',
+  'entrance',
+  'building',
+  'staircase identifier',
+  'unit identifier',
+  'utility service',
+  'postal delivery',
+  'parcel',
+  'segment',
+  'other',
 ] as const
 const banPositionTypes = z.enum(banPositionsEnum)
 
 const balPositionsToBanPosition = balPositionsEnum.reduce((acc, curr, index) => {
     acc[curr] = banPositionsEnum[index]
     return acc
-}, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>,)
+  }, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>,)
 
 const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number],): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos]
 
 export const typePositionsSchema = balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
 
 export const banGeometrySchema = z.object({
-    type: z.string(), // e.g. 'Point'
+  type: z.string(), // e.g. 'Point'
     coordinates: z.array(z.coerce.number()),
 })
 
@@ -62,27 +62,27 @@ export const banID = z.string().uuid() // UUID v4
  */
 export const banNumber = z.preprocess(
   (val) => {
-    switch(typeof val) {
-      case 'number':
-        return val
-      case 'string': {
-        if(val.trim() === '') {
-          return undefined
-        }
-        const parsed = parseInt(val, 10)
-        if(!isNaN(parsed)) {
-          return parsed
-        }
-        break
-      }
-      case 'undefined': {
+  switch(typeof val) {
+    case 'number':
+      return val
+    case 'string': {
+      if(val.trim() === '') {
         return undefined
       }
-      default: {
-        return 'Invalid number'
+      const parsed = parseInt(val, 10)
+      if(!isNaN(parsed)) {
+        return parsed
       }
+      break
     }
-  },
+    case 'undefined': {
+      return undefined
+    }
+    default: {
+      return 'Invalid number'
+    }
+  }
+},
   z.number().int().min(0).optional()
 )
 

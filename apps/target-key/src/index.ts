@@ -25,8 +25,8 @@ async function main() {
           const district = row.commune_insee || 'DISTRICT'
           const toponym = voie_afnor || 'TOPONYM'
           const address = (!row.numero) && row.lieudit_complement_nom
-            ? normalizeAFNOR(row.lieudit_complement_nom)
-            : `${row.numero || 'ADDRESS'}${suffix}`
+              ? normalizeAFNOR(row.lieudit_complement_nom)
+              : `${row.numero || 'ADDRESS'}${suffix}`
           return {
             ...row,
             ban_enrich_deprecated_cle_interop: `${row.commune_insee}_${row.id_voie}_${row.numero}${suffix}`,

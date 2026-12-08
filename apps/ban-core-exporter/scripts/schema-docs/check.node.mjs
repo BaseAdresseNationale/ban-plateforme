@@ -42,7 +42,7 @@ test('la référence conserve les contraintes sensibles du contrat BAN', async (
 
 test('tous les liens et ancres du rendu adapté pointent vers une cible existante', async () => {
   const pages = (await Promise.all(languages.map(async language => (await readdir(path.join(output, language)))
-    .filter(name => name.endsWith('.html')).map(name => `${language}/${name}`),),)).flat()
+          .filter(name => name.endsWith('.html')).map(name => `${language}/${name}`),),)).flat()
   let checked = 0
   for (const name of pages) {
     const html = await readFile(path.join(output, name), 'utf8')

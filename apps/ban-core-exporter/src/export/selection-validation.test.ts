@@ -53,8 +53,8 @@ describe('shared selection validation', () => {
     expect(() => normalizeExportSelection('full', { ...params, address_ids: Array(1000).fill(id), district_ids: Array(1000).fill(id), common_toponym_ids: [id], }),).toThrow('2000')
   })
   it.each([[], ['bad'], 'bad', [null], [42]])('rejects empty or malformed UUID selections (%j)', address_ids => {
-    expect(() => normalizeExportSelection('full', { ...params, address_ids })).toThrow()
-  },)
+      expect(() => normalizeExportSelection('full', { ...params, address_ids })).toThrow()
+    },)
   it('rejects unknown parameters and malformed other selectors', () => {
     for (const extra of [{ secret: 'x' }, { departements: ['invalid'] }, { departements: Array(201).fill('96') }, { dataTypes: ['unknown'] },]) {
       expect(() => normalizeExportSelection('full', { ...params, ...extra })).toThrow()
@@ -69,8 +69,8 @@ describe('shared selection validation', () => {
     expect(normalizeExportSelection('diff', { ...params, at: undefined, from: params.at, to: '2026-01-01T00:00:00.123457Z', }).from,).toBe(params.at)
   })
   it.each(['2026-02-30', '2026-01-01T25:00:00Z', '2026-01-01T00:00:00.1234567Z', 'invalid'])('rejects invalid dates %s', date => {
-    expect(() => normalizeExportDate(date)).toThrow()
-  },)
+      expect(() => normalizeExportDate(date)).toThrow()
+    },)
   it('rejects empty/reversed diff windows and incompatible snapshot arguments', () => {
     expect(() => normalizeExportSelection('diff', { ...params, at: undefined, from: params.at, to: params.at, }),).toThrow('from < to')
     expect(() => normalizeExportSelection('full', { ...params, from: params.at })).toThrow()

@@ -17,8 +17,8 @@ function sample() {
   const address = { ...toponym, id: addressId, mainCommonToponymID: toponymId, secondaryCommonToponymIDs: [], }
   const tables = { district: [district], district_h: [], common_toponym: [toponym], common_toponym_h: [], address: [address], address_h: [], }
   const schema = Object.fromEntries(TABLES.map(t => [t, Object.keys(tables[t][0] ?? tables[t.slice(0, -2)][0]).map(name => ({ name,
-    type: name === 'range_validity' ? 'tstzrange' : name === 'updateDate' ? 'timestamp with time zone' : name === 'meta' ? 'jsonb' : name === 'secondaryCommonToponymIDs' ? 'uuid[]' : 'uuid',
-  })),]),)
+        type: name === 'range_validity' ? 'tstzrange' : name === 'updateDate' ? 'timestamp with time zone' : name === 'meta' ? 'jsonb' : name === 'secondaryCommonToponymIDs' ? 'uuid[]' : 'uuid',
+      })),]),)
   return { format: 'ban-fixture-96-v1', department: '96', source_database: 'ban', tables, schema,
     excluded_dependencies: { actions: 0, certificates: 0 }, }
 }
@@ -87,8 +87,8 @@ test('aucun écrasement des exports existants', () => {
 test('le wrapper refuse ban avant toute connexion Docker', () => {
   const directory = path.dirname(fileURLToPath(import.meta.url))
   const result = spawnSync('/bin/bash', [path.join(directory, 'import-test-96.sh'), '--apply', path.join(directory, 'README.md')], {
-    env: { ...process.env, PATH: '/__no_executables__', TARGET_DATABASE: 'ban', CONFIRM_TARGET: 'ban', }, encoding: 'utf8',
-  },)
+      env: { ...process.env, PATH: '/__no_executables__', TARGET_DATABASE: 'ban', CONFIRM_TARGET: 'ban', }, encoding: 'utf8',
+    },)
   assert.equal(result.status, 1)
   assert.match(result.stderr, /Base protégée/)
   assert.equal(result.stdout, '')

@@ -29,14 +29,14 @@ describe('getDiffObjLine', () => {
   }
 
   it.each([null, undefined])('formats a created ban-standard toponym without a before-state (%s)', before => {
-    expect(getDiffObjLine({
-      event: 'created', type: 'toponym', nodeKey: `COMMON_TOPONYM:::${id}`,
-      datas: before === undefined ? [toponym] : [toponym, before],
-    }, banStandardFormatters,),).toMatchObject({
-      event: 'created', type: 'toponym',
-      data: [{ id, geometry: { type: 'Point', coordinates: [2.35, 48.85] } }],
-    })
-  },)
+      expect(getDiffObjLine({
+            event: 'created', type: 'toponym', nodeKey: `COMMON_TOPONYM:::${id}`,
+            datas: before === undefined ? [toponym] : [toponym, before],
+          }, banStandardFormatters,),).toMatchObject({
+        event: 'created', type: 'toponym',
+        data: [{ id, geometry: { type: 'Point', coordinates: [2.35, 48.85] } }],
+      })
+    },)
 
   it.each([null, undefined])(
     'keeps absent updated states as null without calling converters (%s)',
@@ -95,11 +95,11 @@ describe('getDiffObjLine', () => {
 
   it('emits the disabled after-state in the v0.4 data array', () => {
     expect(getDiffObjLine({
-      event: 'disabled',
-      type: 'district',
-      nodeKey: `DISTRICT:::${id}`,
-      datas: [district(false), district(true)],
-    }, banStandardFormatters,),).toMatchObject({
+          event: 'disabled',
+          type: 'district',
+          nodeKey: `DISTRICT:::${id}`,
+          datas: [district(false), district(true)],
+        }, banStandardFormatters,),).toMatchObject({
       event: 'disabled',
       type: 'district',
       nodeKey: `DISTRICT:::${id}`,
@@ -109,11 +109,11 @@ describe('getDiffObjLine', () => {
 
   it('keeps updated states in after, before order under data', () => {
     expect(getDiffObjLine({
-      event: 'updated',
-      type: 'district',
-      nodeKey: `DISTRICT:::${id}`,
-      datas: [district(false), district(true)],
-    }, banStandardFormatters,),).toMatchObject({
+          event: 'updated',
+          type: 'district',
+          nodeKey: `DISTRICT:::${id}`,
+          datas: [district(false), district(true)],
+        }, banStandardFormatters,),).toMatchObject({
       event: 'updated',
       data: [{ status: 'disabled' }, { status: 'active' }],
     })
@@ -135,9 +135,9 @@ describe('v0.4 effective request metadata', () => {
     ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
     const validate = ajv.compile(read(`ban-standard-${type}-v0.4.schema.json`))
     const make = (filters = false) => JSON.parse(start(type, {
-      departements: ['96'], at: from, from, to,
-      ...(filters ? { address_ids: [id], common_toponym_ids: [id], district_ids: [id] } : {}),
-    }, ['address'],),)
+            departements: ['96'], at: from, from, to,
+            ...(filters ? { address_ids: [id], common_toponym_ids: [id], district_ids: [id] } : {}),
+          }, ['address'],),)
     it.each([false, true])(`${type} validates request with filters=%s`, filters => {
       const row = make(filters)
       expect(validate(row), ajv.errorsText(validate.errors)).toBe(true)
@@ -172,12 +172,12 @@ describe('technical-only DIFF changes', () => {
     isActive: true, updateDate: oldDate,
     meta: { insee: { cog: '96001' }, source: 'bal', interop: { banComputedKey: 'ancienne' } },
     ...(type === 'district' ? { config: { logo: 'avant' } } : {
-      districtID: id,
-      ...(type === 'toponym' ? { geometry: null } : {
-        mainToponymID: id, secondaryToponymIDs: [], certified: false,
-        positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } },], postalCodes: [],
-      }),
-    }),
+          districtID: id,
+          ...(type === 'toponym' ? { geometry: null } : {
+                mainToponymID: id, secondaryToponymIDs: [], certified: false,
+                positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } },], postalCodes: [],
+              }),
+        }),
   })
 
   for (const type of ['district', 'toponym', 'address'] as const) {

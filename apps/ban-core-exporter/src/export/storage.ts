@@ -40,11 +40,11 @@ export const getExportStorageConfig = (): ExportStorageConfig => {
   const accessKeyId = process.env.EXPORT_S3_ACCESS_KEY_ID
   const secretAccessKey = process.env.EXPORT_S3_SECRET_ACCESS_KEY
   if (bucket && endpoint && region && accessKeyId && secretAccessKey) return {
-    storage: storage === 'both' ? 'both' : 's3', bucket, endpoint, region, accessKeyId, secretAccessKey,
-    prefix: trimSlashes(process.env.EXPORT_S3_PREFIX || 'exports'),
-    forcePathStyle: process.env.EXPORT_S3_FORCE_PATH_STYLE !== 'false',
-    publicBaseUrl: process.env.EXPORT_S3_PUBLIC_BASE_URL,
-  }
+      storage: storage === 'both' ? 'both' : 's3', bucket, endpoint, region, accessKeyId, secretAccessKey,
+      prefix: trimSlashes(process.env.EXPORT_S3_PREFIX || 'exports'),
+      forcePathStyle: process.env.EXPORT_S3_FORCE_PATH_STYLE !== 'false',
+      publicBaseUrl: process.env.EXPORT_S3_PUBLIC_BASE_URL,
+    }
   if (process.env.NODE_ENV === 'production' || storage === 's3' || storage === 'both') throw new Error('Missing S3 export configuration')
   logger.warn('[ban-core-exporter] Missing S3 export configuration, keeping export file locally')
   return { storage: 'local' }
@@ -52,8 +52,8 @@ export const getExportStorageConfig = (): ExportStorageConfig => {
 
 /** One producer, bounded fan-out: every destination acknowledges each chunk. */
 export const streamExport = async <T>({ token, exportType, params, }: {
-  token: string; exportType: DataExportType; params: DataExportParams
-}, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig(),): Promise<{
+    token: string; exportType: DataExportType; params: DataExportParams
+  }, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig(),): Promise<{
   value: T; output: ExportStorageOutput
 }> => {
   const name = getExportFileName(token, exportType, params)
@@ -75,8 +75,8 @@ export const streamExport = async <T>({ token, exportType, params, }: {
       hash.update(chunk)
       // Each destination acknowledges the chunk before another is forwarded.
       Promise.all(sinks.map(sink => new Promise<void>((resolve, reject) => {
-        sink.write(chunk, error => error ? reject(error) : resolve())
-      }),),).then(() => callback(), callback)
+              sink.write(chunk, error => error ? reject(error) : resolve())
+            }),),).then(() => callback(), callback)
     },
     final(callback) {
       sinks.forEach(sink => { sink.end() })
@@ -150,7 +150,7 @@ export const streamExport = async <T>({ token, exportType, params, }: {
       ...(config.publicBaseUrl ? { url: `${config.publicBaseUrl.replace(/\/+$/g, '')}/${key}` } : {}),
     }
     return { value, output: config.storage === 'both'
-      ? { storage: 'both', ...remote, path: filePath! } : { storage: 's3', ...remote }, }
+          ? { storage: 'both', ...remote, path: filePath! } : { storage: 's3', ...remote }, }
   } catch (error) {
     fail(error)
     // Destroying the body ends the SDK readers; let in-flight parts settle before

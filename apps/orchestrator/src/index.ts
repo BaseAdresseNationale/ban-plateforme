@@ -9,23 +9,23 @@ async function main() {
     interface EnrichedMessage {
       [key: string]: any
       meta: {
-      orchestratedAt: string
+        orchestratedAt: string
       }
     }
 
     const subscription = await broker.subscribe(subscriptions.balParsed)
     subscription.on('message', async (message: any, content: Record<string, any>, ackOrNack: () => void) => {
-      console.log('[orchestrator] Message reçu depuis bal-parser:', typeof content, content.toString(), content.id,)
+        console.log('[orchestrator] Message reçu depuis bal-parser:', typeof content, content.toString(), content.id,)
 
-      const enriched: EnrichedMessage = {
-        ...content,
-        meta: { orchestratedAt: new Date().toISOString() },
-      }
+        const enriched: EnrichedMessage = {
+          ...content,
+          meta: { orchestratedAt: new Date().toISOString() },
+        }
 
-      await broker.publish(publications.fanoutEnrichments, enriched)
-      console.log('[orchestrator] Message publié sur "bal.enrich"')
-      ackOrNack()
-    },)
+        await broker.publish(publications.fanoutEnrichments, enriched)
+        console.log('[orchestrator] Message publié sur "bal.enrich"')
+        ackOrNack()
+      },)
 
     console.log('[orchestrator] En écoute...')
   } catch (err) {
