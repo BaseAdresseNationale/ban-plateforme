@@ -13,9 +13,9 @@ const requestConfig = {
 }
 
 const createRequest = (params: Request['params'], query: Request['query']) => ({
-  params,
-  query,
-}) as Request
+    params,
+    query,
+  }) as Request
 
 describe('data export request parsing', () => {
   it('names any unsupported query parameter for FULL and DIFF without echoing its value', () => {
@@ -50,12 +50,12 @@ describe('data export request parsing', () => {
 
   it('preserves microseconds through HTTP request parsing', () => {
     const result = getDiffExportRequestParams({ params: { dep: '96' }, query: {
-      from: '2026-01-01T00:00:00.123456Z', to: '2026-01-01T00:00:00.123457Z',
-    }, } as any, { address: {} },)
+          from: '2026-01-01T00:00:00.123456Z', to: '2026-01-01T00:00:00.123457Z',
+        }, } as any, { address: {} },)
     expect(result).toMatchObject({ ok: true, params: {
-      from: '2026-01-01T00:00:00.123456Z', to: '2026-01-01T00:00:00.123457Z',
-      address_ids: null, district_ids: null, common_toponym_ids: null,
-    }, })
+        from: '2026-01-01T00:00:00.123456Z', to: '2026-01-01T00:00:00.123457Z',
+        address_ids: null, district_ids: null, common_toponym_ids: null,
+      }, })
   })
   beforeEach(() => {
     vi.useFakeTimers()

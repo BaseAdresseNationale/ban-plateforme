@@ -15,16 +15,16 @@ const toponym = { ...address, labels: [{ isoCode: 'fra', value: 'Rue des Lilas' 
 
 describe('ban-standard business serialization', () => {
   it.each(['district', 'toponym', 'address'] as const)('uses the envelope INSEE fallback for %s', type => {
-    const entity = type === 'address' ? address : toponym
-    expect(toBanStandardEntity({ ...header, type }, entity).meta.insee.cog).toBe('75056')
-    expect(toBanStandardEntity({ ...header, type }, { ...entity, meta: { insee: { cog: '31001' } } }).meta.insee.cog,).toBe('31001')
-  },)
+      const entity = type === 'address' ? address : toponym
+      expect(toBanStandardEntity({ ...header, type }, entity).meta.insee.cog).toBe('75056')
+      expect(toBanStandardEntity({ ...header, type }, { ...entity, meta: { insee: { cog: '31001' } } }).meta.insee.cog,).toBe('31001')
+    },)
 
   it.each([undefined, null, ''])('omits absent/empty suffix %s without mutating the input', suffix => {
-    const entity = { ...address, suffix }
-    expect(toBanStandardEntity(header, entity)).not.toHaveProperty('suffix')
-    expect(entity.suffix).toBe(suffix)
-  },)
+      const entity = { ...address, suffix }
+      expect(toBanStandardEntity(header, entity)).not.toHaveProperty('suffix')
+      expect(entity.suffix).toBe(suffix)
+    },)
   it.each([null, undefined])('omits an absent number without losing zero (%s)', (number) => {
     expect(toBanStandardEntity(header, { ...address, number })).not.toHaveProperty('number')
     expect(toBanStandardEntity(header, { ...address, number: 0 }).number).toBe(0)
@@ -59,8 +59,8 @@ describe('ban-standard business serialization', () => {
     expect(toBanStandardEntity(header, { ...address, labels }).labels).toEqual([])
   })
   it.each(['district', 'toponym'] as const)('still rejects missing populated labels on %s', type => {
-    expect(() => toBanStandardEntity({ ...header, type }, { ...toponym, labels: [] })).toThrow('No populated label',)
-  },)
+      expect(() => toBanStandardEntity({ ...header, type }, { ...toponym, labels: [] })).toThrow('No populated label',)
+    },)
 
   it('preserves null geometry without dropping or mutating a toponym', () => {
     const input = structuredClone(toponym)
@@ -69,11 +69,11 @@ describe('ban-standard business serialization', () => {
     expect(input).toEqual(toponym)
   })
   it.each(['created', 'disabled', 'updated'] as const)('preserves null toponym geometry in all %s states', event => {
-    const before = { ...toponym, labels: [{ isoCode: 'fra', value: 'Ancien nom' }] }
-    const row = getDiffObjLine({ ...header, type: 'toponym', event, datas: [toponym, before] }, banStandardFormatters,)
-    expect(row?.data).toHaveLength(event === 'updated' ? 2 : 1)
-    expect(row?.data.every(state => state?.geometry === null)).toBe(true)
-  },)
+      const before = { ...toponym, labels: [{ isoCode: 'fra', value: 'Ancien nom' }] }
+      const row = getDiffObjLine({ ...header, type: 'toponym', event, datas: [toponym, before] }, banStandardFormatters,)
+      expect(row?.data).toHaveLength(event === 'updated' ? 2 : 1)
+      expect(row?.data.every(state => state?.geometry === null)).toBe(true)
+    },)
   it('preserves an explicitly populated Point without changing coordinates', () => {
     const geometry = { type: 'Point', coordinates: [2.35, 48.85] }
     expect(toBanStandardEntity({ ...header, type: 'toponym' }, { ...toponym, geometry }).geometry,).toEqual(geometry)
@@ -90,12 +90,12 @@ describe('ban-standard business serialization', () => {
 
 describe('explicit first integration date, never a BAL revision fallback', () => {
   it.each([undefined, null])('exports null for an unknown first integration (%s), even with a BAL revision', integratedAt => {
-    const entity = { ...address, integratedAt }
-    const before = structuredClone(entity)
-    expect(toBanStandardEntity(header, entity).integratedAt).toBeNull()
-    expect(entity).toEqual(before)
-    expect(getSnapshotObjLine({ ...header, data: entity })?.data.integratedAt).toBeNull()
-  },)
+      const entity = { ...address, integratedAt }
+      const before = structuredClone(entity)
+      expect(toBanStandardEntity(header, entity).integratedAt).toBeNull()
+      expect(entity).toEqual(before)
+      expect(getSnapshotObjLine({ ...header, data: entity })?.data.integratedAt).toBeNull()
+    },)
 
   it('preserves the explicitly supplied date in preference to a later revision', () => {
     const integratedAt = '2025-01-01T00:00:00.123456Z'
@@ -116,8 +116,8 @@ describe('explicit first integration date, never a BAL revision fallback', () =>
     expect(row?.data.map(state => state?.integratedAt)).toEqual([after.integratedAt, null])
   })
   it.each(['created', 'disabled'] as const)('uses no revision fallback in a %s after-state', event => {
-    const row = getDiffObjLine({ ...header, event, datas: [{ ...address, isActive: event !== 'disabled' }, null], })
-    expect(row?.data).toHaveLength(1)
-    expect(row?.data[0]?.integratedAt).toBeNull()
-  })
+      const row = getDiffObjLine({ ...header, event, datas: [{ ...address, isActive: event !== 'disabled' }, null], })
+      expect(row?.data).toHaveLength(1)
+      expect(row?.data[0]?.integratedAt).toBeNull()
+    })
 })

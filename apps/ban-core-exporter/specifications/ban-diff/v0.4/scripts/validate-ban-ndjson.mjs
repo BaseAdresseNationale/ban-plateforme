@@ -4,8 +4,8 @@ import fs from 'node:fs'
 const path = process.argv[2]
 if (!path) throw new Error('Usage: node scripts/validate-ban-ndjson.mjs <file.ndjson>')
 const lines = fs.readFileSync(path, 'utf8').trim().split(/\r?\n/).map((line, index) => {
-  try { return JSON.parse(line) } catch { throw new Error(`Invalid JSON at line ${index + 1}`) }
-})
+    try { return JSON.parse(line) } catch { throw new Error(`Invalid JSON at line ${index + 1}`) }
+  })
 if (lines.length < 2) throw new Error('A stream requires start and end lines')
 const start = lines[0].meta
 const end = lines.at(-1).meta

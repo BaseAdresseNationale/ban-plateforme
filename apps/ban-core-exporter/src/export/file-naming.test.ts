@@ -6,7 +6,7 @@ import { getExportFileName, getExportReferenceDate, getExportReferenceMonth, } f
 import type { DataExportParams } from './types.js'
 
 const params: DataExportParams = {
-   dataTypes: ['district', 'toponym', 'address'], departements: ['31'],
+  dataTypes: ['district', 'toponym', 'address'], departements: ['31'],
   address_ids: null, common_toponym_ids: null, district_ids: null,
   at: '2026-05-31T22:00:00.000Z',
 }
@@ -81,8 +81,8 @@ describe('export filenames and reference month', () => {
   })
 
   it.each(['../outside', 'a/b', 'a\\b', '.', '', 'x'.repeat(129)])('rejects unsafe token %s', token => {
-    expect(() => getExportFileName(token, 'full', params)).toThrow('Invalid export token')
-  },)
+      expect(() => getExportFileName(token, 'full', params)).toThrow('Invalid export token')
+    },)
 
   it('rejects unsafe department components and missing reference dates', () => {
     expect(() => getExportFileName('job', 'full', { ...params, departements: ['../31'] })).toThrow('Invalid department',)

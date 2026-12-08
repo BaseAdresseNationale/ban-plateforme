@@ -43,9 +43,9 @@ export function validateAnnotations(schema, location = '#') {
   if (typeof schema !== 'object' || schema === null) return 0
   let count = 0
   for (const key of ['title', 'description']) if (Object.hasOwn(schema, key)) {
-    for (const language of languages) annotation(schema, key, language)
-    count++
-  }
+      for (const language of languages) annotation(schema, key, language)
+      count++
+    }
   const translated = schema['x-i18n']
   if (translated) {
     if (Object.keys(translated).some(language => language !== 'fr')) throw new Error(`Unexpected translation language at ${location}`)

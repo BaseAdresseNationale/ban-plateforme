@@ -32,9 +32,9 @@ export function children(schema, pointer = '') {
 export function facts(schema, language = 'fr') {
   if (typeof schema === 'boolean') return [{key: t(language, 'booleanSchema'), value: String(schema)}]
   return Object.entries(schema).filter(([key, value]) =>
-    !['title', 'description', '$ref', '$defs', 'x-i18n'].includes(key)
+        !['title', 'description', '$ref', '$defs', 'x-i18n'].includes(key)
     && (!structure.has(key) || typeof value === 'boolean'),
-  ).map(([key, value]) => ({key, value: JSON.stringify(value)}))
+    ).map(([key, value]) => ({key, value: JSON.stringify(value)}))
 }
 
 export function reference(ref) {

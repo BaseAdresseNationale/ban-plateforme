@@ -13,15 +13,15 @@ const lines = (file: string) => readFileSync(path.join(fixtures, file), 'utf8').
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const validators = () => {
   const ajv = new Ajv2020({ strict: false, formats: {
-    'date-time': (v: string) => Number.isFinite(Date.parse(v)),
-    uuid: (v: string) => uuidPattern.test(v),
-  }, })
+      'date-time': (v: string) => Number.isFinite(Date.parse(v)),
+      uuid: (v: string) => uuidPattern.test(v),
+    }, })
   ajv.addSchema(read('ban-standard-definitions-v0.4.schema.json'))
   return { ajv, full: ajv.compile(read('ban-standard-full-v0.4.schema.json')),
     diff: ajv.compile(read('ban-standard-diff-v0.4.schema.json')), }
 }
 const streamValidator = (file: string) => spawnSync(process.execPath,
-  [path.join(spec, 'scripts/validate-ban-ndjson.mjs'), path.join(fixtures, file)], { encoding: 'utf8' },)
+    [path.join(spec, 'scripts/validate-ban-ndjson.mjs'), path.join(fixtures, file)], { encoding: 'utf8' },)
 const validateRows = (rows: unknown[]) => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'ban-standard-validation-'))
   try {
@@ -66,26 +66,26 @@ describe('BAN Standard v0.4 specification artifacts', () => {
   ])('rejects invalid stream %s', file => expect(streamValidator('invalid/' + file).status).not.toBe(0),)
 
   it.each(['district', 'toponym', 'address'])('requires the same object id in both updated %s states', type => {
-    const [start, ...rest] = lines('ban-standard-diff-v0.4.ndjson')
-    start.meta.request.dataTypes = [type]
-    const end = rest.at(-1)
-    end.meta.stats = { [type]: { count: 1, created: 0, updated: 1, disabled: 0 } }
-    const after = lines('ban-standard-full-v0.4.ndjson').find(row => row.type === type).data
-    const before = structuredClone(after)
-    before.status = 'disabled'
+      const [start, ...rest] = lines('ban-standard-diff-v0.4.ndjson')
+      start.meta.request.dataTypes = [type]
+      const end = rest.at(-1)
+      end.meta.stats = { [type]: { count: 1, created: 0, updated: 1, disabled: 0 } }
+      const after = lines('ban-standard-full-v0.4.ndjson').find(row => row.type === type).data
+      const before = structuredClone(after)
+      before.status = 'disabled'
     // A transfer may change the parent district while preserving the object's id.
     if (type !== 'district') before.districtID = '99999999-9999-4999-8999-999999999999'
-    const row = { type, event: 'updated', data: [after, before] }
-    const valid = validateRows([start, row, end])
-    expect(valid.status, valid.stderr).toBe(0)
+      const row = { type, event: 'updated', data: [after, before] }
+      const valid = validateRows([start, row, end])
+      expect(valid.status, valid.stderr).toBe(0)
 
-    before.id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+      before.id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     // Both states remain schema-valid; their shared identity is a stream rule.
     expect(validators().diff(row)).toBe(true)
-    const invalid = validateRows([start, row, end])
-    expect(invalid.status).not.toBe(0)
-    expect(invalid.stderr).toContain('Updated states must have the same id')
-  },)
+      const invalid = validateRows([start, row, end])
+      expect(invalid.status).not.toBe(0)
+      expect(invalid.stderr).toContain('Updated states must have the same id')
+    },)
 
   it('rejects an invalid format identifier in FULL/DIFF metadata', () => {
     const { full, diff } = validators()
@@ -106,10 +106,10 @@ describe('BAN Standard v0.4 specification artifacts', () => {
         expect(validate(row), name).toBe(true)
       }
       for (const state of states) for (const number of [-1, -42, 0.5, '0', null]) {
-        state.number = number
-        expect(validate(row), name + ': ' + number).toBe(false)
-        state.number = 42
-      }
+          state.number = number
+          expect(validate(row), name + ': ' + number).toBe(false)
+          state.number = 42
+        }
     }
   })
 
@@ -120,12 +120,12 @@ describe('BAN Standard v0.4 specification artifacts', () => {
         expect(validate(row), name).toBe(true)
       }
       for (const state of states) for (const geometry of [undefined, {}, { type: 'LineString', coordinates: [2, 48] },
-        ...[[], [2], [2, 48, 0], [181, 47], [2, 91], ['2', 48], null].map(coordinates => ({ type: 'Point', coordinates, })),]) {
-        if (geometry === undefined) delete state.geometry
-        else state.geometry = geometry
-        expect(validate(row), name + ': ' + JSON.stringify(geometry)).toBe(false)
-        state.geometry = { type: 'Point', coordinates: [-4.5, 47] }
-      }
+          ...[[], [2], [2, 48, 0], [181, 47], [2, 91], ['2', 48], null].map(coordinates => ({ type: 'Point', coordinates, })),]) {
+          if (geometry === undefined) delete state.geometry
+          else state.geometry = geometry
+          expect(validate(row), name + ': ' + JSON.stringify(geometry)).toBe(false)
+          state.geometry = { type: 'Point', coordinates: [-4.5, 47] }
+        }
     }
   })
 

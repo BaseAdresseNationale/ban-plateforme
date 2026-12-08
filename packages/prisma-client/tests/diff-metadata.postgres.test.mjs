@@ -25,7 +25,7 @@ const filters = {
   emptyDepartments: [null, null, null, []],
 }
 const uuidArray = values => values === null ? 'NULL::uuid[]'
-  : `ARRAY[${values.map(v => v === null ? 'NULL' : literal(v)).join(',')}]::uuid[]`
+    : `ARRAY[${values.map(v => v === null ? 'NULL' : literal(v)).join(',')}]::uuid[]`
 function selection(type, period, filter) {
   const [from, to] = period, [selected, toponyms, districts, departments] = filter
   const args = [uuidArray(selected), ...(type === 'address' ? [uuidArray(toponyms)] : []), uuidArray(districts), textArray(departments),]
@@ -42,21 +42,21 @@ function setup(statements) {
 const insert = (table, values) => `INSERT INTO ban.${table} SELECT * FROM jsonb_populate_recordset(NULL::ban.${table},$data$${JSON.stringify(values)}$data$::jsonb);`
 
 for (const type of ['address', 'common_toponym']) for (const [periodName, period] of Object.entries(periods)) {
-  for (const [filterName, filter] of Object.entries(filters)) test(`${type}: ${periodName}/${filterName} preserves complete NDJSON objects`, {skip,}, () => {
-    const lines = compare(selection(type, period, filter))
-    if (periodName === 'empty' || periodName === 'stable' || /^(missing|empty)/.test(filterName)) assert.equal(lines.length, 0)
-    if (type === 'address' && periodName === 'changes' && ['all', 'department', 'district'].includes(filterName)) {
-      assert.deepEqual(lines.map(l => l.event).sort(), ['created', 'disabled', 'updated'])
-      assert.ok(lines.every(l => l.meta.insee.cog === '96001'))
-    }
-  })
-}
+    for (const [filterName, filter] of Object.entries(filters)) test(`${type}: ${periodName}/${filterName} preserves complete NDJSON objects`, {skip,}, () => {
+        const lines = compare(selection(type, period, filter))
+        if (periodName === 'empty' || periodName === 'stable' || /^(missing|empty)/.test(filterName)) assert.equal(lines.length, 0)
+        if (type === 'address' && periodName === 'changes' && ['all', 'department', 'district'].includes(filterName)) {
+          assert.deepEqual(lines.map(l => l.event).sort(), ['created', 'disabled', 'updated'])
+          assert.ok(lines.every(l => l.meta.insee.cog === '96001'))
+        }
+      })
+  }
 
 for (const field of ['main', 'secondary', 'empty']) test(`address ${field} toponym selector remains equivalent`, {skip}, () => {
-  const selected = field === 'main' ? [ids.toponym] : field === 'secondary' ? [ids.secondary] : []
-  const lines = compare(selection('address', periods.changes, [null, selected, null, ['96']]))
-  assert.equal(lines.length, field === 'empty' ? 0 : 3)
-})
+    const selected = field === 'main' ? [ids.toponym] : field === 'secondary' ? [ids.secondary] : []
+    const lines = compare(selection('address', periods.changes, [null, selected, null, ['96']]))
+    assert.equal(lines.length, field === 'empty' ? 0 : 3)
+  })
 
 test('historical COG uses the start bound for disabled and the end bound for other events', {skip,}, () => {
   const historical = {...rows.district[0], range_validity: '[2026-01-01,2026-03-01)'}
@@ -116,10 +116,10 @@ test('moved children resolve the after district even outside the requested paren
 
 test('an invalid period remains a SQL error in both wrappers', {skip}, () => {
   const checks = ['address', 'common_toponym'].map(type => {
-    const call = selection(type, ['2026-04-01', '2026-01-01'], filters.department)
-    return `DO $check$ BEGIN BEGIN ${call.replace(/^SELECT /, 'PERFORM ')}
+      const call = selection(type, ['2026-04-01', '2026-01-01'], filters.department)
+      return `DO $check$ BEGIN BEGIN ${call.replace(/^SELECT /, 'PERFORM ')}
       RAISE EXCEPTION 'Invalid period accepted'; EXCEPTION WHEN data_exception THEN NULL; END; END $check$;`
-  }).join('\n')
+    }).join('\n')
   sql(target, `BEGIN; ${prerequisites} ${oldSql} ${checks} ${newSql} ${checks} ROLLBACK;`)
 })
 
@@ -136,7 +136,7 @@ test('explicit UUID selections do not execute an unbounded district snapshot', {
 test('data, signatures, owners, ACL, other functions and schema objects survive replacement and rollback', {skip,}, () => {
   const data = `SELECT jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)::text) FROM (SELECT * FROM ban.address UNION ALL SELECT * FROM ban.address_h) a;`
   const [before, dataBefore, after, dataAfter, restored] = jsonLines(sql(target,
-    `BEGIN; ${prerequisites} ${oldSql} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ROLLBACK;`,),)
+      `BEGIN; ${prerequisites} ${oldSql} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ROLLBACK;`,),)
   assert.deepEqual(dataAfter, dataBefore);assert.deepEqual(restored, before)
   for (const old of before.functions) {
     const current = after.functions.find(f => f.signature === old.signature)

@@ -48,8 +48,8 @@ const getScopeLabel = (params: DataExportParams) => {
 export const getExportFileName = (token: string, exportType: DataExportType, params: DataExportParams,) => {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(token)) throw new Error('Invalid export token for filename')
   const dates = exportType === 'full'
-    ? getDateLabel(params.at)
-    : `${getDateLabel(params.from)}_${getDateLabel(params.to)}`
+      ? getDateLabel(params.at)
+      : `${getDateLabel(params.from)}_${getDateLabel(params.to)}`
   return `${exportType}--${getScopeLabel(params)}--${dates}--${token}.ndjson`
 }
 

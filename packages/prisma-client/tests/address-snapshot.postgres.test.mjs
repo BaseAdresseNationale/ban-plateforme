@@ -44,24 +44,24 @@ test('rollback reference matches 0006 and migration only replaces snapshot_addre
 })
 
 for (const [dateName, at] of Object.entries(dates)) for (const [filterName, filter] of Object.entries(filters)) {
-  test(`${dateName}/${filterName}: exact snapshot and NDJSON equivalence`, { skip }, () => {
-    const select = read(call('snapshot_address', at, filter)) + read(call('snapshot_address_ndjson', at, filter))
-    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
-    assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
-    if (dateName === 'beforeCreation' || filterName.startsWith('absent') || filterName.startsWith('empty') || filterName === 'incompatibleDistrict') {
-      assert.equal(result[2].length, 0)
-    }
-    if (filterName === 'department' && dateName === 'current') {
-      assert.equal(result[2].length, 3)
-      assert.ok(!result[2].some(r => r.data.id === ids.disabled))
-      assert.equal(result[2].find(r => r.data.id === ids.updated).data.number, 55)
-    }
-    if (filterName === 'department' && dateName === 'historical') {
-      assert.equal(result[2].length, 3)
-      assert.equal(result[2].find(r => r.data.id === ids.updated).data.number, 5)
-    }
-  })
-}
+    test(`${dateName}/${filterName}: exact snapshot and NDJSON equivalence`, { skip }, () => {
+      const select = read(call('snapshot_address', at, filter)) + read(call('snapshot_address_ndjson', at, filter))
+      const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
+      assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
+      if (dateName === 'beforeCreation' || filterName.startsWith('absent') || filterName.startsWith('empty') || filterName === 'incompatibleDistrict') {
+        assert.equal(result[2].length, 0)
+      }
+      if (filterName === 'department' && dateName === 'current') {
+        assert.equal(result[2].length, 3)
+        assert.ok(!result[2].some(r => r.data.id === ids.disabled))
+        assert.equal(result[2].find(r => r.data.id === ids.updated).data.number, 55)
+      }
+      if (filterName === 'department' && dateName === 'historical') {
+        assert.equal(result[2].length, 3)
+        assert.equal(result[2].find(r => r.data.id === ids.updated).data.number, 5)
+      }
+    })
+  }
 
 test('department/toponym preselection must not resurrect a lower-priority historical version', { skip, }, () => {
   const otherDistrict = '11111111-1111-4111-8111-000000000201'

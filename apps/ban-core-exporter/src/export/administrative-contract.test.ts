@@ -9,7 +9,7 @@ import type { RawEntity } from './types.js'
 const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
 const fixtures = path.join(spec, 'fixtures/administrative')
 const readFixture = (name: string): RawEntity[] => readFileSync(path.join(fixtures, `${name}.ban-standard.ndjson`), 'utf8')
-  .trim().split('\n').map(line => JSON.parse(line))
+    .trim().split('\n').map(line => JSON.parse(line))
 const body = (rows: RawEntity[]) => rows.slice(1, -1)
 const stateOf = (row: RawEntity) => row.data
 const idOf = (_type: string, state: RawEntity): string => state.id
@@ -81,7 +81,7 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
       for (const row of rows)
         expect(validate(row), ajv.errorsText(validate.errors)).toBe(true)
       const result = spawnSync(process.execPath, [path.join(spec, 'scripts/validate-ban-ndjson.mjs'),
-        path.join(fixtures, `${name}.ban-standard.ndjson`),], { encoding: 'utf8' },)
+          path.join(fixtures, `${name}.ban-standard.ndjson`),], { encoding: 'utf8' },)
       expect(result.status, result.stderr).toBe(0)
     }
   })

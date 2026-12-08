@@ -53,31 +53,31 @@ describe('enqueueDataExportRequest', () => {
   })
 
   it.each(['full', 'diff'] as const)('creates a pending %s status and publishes the export request', async exportType => {
-    const { from, to, ...selection } = params
-    const requestParams = exportType === 'full' ? { ...selection, at: to } : { ...selection, from, to }
-    const result = await enqueueDataExportRequest(exportType, requestParams)
+      const { from, to, ...selection } = params
+      const requestParams = exportType === 'full' ? { ...selection, at: to } : { ...selection, from, to }
+      const result = await enqueueDataExportRequest(exportType, requestParams)
 
-    expect(result).toEqual({
-      token: 'export-token',
-      exportType,
-      status: 'pending',
-    })
-
-    expect(mocks.pgQuery).toHaveBeenCalledTimes(1)
-    expect(mocks.pgQuery).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO ban.job_status'),
-      [
-        'export-token',
-        'pending',
-        'export',
+      expect(result).toEqual({
+        token: 'export-token',
         exportType,
-        'Export request accepted',
-        JSON.stringify({ params: requestParams }),
-        expect.any(Date),
-        expect.any(Date),
-      ],
-    )
-    expect(mocks.publishRabbitMqMessage).toHaveBeenCalledWith(
+        status: 'pending',
+      })
+
+      expect(mocks.pgQuery).toHaveBeenCalledTimes(1)
+      expect(mocks.pgQuery).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO ban.job_status'),
+        [
+          'export-token',
+          'pending',
+          'export',
+          exportType,
+          'Export request accepted',
+          JSON.stringify({ params: requestParams }),
+          expect.any(Date),
+          expect.any(Date),
+        ],
+      )
+      expect(mocks.publishRabbitMqMessage).toHaveBeenCalledWith(
       'exportRequested',
       {
         token: 'export-token',
@@ -85,7 +85,7 @@ describe('enqueueDataExportRequest', () => {
         params: requestParams,
       }
     )
-  },)
+    },)
 
   it('marks the export status as error when RabbitMQ publication fails', async () => {
     const error = new Error('RabbitMQ unavailable')

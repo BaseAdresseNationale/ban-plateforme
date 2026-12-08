@@ -20,8 +20,8 @@ import { banDistrictSchema } from './district.model.js'
 // ----------------
 
 const positionSchema = z.object({
-    type: typePositionsSchema,
-    geometry: banGeometrySchema,
+  type: typePositionsSchema,
+  geometry: banGeometrySchema,
 })
 
 const metaSchema = z.object({
@@ -31,23 +31,23 @@ const metaSchema = z.object({
 })
 
 const genericAddressSchema = z.object({
-    id: banID.default(getUUIDv4),
-    mainCommonToponymID: banID,
-    secondaryCommonToponymIDs: z.array(banID),
-    districtID: banID,
-    labels: z.array(label),
-    number: banNumber,
-    suffix: z.string().optional(),
-    certified: z.boolean(),
-    positions: z.array(positionSchema),
-    meta: metaSchema,
+  id: banID.default(getUUIDv4),
+  mainCommonToponymID: banID,
+  secondaryCommonToponymIDs: z.array(banID),
+  districtID: banID,
+  labels: z.array(label),
+  number: banNumber,
+  suffix: z.string().optional(),
+  certified: z.boolean(),
+  positions: z.array(positionSchema),
+  meta: metaSchema,
 })
 
 const banAddressSchema = genericAddressSchema.extend({
-    mainCommonToponym: banCommonToponymSchema,
-    secondaryCommonToponyms: z.array(banCommonToponymSchema).optional(), // Optional, may be populated
+  mainCommonToponym: banCommonToponymSchema,
+  secondaryCommonToponyms: z.array(banCommonToponymSchema).optional(), // Optional, may be populated
     district: banDistrictSchema,
-    legalityDate: pgDateString,
+  legalityDate: pgDateString,
 })
 
 export const banPgAddressSchema = genericAddressSchema.extend({

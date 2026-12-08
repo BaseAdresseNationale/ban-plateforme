@@ -136,7 +136,7 @@ export function estimateSpace(options, referenceBytes) {
   assert.ok(Number.isSafeInteger(referenceBytes) && referenceBytes > 0, 'Taille de référence indisponible : fournir --estimated-database-gb',)
   const reserve = Math.ceil(options.reserveGb * GB)
   const overhead = options.command === 'backup' ? Math.ceil(referenceBytes * 0.2)
-    : Math.ceil(referenceBytes * options.overheadPercent / 100)
+      : Math.ceil(referenceBytes * options.overheadPercent / 100)
   const required = referenceBytes + overhead + reserve
   assert.ok(Number.isSafeInteger(required), 'Espace requis trop grand pour une estimation exacte en octets',)
   return { referenceBytes, overhead, reserve, required }
@@ -172,10 +172,10 @@ export async function run(options, dependencies = {}) {
   const docker = dependencies.docker ?? dockerCommand
   const print = dependencies.print ?? console.log
   const confirm = dependencies.confirm ?? (async question => {
-    assert.ok(process.stdin.isTTY, 'Entrée non interactive : utiliser --yes après examen du --dry-run',)
-    const reader = createInterface({ input: process.stdin, output: process.stdout })
-    try { return await reader.question(question) } finally { reader.close() }
-  })
+      assert.ok(process.stdin.isTTY, 'Entrée non interactive : utiliser --yes après examen du --dry-run',)
+      const reader = createInterface({ input: process.stdin, output: process.stdout })
+      try { return await reader.question(question) } finally { reader.close() }
+    })
   if (options.help) { print(HELP); return }
   const [container] = JSON.parse(await docker(['inspect', '--type=container', options.container]))
   assert.ok(container?.Id && container.State?.Running, 'Conteneur arrêté ou introuvable')
@@ -185,8 +185,8 @@ export async function run(options, dependencies = {}) {
   // Force le socket local : un PGHOST/PGSERVICE existant ne doit pas viser un autre serveur.
   const connection = [`--host=${options.socketDirectory}`, `--port=${options.port}`, `--username=${options.username}`,]
   const psql = (db, sql) => docker(execWithPgOptions(`-c default_transaction_read_only=on -c statement_timeout=${options.queryTimeoutSeconds * 1000} -c lock_timeout=5000`,
-    'psql', ...connection, `--dbname=${db}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1',
-    '--quiet', '--tuples-only', '--no-align', `--command=${sql}`,), { timeout: (options.queryTimeoutSeconds + 10) * 1000 },)
+        'psql', ...connection, `--dbname=${db}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1',
+        '--quiet', '--tuples-only', '--no-align', `--command=${sql}`,), { timeout: (options.queryTimeoutSeconds + 10) * 1000 },)
   const sqlJson = async (db, sql) => JSON.parse(await psql(db, sql))
   const info = await sqlJson('postgres', `/* ban-tools:identity */ SELECT json_build_object(
     'database',current_database(),'user',current_user,'version',current_setting('server_version_num'),
@@ -265,7 +265,7 @@ export async function run(options, dependencies = {}) {
   if (options.command !== 'check') {
     assert.ok(source || options.estimatedDatabaseGb !== undefined, 'Source absente : fournir une estimation explicite --estimated-database-gb',)
     const referenceBytes = options.estimatedDatabaseGb !== undefined
-      ? Math.ceil(options.estimatedDatabaseGb * GB) : Number(source?.bytes)
+        ? Math.ceil(options.estimatedDatabaseGb * GB) : Number(source?.bytes)
     report.space = estimateSpace(options, referenceBytes)
     print(`Référence données + index : ${formatBytes(referenceBytes)} (${options.estimatedDatabaseGb !== undefined ? 'estimation fournie' : `base ${options.source}`})`,)
     warn('La taille de la base source n’est qu’un repère pour cette archive ; compression, données historiques et structure peuvent différer. Ajuster --estimated-database-gb si nécessaire.',)

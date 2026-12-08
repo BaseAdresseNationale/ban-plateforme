@@ -10,19 +10,19 @@ import {
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
 const banDistrictToBanPgDistrict = ({...districtRaw}: Partial<BanDistrict>): BanPgDistrict => {
-    const parsedDistrict = banPgDistrictSchema.parse(districtRaw)
-    logger.verbose('Parsed district for PG:')
-    logger.dir(parsedDistrict, { depth: null })
+  const parsedDistrict = banPgDistrictSchema.parse(districtRaw)
+  logger.verbose('Parsed district for PG:')
+  logger.dir(parsedDistrict, { depth: null })
 
-    const normalizedDistrict: BanPgDistrict = {
-        ...parsedDistrict,
-        config: {
-            ...parsedDistrict.config,
-            defaultBalLang: parsedDistrict.config?.defaultBalLang === 'fra' ? 'fra' : undefined,
-        },
-    }
+  const normalizedDistrict: BanPgDistrict = {
+    ...parsedDistrict,
+    config: {
+      ...parsedDistrict.config,
+      defaultBalLang: parsedDistrict.config?.defaultBalLang === 'fra' ? 'fra' : undefined,
+    },
+  }
 
-    return normalizedDistrict
+  return normalizedDistrict
 }
 
 export const writeDistrictsInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<BanPgDistrict[]> => {

@@ -75,17 +75,17 @@ before(async () => {
   if (!enabled) return
   // Identité du serveur lue par socket local, indépendamment de PG_URL.
   const local = spawnSync('docker', ['exec', '--env', 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000',
-    'ban_postgres', 'psql', '--host=/var/run/postgresql', '--username=ban_user', '--dbname=postgres', '--no-psqlrc',
-    '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--command', 'SELECT system_identifier FROM pg_control_system();',],
-  { encoding: 'utf8', timeout: 15000 },)
+      'ban_postgres', 'psql', '--host=/var/run/postgresql', '--username=ban_user', '--dbname=postgres', '--no-psqlrc',
+      '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align', '--command', 'SELECT system_identifier FROM pg_control_system();',],
+    { encoding: 'utf8', timeout: 15000 },)
   assert.ok(!local.error && local.status === 0, 'Serveur Docker local indisponible')
   cluster = local.stdout.trim(); assert.match(cluster, /^\d+$/)
   // Toutes les cibles doivent être neuves avant toute écriture sur l’une d’elles.
   for (const database of targets) await withClient(database, async client => {
-    const { rows: [state], } = await client.query(`SELECT count(*)::int AS objects FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      const { rows: [state], } = await client.query(`SELECT count(*)::int AS objects FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema'`)
-    assert.equal(state.objects, 0, `${database} doit être neuve ; aucun nettoyage automatique`)
-  })
+      assert.equal(state.objects, 0, `${database} doit être neuve ; aucun nettoyage automatique`)
+    })
   const base = path.join(root, 'working/prisma-migration-tests')
   fs.mkdirSync(base, { recursive: true, mode: 0o700 })
   reportDirectory = fs.mkdtempSync(path.join(base, 'run-')); fs.chmodSync(reportDirectory, 0o700)
@@ -143,8 +143,8 @@ async function seedFixture(client) {
 async function qualifyExports(client, seeded = false) {
   if (!seeded) {
     for (const mode of ['snapshot', 'diff']) for (const type of Object.keys(selectors)) {
-      assert.deepEqual(await ndjson(client, mode, type), [], `${mode}/${type} vide`)
-    }
+        assert.deepEqual(await ndjson(client, mode, type), [], `${mode}/${type} vide`)
+      }
     await seedFixture(client)
   }
   for (const [type, count] of [['district', 1], ['common_toponym', 2], ['address', 3],]) {
@@ -166,8 +166,8 @@ async function qualifyExports(client, seeded = false) {
     `NULL::uuid[],ARRAY['${syntheticIds.toponym}']::uuid[],ARRAY['${syntheticIds.district}']::uuid[],ARRAY['96']::text[]`,)
   assert.deepEqual(selected, changes)
   for (const mode of ['snapshot', 'diff']) for (const type of Object.keys(selectors)) {
-    assert.deepEqual(await ndjson(client, mode, type, selectors[type].replace("'96'", "'99'")), [], `${mode}/${type} département absent`,)
-  }
+      assert.deepEqual(await ndjson(client, mode, type, selectors[type].replace("'96'", "'99'")), [], `${mode}/${type} département absent`,)
+    }
 }
 
 async function legacyState(client) {
@@ -200,9 +200,9 @@ async function installHistoricalChain(database) {
   const definitions = new Map([...support.matchAll(/CREATE OR REPLACE FUNCTION ban\.(\w+)\([\s\S]*?\bAS\s+(\$\w*\$)[\s\S]*?\2\s*;/g,),]
     .map(match => [match[1], match[0]]),)
   const helpers = ['export_line_meta', 'merge_export_line_meta', 'snapshot_district_cog'].map(name => {
-    const definition = definitions.get(name)
-    assert.ok(definition, name); return definition
-  }).join('\n')
+      const definition = definitions.get(name)
+      assert.ok(definition, name); return definition
+    }).join('\n')
   await withClient(database, client => client.query(helpers))
   for (const migration of reference.historicalMigrations.slice(6)) copy(migration)
   prisma(database, 'deploy', undefined, configuration)
@@ -225,12 +225,12 @@ const scenarios = [
   'Prisma deploy after thirteen installed migrations: add only the DIFF cache and preserve the existing registry and data',
 ]
 for (const [index, database] of targets.entries()) test(scenarios[index], { skip: !enabled }, async () => {
-  const startedAt = new Date().toISOString()
-  let historical
-  if (index === 1) {
-    const baseline = fs.readFileSync(path.join(migrationRoot, '0000_baseline/migration.sql'), 'utf8',)
-    await withClient(database, async client => {
-      await client.query(`BEGIN; SET LOCAL search_path=ban,public; ${baseline}
+    const startedAt = new Date().toISOString()
+    let historical
+    if (index === 1) {
+      const baseline = fs.readFileSync(path.join(migrationRoot, '0000_baseline/migration.sql'), 'utf8',)
+      await withClient(database, async client => {
+        await client.query(`BEGIN; SET LOCAL search_path=ban,public; ${baseline}
         DROP INDEX ban.address_h_range_validity_idx;
         INSERT INTO ban.district VALUES ('22222222-2222-4222-8222-222222222222',ARRAY[]::jsonb[],now(),'{}','{"insee":{"cog":"98001"}}',tstzrange(now(),NULL),true);
         CREATE TABLE public.migration_test_sentinel (id integer PRIMARY KEY);
@@ -238,50 +238,50 @@ for (const [index, database] of targets.entries()) test(scenarios[index], { skip
         CREATE FUNCTION public.migration_test_trigger() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
         CREATE TRIGGER migration_test_guard BEFORE UPDATE ON public.migration_test_sentinel FOR EACH ROW EXECUTE FUNCTION public.migration_test_trigger();
         COMMIT;`)
+      })
+      prisma(database, 'resolve', '0000_baseline')
+    }
+    if (index === 2) historical = await installHistoricalChain(database)
+    if (index === 3) {
+      const directory = path.join(reportDirectory, 'before-diff-cache')
+      fs.mkdirSync(path.join(directory, 'migrations'), {recursive: true})
+      const configuration = path.join(directory, 'prisma.config.ts')
+      fs.writeFileSync(configuration, `import {defineConfig,env} from 'prisma/config';\nexport default defineConfig({schema:${JSON.stringify(path.join(root, 'packages/prisma-client/prisma/schema.prisma'))},migrations:{path:'./migrations'},datasource:{url:env('PG_URL')}});\n`, {mode: 0o600},)
+      for (const name of migrations.slice(0, -1)) {
+        fs.mkdirSync(path.join(directory, 'migrations', name))
+        fs.copyFileSync(path.join(migrationRoot, name, 'migration.sql'), path.join(directory, 'migrations', name, 'migration.sql'),)
+      }
+      prisma(database, 'deploy', undefined, configuration)
+      historical = await withClient(database, async client => {
+        await seedFixture(client);return legacyState(client)
+      })
+      assert.equal(historical.registry.length, 13)
+    }
+    prisma(database, 'deploy')
+    const evidence = await withClient(database, async client => {
+      const installed = await verifyInstallation(client)
+      await qualifyExports(client, index >= 2)
+      if (index === 1) {
+        assert.equal((await client.query('SELECT id FROM public.migration_test_sentinel')).rows[0].id, 42,)
+        assert.equal((await client.query("SELECT tgenabled FROM pg_trigger WHERE tgname='migration_test_guard'",)).rows[0].tgenabled, 'O',)
+        assert.equal((await client.query("SELECT count(*)::int AS n FROM ban.district WHERE id='22222222-2222-4222-8222-222222222222'",)).rows[0].n, 1,)
+      }
+      if (historical) {
+        const after = await legacyState(client)
+        assert.deepEqual(after.registry.filter(r => historical.registry.some(m => m.migration_name === r.migration_name),), historical.registry,)
+        assert.deepEqual(after.data, historical.data)
+        const changedWrappers = index === 3 ? ['diff_common_toponym_ndjson', 'diff_address_ndjson']
+            : ['snapshot_district_ndjson', 'diff_district_ndjson', 'diff_common_toponym_ndjson', 'diff_address_ndjson',]
+        assert.deepEqual(after.functions.filter(f => !changedWrappers.includes(f.name)), historical.functions.filter(f => !changedWrappers.includes(f.name)),)
+      }
+      return installed
     })
-    prisma(database, 'resolve', '0000_baseline')
-  }
-  if (index === 2) historical = await installHistoricalChain(database)
-  if (index === 3) {
-    const directory = path.join(reportDirectory, 'before-diff-cache')
-    fs.mkdirSync(path.join(directory, 'migrations'), {recursive: true})
-    const configuration = path.join(directory, 'prisma.config.ts')
-    fs.writeFileSync(configuration, `import {defineConfig,env} from 'prisma/config';\nexport default defineConfig({schema:${JSON.stringify(path.join(root, 'packages/prisma-client/prisma/schema.prisma'))},migrations:{path:'./migrations'},datasource:{url:env('PG_URL')}});\n`, {mode: 0o600},)
-    for (const name of migrations.slice(0, -1)) {
-      fs.mkdirSync(path.join(directory, 'migrations', name))
-      fs.copyFileSync(path.join(migrationRoot, name, 'migration.sql'), path.join(directory, 'migrations', name, 'migration.sql'),)
-    }
-    prisma(database, 'deploy', undefined, configuration)
-    historical = await withClient(database, async client => {
-      await seedFixture(client);return legacyState(client)
-    })
-    assert.equal(historical.registry.length, 13)
-  }
-  prisma(database, 'deploy')
-  const evidence = await withClient(database, async client => {
-    const installed = await verifyInstallation(client)
-    await qualifyExports(client, index >= 2)
-    if (index === 1) {
-      assert.equal((await client.query('SELECT id FROM public.migration_test_sentinel')).rows[0].id, 42,)
-      assert.equal((await client.query("SELECT tgenabled FROM pg_trigger WHERE tgname='migration_test_guard'",)).rows[0].tgenabled, 'O',)
-      assert.equal((await client.query("SELECT count(*)::int AS n FROM ban.district WHERE id='22222222-2222-4222-8222-222222222222'",)).rows[0].n, 1,)
-    }
-    if (historical) {
-      const after = await legacyState(client)
-      assert.deepEqual(after.registry.filter(r => historical.registry.some(m => m.migration_name === r.migration_name),), historical.registry,)
-      assert.deepEqual(after.data, historical.data)
-      const changedWrappers = index === 3 ? ['diff_common_toponym_ndjson', 'diff_address_ndjson']
-        : ['snapshot_district_ndjson', 'diff_district_ndjson', 'diff_common_toponym_ndjson', 'diff_address_ndjson',]
-      assert.deepEqual(after.functions.filter(f => !changedWrappers.includes(f.name)), historical.functions.filter(f => !changedWrappers.includes(f.name)),)
-    }
-    return installed
-  })
   // Une deuxième commande deploy ne doit modifier aucune définition ni empreinte.
   const again = spawnSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy', '--config', config],
     { cwd: root, env: { ...process.env, PG_URL: urlFor(database) }, encoding: 'utf8', timeout: 120000, })
-  assert.ok(!again.error && again.status === 0, 'Deuxième deploy en échec')
-  assert.deepEqual(await withClient(database, verifyInstallation), evidence)
-  fs.writeFileSync(path.join(reportDirectory, `${database}.json`), JSON.stringify({ database, startedAt,
-    finishedAt: new Date().toISOString(), status: 'success', ...(historical ? { historicalRegistryPreserved: true,
-      historicalDataPreserved: true, optimizedFunctionsPreserved: true, } : {}), ...evidence, }, null, 2,) + '\n', { mode: 0o600, flag: 'wx' },)
-})
+    assert.ok(!again.error && again.status === 0, 'Deuxième deploy en échec')
+    assert.deepEqual(await withClient(database, verifyInstallation), evidence)
+    fs.writeFileSync(path.join(reportDirectory, `${database}.json`), JSON.stringify({ database, startedAt,
+          finishedAt: new Date().toISOString(), status: 'success', ...(historical ? { historicalRegistryPreserved: true,
+                historicalDataPreserved: true, optimizedFunctionsPreserved: true, } : {}), ...evidence, }, null, 2,) + '\n', { mode: 0o600, flag: 'wx' },)
+  })

@@ -25,18 +25,18 @@ const call = (fn, period, filter) => `ban.${fn}('${period[0]}'::timestamptz,'${p
 const read = call => `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${call} r;`
 
 for (const [periodName, period] of Object.entries(periods)) for (const [filterName, filter] of Object.entries(filters)) {
-  test(`${periodName}/${filterName}: exact function and NDJSON equivalence`, { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1', }, () => {
-    const select = read(call('diff_address', period, filter)) + read(call('diff_address_ndjson', period, filter))
-    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
-    assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
-    if (filterName === 'department' && periodName === 'changes') {
-      assert.deepEqual(result[2].map(r => r.event).sort(), ['created', 'disabled', 'updated'])
-      const update = result[2].find(r => r.event === 'updated')
-      assert.equal(update.datas[0].number, 55); assert.equal(update.datas[1].number, 5)
-    }
-    if (periodName === 'stable' || filterName.startsWith('absent')) assert.equal(result[2].length, 0)
-  })
-}
+    test(`${periodName}/${filterName}: exact function and NDJSON equivalence`, { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1', }, () => {
+      const select = read(call('diff_address', period, filter)) + read(call('diff_address_ndjson', period, filter))
+      const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
+      assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
+      if (filterName === 'department' && periodName === 'changes') {
+        assert.deepEqual(result[2].map(r => r.event).sort(), ['created', 'disabled', 'updated'])
+        const update = result[2].find(r => r.event === 'updated')
+        assert.equal(update.datas[0].number, 55); assert.equal(update.datas[1].number, 5)
+      }
+      if (periodName === 'stable' || filterName.startsWith('absent')) assert.equal(result[2].length, 0)
+    })
+  }
 
 test('rollback restores original definition and triggers/constraints remain valid', { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1', }, () => {
   const inspect = `SELECT json_build_object('definition',pg_get_functiondef('ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure),

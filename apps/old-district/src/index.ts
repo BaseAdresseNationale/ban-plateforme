@@ -22,13 +22,13 @@ async function main() {
     subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
 
       const oldDistricts = await Promise.all(content.rows.map(async (row: any) => {
-        if (!row.long || !row.lat) return null
-        const { communeAncienne } = await gazetteer.find({ lon: row.long, lat: row.lat }) || {}
-        return {
-          old_district_name: communeAncienne?.nom || undefined,
-          old_district_code: communeAncienne?.code || undefined,
-        }
-      }),)
+          if (!row.long || !row.lat) return null
+          const { communeAncienne } = await gazetteer.find({ lon: row.long, lat: row.lat }) || {}
+          return {
+            old_district_name: communeAncienne?.nom || undefined,
+            old_district_code: communeAncienne?.code || undefined,
+          }
+        }),)
 
       const enriched = {
         ...content,

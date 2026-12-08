@@ -19,11 +19,11 @@ const addressReference = fs.readFileSync(new URL('../prisma/migrations/0008_opti
   .match(/AS \$\$([\s\S]*?)\$\$/)[1]
 function read(query) {
   const result = spawnSync('docker', ['exec', '-i', 'ban_postgres', 'psql', '--username=ban_user',
-    `--dbname=${target}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-',], {
-    input: `BEGIN READ ONLY; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='30s';
+      `--dbname=${target}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-',], {
+      input: `BEGIN READ ONLY; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='30s';
       DO $$ BEGIN IF current_database()<>'${target}' THEN RAISE EXCEPTION 'Wrong candidate'; END IF; END $$;
       ${query}\nROLLBACK;`, encoding: 'utf8', timeout: 45000, maxBuffer: 16 * 1024 * 1024,
-  },)
+    },)
   if (result.error || result.status !== 0) throw new Error(result.stderr || result.error?.message || 'Candidate query failed')
   return JSON.parse(result.stdout.trim())
 }
@@ -34,7 +34,7 @@ const inspect = () => ({ catalog: read(catalogQuery), migrations: read(migration
 const parameters = selection => ({ as_of: `${literal(at)}::timestamptz`, ids: uuidArray(selection),
   common_toponym_ids: 'NULL::uuid[]', district_ids: 'NULL::uuid[]', departements: "ARRAY['31']::text[]", })
 const inline = (body, params) => body.replace(/--[^\n]*/g, '')
-  .replace(/\b(as_of|ids|common_toponym_ids|district_ids|departements)\b/g, key => `(${params[key]})`,).trim().replace(/;$/, '')
+    .replace(/\b(as_of|ids|common_toponym_ids|district_ids|departements)\b/g, key => `(${params[key]})`,).trim().replace(/;$/, '')
 const plan = query => read(`EXPLAIN (FORMAT JSON) ${query};`)[0]
 const executePlan = query => read(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query};`)[0]
 const rows = query => read(`SELECT COALESCE(json_agg(r.line ORDER BY r.line),'[]'::json) FROM (${query}) r(line);`)
@@ -83,7 +83,7 @@ try {
         sourceParams.district_ids, sourceParams.departements,].join(',')
       const oldSource = `ban.snapshot_${table}(${sourceArguments})`
       const newSource = table === 'common_toponym'
-        ? `(${inline(proposed.get('snapshot_common_toponym').body, sourceParams)})` : oldSource
+          ? `(${inline(proposed.get('snapshot_common_toponym').body, sourceParams)})` : oldSource
       const sourceCall = new RegExp(`ban\\.snapshot_${table}\\(as_of, ids, ${table === 'address' ? 'common_toponym_ids, ' : ''}district_ids, departements\\) t`,)
       const render = (definition, source) => {
         assert.ok(sourceCall.test(definition.body))
@@ -107,7 +107,7 @@ try {
         originalPlan: oldExecution.Plan, proposedPlan: newExecution.Plan, })
       delete report.pendingCase
       console.log(JSON.stringify({ table, mode, count: newRows.length,
-        originalMs: oldExecution['Execution Time'], proposedMs: newExecution['Execution Time'], }),)
+          originalMs: oldExecution['Execution Time'], proposedMs: newExecution['Execution Time'], }),)
     }
   }
   // Execute only the proposed departmental toponym SELECT, with a 30-second cap.

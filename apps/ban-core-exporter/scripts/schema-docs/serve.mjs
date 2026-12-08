@@ -28,6 +28,6 @@ createServer(async (request, response) => {
     response.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'}).end('Page introuvable')
   }
 }).listen(port, '127.0.0.1', () => console.log(`Documentation BAN : http://127.0.0.1:${port}\nCtrl+C pour arrêter.`),).on('error', error => {
-  console.error(error.code === 'EADDRINUSE' ? `Le port ${port} est occupé. Utiliser DOCS_PORT=4179 pnpm run docs:preview.` : error.message,)
-  process.exitCode = 1
-})
+    console.error(error.code === 'EADDRINUSE' ? `Le port ${port} est occupé. Utiliser DOCS_PORT=4179 pnpm run docs:preview.` : error.message,)
+    process.exitCode = 1
+  })

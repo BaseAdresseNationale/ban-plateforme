@@ -32,21 +32,21 @@ describe('getDataExportStatus', () => {
     const key = 'exports/2026-01/full--dep-33--2026-01-31--export-token.ndjson'
     mocks.pgQuery.mockResolvedValue({
       rows: [{
-        id: 'export-token',
-        status: 'success',
-        jobType: 'full',
-        count: 42,
-        message: 'Export file generated',
-        report: {
-          output: {
-            storage: 's3',
-            bucket: 'ban-exports',
-            key,
+          id: 'export-token',
+          status: 'success',
+          jobType: 'full',
+          count: 42,
+          message: 'Export file generated',
+          report: {
+            output: {
+              storage: 's3',
+              bucket: 'ban-exports',
+              key,
+            },
           },
-        },
-        createdAt,
-        updatedAt,
-      },],
+          createdAt,
+          updatedAt,
+        },],
     })
 
     await expect(getDataExportStatus('export-token')).resolves.toEqual({

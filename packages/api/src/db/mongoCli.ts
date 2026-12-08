@@ -13,9 +13,9 @@ await mongoClient.connect()
 export const mongoDb = mongoClient.db(mongoDbName)
 
 export const mongoCollections = {
-districts: mongoDb.collection('districts'),
-commonToponyms: mongoDb.collection('commonToponyms'),
-addresses: mongoDb.collection('addresses'),
+  districts: mongoDb.collection('districts'),
+  commonToponyms: mongoDb.collection('commonToponyms'),
+  addresses: mongoDb.collection('addresses'),
 }
 
 export default mongoDb
