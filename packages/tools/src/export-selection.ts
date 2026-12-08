@@ -44,11 +44,11 @@ export const normalizeExportSelection = (exportType: 'full' | 'diff', input: unk
   }, 0)
   if (count > EXPORT_FILTER_LIMITS.totalUuids) throw new Error('UUID filters exceed 2000 combined entries')
   const filters = Object.fromEntries(uuidKeys.map(key => {
-    const list = raw[key] as unknown[] | null | undefined
-    if ((list === null || list === undefined)) return [key, null]
-    if (list.some(v => typeof v !== 'string' || !uuid.test(v))) throw new Error(`${key} contains an invalid UUID`)
-    return [key, [...new Set((list as string[]).map(v => v.toLowerCase()))]]
-  }),) as Pick<ExportSelection, typeof uuidKeys[number]>
+      const list = raw[key] as unknown[] | null | undefined
+      if ((list === null || list === undefined)) return [key, null]
+      if (list.some(v => typeof v !== 'string' || !uuid.test(v))) throw new Error(`${key} contains an invalid UUID`)
+      return [key, [...new Set((list as string[]).map(v => v.toLowerCase()))]]
+    }),) as Pick<ExportSelection, typeof uuidKeys[number]>
   const selection: ExportSelection = {
     dataTypes: [...new Set(raw.dataTypes.length ? raw.dataTypes : dataTypes)],
     departements: [...new Set(raw.departements)], ...filters, }

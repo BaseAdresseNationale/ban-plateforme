@@ -19,11 +19,11 @@ const literal = value => `'${String(value).replaceAll("'", "''")}'`
 const uuidArray = values => values === null ? 'NULL::uuid[]' : `ARRAY[${values.map(literal).join(',')}]::uuid[]`
 function read(query) {
   const result = spawnSync('docker', ['exec', '-i', 'ban_postgres', 'psql', '--username=ban_user',
-    `--dbname=${target}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-',], {
-    input: `BEGIN READ ONLY; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='30s';
+      `--dbname=${target}`, '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-',], {
+      input: `BEGIN READ ONLY; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='30s';
     DO $$ BEGIN IF current_database()<>'${target}' THEN RAISE EXCEPTION 'Wrong candidate'; END IF; END $$;
     ${query}\n;\nROLLBACK;`, encoding: 'utf8', timeout: 45000, maxBuffer: 16 * 1024 * 1024,
-  },)
+    },)
   if (result.error || result.status !== 0) throw new Error(result.stderr || result.error?.message || 'Candidate query failed')
   return JSON.parse(result.stdout.trim())
 }

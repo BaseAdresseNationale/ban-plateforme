@@ -20,9 +20,9 @@ describe('DiffOrderBuffer', () => {
     })
 
     expect(written.map(line => {
-      const value = JSON.parse(line)
-      return `${value.event}:${value.type}`
-    }),).toEqual([
+        const value = JSON.parse(line)
+        return `${value.event}:${value.type}`
+      }),).toEqual([
       'created:district', 'created:toponym', 'updated:address',
       'disabled:address', 'disabled:toponym', 'disabled:district',
     ])

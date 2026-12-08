@@ -48,11 +48,11 @@ vi.mock('pg-cursor', () => ({
       this.rows = [
         {
           [isDiff ? 'diff_district_ndjson' : 'snapshot_district_ndjson']: JSON.stringify(isDiff ? {
-            event: 'updated', type: 'district', nodeKey: `DISTRICT:::${district.id}`,
-            datas: [{ ...district, integratedAt: '2026-01-16T00:00:00.000Z' }, district],
-          } : {
-            type: 'district', nodeKey: `DISTRICT:::${district.id}`, data: district,
-          },),
+                  event: 'updated', type: 'district', nodeKey: `DISTRICT:::${district.id}`,
+                  datas: [{ ...district, integratedAt: '2026-01-16T00:00:00.000Z' }, district],
+                } : {
+                  type: 'district', nodeKey: `DISTRICT:::${district.id}`, data: district,
+                },),
         },
       ]
       if (mocks.empty) this.rows = []
@@ -109,9 +109,9 @@ describe('generateLocalExportFile', () => {
 
   it('rejects invalid selections before connecting or creating an output file', async () => {
     await expect(generateLocalExportFile('invalid', 'full', {
-      dataTypes: ['unknown'], departements: ['31'], at: '2026-06-01',
-      address_ids: null, common_toponym_ids: null, district_ids: null,
-    }),).rejects.toThrow('Invalid dataTypes')
+        dataTypes: ['unknown'], departements: ['31'], at: '2026-06-01',
+        address_ids: null, common_toponym_ids: null, district_ids: null,
+      }),).rejects.toThrow('Invalid dataTypes')
     expect(mocks.connect).not.toHaveBeenCalled()
     await expect(readFile(getExportOutputDir(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
@@ -138,9 +138,9 @@ describe('generateLocalExportFile', () => {
     it(`rejects a missing structure for ${type}, not a successful empty export`, async () => {
       mocks.schemaError = true
       await expect(generateLocalExportFile('missing',type,{ dataTypes: ['district'], departements: ['99'],
-        address_ids: null, common_toponym_ids: null, district_ids: null,
-        ...(type === 'full' ? { at: '2026-01-01T00:00:00Z' } : { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' }),
-      }),).rejects.toThrow('does not exist')
+          address_ids: null, common_toponym_ids: null, district_ids: null,
+          ...(type === 'full' ? { at: '2026-01-01T00:00:00Z' } : { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' }),
+        }),).rejects.toThrow('does not exist')
       expect(release).toHaveBeenCalledOnce()
     })
   }
@@ -163,13 +163,13 @@ describe('generateLocalExportFile', () => {
       'full',
       {
 
-        dataTypes: ['district'],
-        departements: ['33'],
-        address_ids: null,
-        common_toponym_ids: null,
-        district_ids: null,
-        at: '2026-01-31T00:00:00.000Z',
-      }
+      dataTypes: ['district'],
+      departements: ['33'],
+      address_ids: null,
+      common_toponym_ids: null,
+      district_ids: null,
+      at: '2026-01-31T00:00:00.000Z',
+    }
     )
 
     expect(path.basename(result.filePath)).toBe('full--dep-33--2026-01-31T01-00-00+0100--export-token.ndjson',)
@@ -220,14 +220,14 @@ describe('generateLocalExportFile', () => {
       'diff',
       {
 
-        dataTypes: ['district'],
-        departements: ['33'],
-        address_ids: null,
-        common_toponym_ids: null,
-        district_ids: null,
-        from: '2026-01-01T00:00:00.000Z',
-        to: '2026-02-01T00:00:00.000Z',
-      }
+      dataTypes: ['district'],
+      departements: ['33'],
+      address_ids: null,
+      common_toponym_ids: null,
+      district_ids: null,
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-02-01T00:00:00.000Z',
+    }
     )
 
     const lines = (await readFile(result.filePath, 'utf8'))
@@ -255,9 +255,9 @@ describe('generateLocalExportFile', () => {
       const streamExport = storage.streamExport
       vi.spyOn(storage, 'streamExport').mockImplementationOnce((selection, produce, config) =>
         streamExport(selection, (output, signal) => {
-          failDestination = () => { output.destroy(new Error('destination failed')) }
-          return produce(output, signal)
-        }, config,),)
+            failDestination = () => { output.destroy(new Error('destination failed')) }
+            return produce(output, signal)
+          }, config,),)
 
       const generation = generateExport('cancel', 'full', params, { storage: 'local' })
       const rejected = expect(generation).rejects.toThrow('destination failed')

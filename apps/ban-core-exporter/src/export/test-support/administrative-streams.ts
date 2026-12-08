@@ -29,16 +29,16 @@ export const buildAdministrativeStreams = async () => {
       const rows = plan.rows.filter((line: DataLine) => line.type === type)
         .map(line => ({ candidate: JSON.stringify(line) }))
       const cursor = { read: (_size: number, callback: (error: Error | null, batch: typeof rows) => void) => {
-        callback(null, rows.splice(0))
-      }, }
+          callback(null, rows.splice(0))
+        }, }
       const stats = await streamCursorData({
         cursor: cursor as Parameters<typeof streamCursorData>[0]['cursor'], fetchSize: 500,
         dataName: 'candidate', output: buffer ?? output,
         banFormatter: plan.type === 'diff' ? getDiffObjLine : getSnapshotObjLine,
       })
       counters[type] = plan.type === 'diff'
-        ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
-        : stats
+          ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
+          : stats
     }
     if (buffer) await buffer.flush(output)
     const ending = JSON.parse(getBanStandardEndLine(counters))

@@ -18,9 +18,9 @@ if (enabled) {
     payload = { format: 'ban-fixture-96-v1', department: '96', schema, tables: structuredClone(rows), excluded_dependencies: { actions: 0, certificates: 0 }, }
     // Non-zero microseconds expose accidental millisecond rounding.
     for (const table of TABLES) for (const row of payload.tables[table]) {
-      row.updateDate = row.updateDate.replace('00Z', '00.123456Z')
-      row.range_validity = row.range_validity.replaceAll('00Z', '00.123456Z')
-    }
+        row.updateDate = row.updateDate.replace('00Z', '00.123456Z')
+        row.range_validity = row.range_validity.replaceAll('00Z', '00.123456Z')
+      }
   }
 }
 const variables = extra => ({ TARGET_DATABASE: target, ...extra })
@@ -57,12 +57,12 @@ for (const [name, settings, delta] of [
   ['negative shift', { SHIFT_SECONDS: '-3600.000001' }, "interval '-3600.000001 seconds'"],
   ['anchor', { ANCHOR_TIMESTAMP: '2027-01-15T12:00:00.123456Z' }, `'2027-01-15T12:00:00.123456Z'::timestamptz - ${latest}`,],
 ]) test(name, { skip: !enabled }, () => {
-  const before = state()
-  assert.deepEqual(before.counts, TABLES.map(() => 0), 'Use a new, empty isolated fixture test database',)
-  const result = sql(target, render(payload).replace(final, independentCheck(delta)), { variables: variables(settings), })
-  assert.deepEqual(jsonLines(result)[0].counts, TABLES.map(t => payload.tables[t].length),)
-  assert.deepEqual(state(), before, 'Successful import checks are rolled back to preserve an empty test database',)
-})
+    const before = state()
+    assert.deepEqual(before.counts, TABLES.map(() => 0), 'Use a new, empty isolated fixture test database',)
+    const result = sql(target, render(payload).replace(final, independentCheck(delta)), { variables: variables(settings), })
+    assert.deepEqual(jsonLines(result)[0].counts, TABLES.map(t => payload.tables[t].length),)
+    assert.deepEqual(state(), before, 'Successful import checks are rolled back to preserve an empty test database',)
+  })
 
 test('failure after disabling all three triggers rolls back data and trigger state', { skip: !enabled, }, () => {
   const before = state()

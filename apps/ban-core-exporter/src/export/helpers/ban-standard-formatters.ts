@@ -7,8 +7,8 @@ const asRecord = (value: unknown): RawEntity => (
 const optional = (key: string, value: unknown) => (value === null || value === undefined) ? {} : { [key]: value }
 
 const postalCodes = (value: unknown) => Array.isArray(value)
-  ? value.filter((item): item is string => typeof item === 'string')
-  : typeof value === 'string' ? [value] : []
+    ? value.filter((item): item is string => typeof item === 'string')
+    : typeof value === 'string' ? [value] : []
 
 /** Serializes an entity according to the FULL/DIFF v0.4 contract. */
 export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): RawEntity => {
@@ -25,10 +25,10 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
     : []
   if (header.type !== 'address' && labels.length === 0) throw new Error(`No populated label for ${header.type} ${raw.id ?? '(missing id)'}`)
   const source = typeof rawMeta.source === 'string'
-    ? rawMeta.source
-    : Array.isArray(raw.sources) && typeof raw.sources[0] === 'string'
-      ? raw.sources[0]
-      : 'assemblage'
+      ? rawMeta.source
+      : Array.isArray(raw.sources) && typeof raw.sources[0] === 'string'
+        ? raw.sources[0]
+        : 'assemblage'
   const base = {
     id: raw.id,
     labels,
@@ -40,12 +40,12 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
       insee: { cog: insee.cog ?? headerInsee.cog },
       source,
       ...(Object.keys(interop).length > 0 || bal.cleInterop || ban.cleInteropBAN ? {
-        interop: {
-          ...optional('balProvidedKey', interop.balProvidedKey ?? bal.cleInterop),
-          ...optional('banComputedKey', interop.banComputedKey ?? ban.cleInteropBAN),
-          ...optional('legacyCsvId', interop.legacyCsvId),
-        },
-      } : {}),
+            interop: {
+              ...optional('balProvidedKey', interop.balProvidedKey ?? bal.cleInterop),
+              ...optional('banComputedKey', interop.banComputedKey ?? ban.cleInteropBAN),
+              ...optional('legacyCsvId', interop.legacyCsvId),
+            },
+          } : {}),
     },
     ...optional('historicalDistrictID', raw.historicalDistrictID),
     ...optional('historicalInseeCode', raw.historicalInseeCode),
@@ -53,10 +53,10 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
 
   if (header.type === 'district') return base
   if (header.type === 'toponym') return {
-    ...base,
-    districtID: raw.districtID,
-    geometry: raw.geometry,
-  }
+      ...base,
+      districtID: raw.districtID,
+      geometry: raw.geometry,
+    }
 
   return {
     ...base,
@@ -73,8 +73,8 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
 
 export const banStandardFormatters = Object.fromEntries(
   (['district', 'toponym', 'address'] as DataType[]).map(type => [type, {
-    converter: toBanStandardEntity,
-    formater: (_header: NdjsonHeader, raw: RawEntity) => raw,
-    excludedKeysOfCompare: ['updatedAt', 'meta.interop.banComputedKey'],
-  },]),
+      converter: toBanStandardEntity,
+      formater: (_header: NdjsonHeader, raw: RawEntity) => raw,
+      excludedKeysOfCompare: ['updatedAt', 'meta.interop.banComputedKey'],
+    },]),
 )

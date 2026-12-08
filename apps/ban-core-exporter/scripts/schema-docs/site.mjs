@@ -16,11 +16,11 @@ const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<
 export function render(markdown) {
   let heading = 0
   return new Marked({renderer: {
-    heading({tokens, depth}) {
+      heading({tokens, depth}) {
       // Stable across languages; JSON Schema anchors additionally use pointers.
       return `<h${depth} id="heading-${++heading}">${this.parser.parseInline(tokens)}</h${depth}>\n`
-    },
-  },}).parse(markdown)
+      },
+    },}).parse(markdown)
 }
 
 export function layout(language, title, markdown, current, {native = false, schema = false} = {},) {

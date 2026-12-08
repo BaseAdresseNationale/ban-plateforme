@@ -46,51 +46,51 @@ try {
   assert.equal(Number(identity.addresses),target === 'ban_fixture_validation_tmp' ? 0 : 4)
   fs.mkdirSync(output,{mode:0o700})
   const scenarios = target === 'ban_fixture_validation_tmp' ? [['empty database',{}]] : [
-    ['missing department',{departements:['99']}],
-    ['missing UUID',{dataTypes:['address'],address_ids:['11111111-1111-4111-8111-000000000099']},],
-    ['stable period',{}], ['before creation',{before:true}],
-  ]
+          ['missing department',{departements:['99']}],
+          ['missing UUID',{dataTypes:['address'],address_ids:['11111111-1111-4111-8111-000000000099']},],
+          ['stable period',{}], ['before creation',{before:true}],
+        ]
   for (const [name, extra] of scenarios as [string,any][]) for (const type of ['full','diff'] as const) {
-    if (name === 'stable period' && type === 'full') continue
-    await check(`${name}/${type}`,async () => {
-      const {before,...selection} = extra
-      const from = before ? '2025-10-01T00:00:00.123456Z':'2026-04-01T00:00:00.123456Z'
-      const to = before ? '2025-10-02T00:00:00.123457Z':'2026-04-02T00:00:00.123457Z'
-      const result = await generateLocalExportFile(`empty-${++token}`,type,{...base,...selection,
-        ...(type === 'full' ? {at:to}:{from,to}),})
-      const lines = fs.readFileSync(result.filePath,'utf8').trim().split('\n').map(line=>JSON.parse(line))
-      assert.equal(lines.length,2); assert.equal(result.stats.count,0)
-      const ajv = new Ajv2020({ strict:false, formats: {
-        'date-time':(v:string)=>Number.isFinite(Date.parse(v)),
-        uuid:(v:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v),
-      },})
-      const read = (suffix:string)=>JSON.parse(fs.readFileSync(path.join(spec,'schemas',`ban-standard-${suffix}-v0.4.schema.json`),'utf8',),)
-      ajv.addSchema(read('definitions'))
-      const validate = ajv.compile(read(type))
-      for (const row of lines) assert.ok(validate(row),ajv.errorsText(validate.errors))
-      const semantic = spawnSync(process.execPath,[path.join(spec,'scripts/validate-ban-ndjson.mjs'),result.filePath],{encoding:'utf8'},)
-      assert.equal(semantic.status,0,semantic.stderr)
-      return {count:0,schema:'v0.4',semantic:'validated',file:path.basename(result.filePath),}
-    })
-  }
+      if (name === 'stable period' && type === 'full') continue
+      await check(`${name}/${type}`,async () => {
+        const {before,...selection} = extra
+        const from = before ? '2025-10-01T00:00:00.123456Z':'2026-04-01T00:00:00.123456Z'
+        const to = before ? '2025-10-02T00:00:00.123457Z':'2026-04-02T00:00:00.123457Z'
+        const result = await generateLocalExportFile(`empty-${++token}`,type,{...base,...selection,
+          ...(type === 'full' ? {at:to}:{from,to}),})
+        const lines = fs.readFileSync(result.filePath,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+        assert.equal(lines.length,2); assert.equal(result.stats.count,0)
+        const ajv = new Ajv2020({ strict:false, formats: {
+            'date-time':(v:string)=>Number.isFinite(Date.parse(v)),
+            uuid:(v:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v),
+          },})
+        const read = (suffix:string)=>JSON.parse(fs.readFileSync(path.join(spec,'schemas',`ban-standard-${suffix}-v0.4.schema.json`),'utf8',),)
+        ajv.addSchema(read('definitions'))
+        const validate = ajv.compile(read(type))
+        for (const row of lines) assert.ok(validate(row),ajv.errorsText(validate.errors))
+        const semantic = spawnSync(process.execPath,[path.join(spec,'scripts/validate-ban-ndjson.mjs'),result.filePath],{encoding:'utf8'},)
+        assert.equal(semantic.status,0,semantic.stderr)
+        return {count:0,schema:'v0.4',semantic:'validated',file:path.basename(result.filePath),}
+      })
+    }
   // In-memory query substitution provokes a genuine PostgreSQL missing-function
   // error without dropping/renaming any database object. Restore config in finally.
   for (const type of ['full','diff'] as const) await check(`missing function/${type}`,async () => {
-    const config = (type === 'full' ? fullRequestConfigs:diffRequestConfigs).district
-    const original = config.request
-    config.request = 'SELECT ban.__missing_export_function_for_test()'
-    const failedToken = `missing-${++token}`
-    const params = {...base,dataTypes:['district'],
-      ...(type === 'full' ? {at:'2026-04-01T00:00:00Z'}:{from:'2026-04-01T00:00:00Z',to:'2026-04-02T00:00:00Z'}),}
-    try {
-      await assert.rejects(generateLocalExportFile(failedToken,type,params),
-        (error:any)=>error.code === '42883',)
-      const file = path.join(output,getExportFileName(failedToken,type,params))
-      assert.ok(fs.existsSync(file), 'Missing partial file diagnostic')
-      assert.ok(!fs.readFileSync(file,'utf8').includes('stream-end'))
-      return {error:'42883',success:false,simulation:'query only; database structure untouched',}
-    } finally { config.request = original }
-  })
+      const config = (type === 'full' ? fullRequestConfigs:diffRequestConfigs).district
+      const original = config.request
+      config.request = 'SELECT ban.__missing_export_function_for_test()'
+      const failedToken = `missing-${++token}`
+      const params = {...base,dataTypes:['district'],
+        ...(type === 'full' ? {at:'2026-04-01T00:00:00Z'}:{from:'2026-04-01T00:00:00Z',to:'2026-04-02T00:00:00Z'}),}
+      try {
+        await assert.rejects(generateLocalExportFile(failedToken,type,params),
+          (error:any)=>error.code === '42883',)
+        const file = path.join(output,getExportFileName(failedToken,type,params))
+        assert.ok(fs.existsSync(file), 'Missing partial file diagnostic')
+        assert.ok(!fs.readFileSync(file,'utf8').includes('stream-end'))
+        return {error:'42883',success:false,simulation:'query only; database structure untouched',}
+      } finally { config.request = original }
+    })
 } finally {
   await pool.end()
   if (fs.existsSync(output)) fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({target,readonly:true,results},null,2)+'\n',{flag:'wx'},)

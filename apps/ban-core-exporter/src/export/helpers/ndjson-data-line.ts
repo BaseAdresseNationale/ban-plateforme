@@ -9,19 +9,19 @@ const presentArray = (value: unknown) => Array.isArray(value) && value.length > 
 export const getBanStandardStartLine = (exportType: string, params: Record<string, unknown>, dataTypes: string[],) => {
   const period = exportType === 'diff' ? { from: params.from, to: params.to } : { at: params.at }
   return JSON.stringify({ meta: {
-    note: 'stream-start', formatVersion: '0.4', exportType, format: BAN_EXPORT_FORMAT,
-    request: {
-      dataTypes, departments: params.departements ?? [], ...period,
-      ...(presentArray(params.address_ids) ? { addressIds: params.address_ids } : {}),
-      ...(presentArray(params.common_toponym_ids) ? { toponymIds: params.common_toponym_ids } : {}),
-      ...(presentArray(params.district_ids) ? { districtIds: params.district_ids } : {}),
-    },
-  }, }) + '\n'
+        note: 'stream-start', formatVersion: '0.4', exportType, format: BAN_EXPORT_FORMAT,
+        request: {
+          dataTypes, departments: params.departements ?? [], ...period,
+          ...(presentArray(params.address_ids) ? { addressIds: params.address_ids } : {}),
+          ...(presentArray(params.common_toponym_ids) ? { toponymIds: params.common_toponym_ids } : {}),
+          ...(presentArray(params.district_ids) ? { districtIds: params.district_ids } : {}),
+        },
+      }, }) + '\n'
 }
 
 export const getBanStandardEndLine = (stats: Record<string, Record<string, number>>) => JSON.stringify({
-  meta: { note: 'stream-end', generatedAt: new Date().toISOString(), stats },
-}) + '\n'
+    meta: { note: 'stream-end', generatedAt: new Date().toISOString(), stats },
+  }) + '\n'
 
 export const getSnapshotObjLine = (
   dataRaw: DataLine,

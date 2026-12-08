@@ -42,10 +42,10 @@ const call = (fn, at, filter) => `ban.${fn}('${at}'::timestamptz,${filter.slice(
 const read = expression => `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${expression} r;`
 const baseline = addressBaseline + '\n' + oldSql
 const compare = (selection, setup = '', database = target) => jsonLines(sql(database,
-  `BEGIN; ${baseline}\n${setup}\n${selection}\n${newSql}\n${selection}\nSET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`,),)
+      `BEGIN; ${baseline}\n${setup}\n${selection}\n${newSql}\n${selection}\nSET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`,),)
 const insert = (table, values) => `INSERT INTO ban.${table} SELECT * FROM jsonb_populate_recordset(NULL::ban.${table}, $data$${JSON.stringify(values)}$data$::jsonb);`
 const fixtureSetup = (values, extra = '') => ['district', 'common_toponym', 'address']
-  .map(table => `ALTER TABLE ban.${table} DISABLE TRIGGER test_historisation;`).join('\n')
+    .map(table => `ALTER TABLE ban.${table} DISABLE TRIGGER test_historisation;`).join('\n')
   + Object.entries(values).map(([table, records]) => insert(table, records)).join('\n') + extra
   + ['district', 'common_toponym', 'address'].map(table => `ALTER TABLE ban.${table} ENABLE TRIGGER test_historisation;`).join('\n')
 
@@ -135,9 +135,9 @@ test('nullable and inactive toponyms keep the same eligibility in both wrapper p
   const nullableId = '11111111-1111-4111-8111-000000000305'
   const inactiveId = '11111111-1111-4111-8111-000000000306'
   const setup = fixtureSetup({ common_toponym: [
-    { ...rows.common_toponym[0], id: nullableId, isActive: null, geometry: null },
-    { ...rows.common_toponym[0], id: inactiveId, isActive: false },
-  ], })
+      { ...rows.common_toponym[0], id: nullableId, isActive: null, geometry: null },
+      { ...rows.common_toponym[0], id: inactiveId, isActive: false },
+    ], })
   for (const filter of [topFilters.department, [[nullableId, inactiveId], null, ['96']]]) {
     const [before, after] = compare(read(call('snapshot_common_toponym_ndjson', dates.current, filter)), setup,)
     assert.deepEqual(after, before)
@@ -157,7 +157,7 @@ test('owners, ACL, signatures, other functions, indexes, constraints and fixture
     (SELECT json_agg(to_jsonb(a) ORDER BY id) FROM ban.address a),
     (SELECT json_agg(to_jsonb(a) ORDER BY id) FROM ban.address_h a)));`
   const [before, beforeData, upgraded, afterData, restored, restoredData] = jsonLines(sql(target,
-    `BEGIN; ${baseline} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ${data} ROLLBACK;`,),)
+      `BEGIN; ${baseline} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ${data} ROLLBACK;`,),)
   assert.deepEqual(afterData, beforeData); assert.deepEqual(restoredData, beforeData)
   // CREATE OR REPLACE keeps the function OIDs and privileges but canonicalizes its SQL source.
   assert.deepEqual(restored, before)

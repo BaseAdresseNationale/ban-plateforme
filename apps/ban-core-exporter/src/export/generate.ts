@@ -40,9 +40,9 @@ const exportConfigByType = {
     formatter: getDiffObjLine,
   },
 } satisfies Record<DataExportType, {
-  requestConfigs: ExportRequestConfigs
-  formatter: BanFormatter
-}>
+    requestConfigs: ExportRequestConfigs
+    formatter: BanFormatter
+  }>
 
 const getRequestedDataTypes = (
   requestedDataTypes: string[],
@@ -50,8 +50,8 @@ const getRequestedDataTypes = (
 ) => {
   const allowedDataTypes = Object.keys(requestConfigs) as DataType[]
   const dataTypes = requestedDataTypes.length > 0
-    ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType),)
-    : allowedDataTypes
+      ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType),)
+      : allowedDataTypes
 
   return dataTypes.length > 0 ? dataTypes : allowedDataTypes
 }
@@ -100,8 +100,8 @@ const writeExportFile = async ({
       })
 
       statsByDataType[dataType] = exportType === 'diff'
-        ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
-        : stats
+          ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
+          : stats
 
       await closeCursor(activeCursor)
       activeCursor = null

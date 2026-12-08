@@ -32,9 +32,9 @@ const validateSelection = (type: 'full' | 'diff', params: DataExportRequestParam
 }
 
 const getDepartements = (req: Request) => String(req.params.dep || req.query.deps || '')
-  .split(',')
-  .filter(Boolean)
-  .map(dep => dep.trim())
+    .split(',')
+    .filter(Boolean)
+    .map(dep => dep.trim())
 
 const getDataTypes = (queryDataTypes: string | undefined, requestConfig: RequestConfig) => {
   if (!queryDataTypes) {

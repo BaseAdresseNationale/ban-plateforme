@@ -6,15 +6,15 @@ type Label = {
 export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
 const getLabelsFromRow = (row: Record<string, any>, defaultIsoCode: string = 'fra') => (colName: string) => {
-  const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
-  Object.entries(row).forEach(([key, value]) => {
-    if (key.startsWith(`${colName}_`)) {
-      const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
-      labels.push({ isoCode, value })
-    }
-  })
-  return labels
-}
+    const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
+    Object.entries(row).forEach(([key, value]) => {
+      if (key.startsWith(`${colName}_`)) {
+        const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
+        labels.push({ isoCode, value })
+      }
+    })
+    return labels
+  }
 
 const getItemPositions = (item: Record<string, any> | undefined, row: Record<string, any>) => {
   const position = item?.positions || []
@@ -43,7 +43,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
     console.log(string_norm)
 
     return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
-}
+  }
   rows.forEach((row: any) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
 
@@ -173,14 +173,14 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
             targetKeys: row.ban_enrich_ban_target_keys_address || [''],
             oldDistrict: row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
-              ? {
+                ? {
                 "labels": [{
                   "isoCode": 'fra',
                   "value": row.ban_enrich_old_district_name,
-                },],
+                      },],
                 "code": row.ban_enrich_old_district_code,
-              }
-              : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
+                  }
+                : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
           },
           dgfip: {
             cadastre: (row.cadastre_parcelles || row.cad_parcelles || null)?.split('|') || [],
