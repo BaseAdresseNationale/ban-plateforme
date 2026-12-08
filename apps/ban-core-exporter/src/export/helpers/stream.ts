@@ -54,7 +54,7 @@ export async function streamCursorData({
     for (const row of rows) {
       const line = row[dataName];
 
-      if (line == null) {
+      if ((line === null || line === undefined)) {
         continue;
       }
 

@@ -13,10 +13,7 @@ test('the ESM build imports and constructs the Prisma client in plain Node witho
   const output = fs.mkdtempSync(path.join(directory, 'dist/runtime-test-'));
   const env = { ...process.env, NODE_OPTIONS: '', PG_URL: 'postgresql://127.0.0.1:1/ban_runtime_smoke?schema=ban' };
   try {
-    // Code generation reads schema.prisma, not PostgreSQL; support a fresh checkout.
-    const generate = spawnSync('pnpm', ['exec', 'prisma', 'generate', '--config', 'prisma.config.ts'],
-      { cwd: directory, encoding: 'utf8', timeout: 60000, env });
-    assert.equal(generate.status, 0, generate.stderr || generate.error?.message);
+    // tests/run.mjs generates the client before any test file starts.
     const build = spawnSync('pnpm', ['exec', 'tsup', 'src/index.ts', '--format', 'esm', '--out-dir', output, '--silent'],
       { cwd: directory, encoding: 'utf8', timeout: 60000, env });
     assert.equal(build.status, 0, build.stderr || build.error?.message);

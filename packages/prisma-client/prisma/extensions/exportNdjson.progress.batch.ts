@@ -248,7 +248,7 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
   if (opts.maxChanges && opts.maxChanges <= 0) return []
   if (shouldIgnore(path, opts.ignorePaths)) return []
   if (a === b) return []
-  if (a == null || b == null) return [{ path, before: a, after: b }]
+  if ((a === null || a === undefined) || (b === null || b === undefined)) return [{ path, before: a, after: b }]
 
   if (Array.isArray(a) && Array.isArray(b)) {
     const changes: DiffChange[] = []

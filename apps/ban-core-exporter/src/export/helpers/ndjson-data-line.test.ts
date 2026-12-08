@@ -38,6 +38,23 @@ describe('getDiffObjLine', () => {
     });
   });
 
+  it.each([null, undefined])(
+    'keeps absent updated states as null without calling converters (%s)',
+    (absent) => {
+      const converter = vi.fn((_header, raw) => raw)
+      const formater = vi.fn((_header, raw) => raw)
+      const configs = { toponym: { converter, formater } }
+      // Explicit undefined exercises the runtime boundary beyond the declared tuple type.
+      const input = (datas: unknown[]) =>
+        ({ event: 'updated', type: 'toponym', datas }) as Parameters<typeof getDiffObjLine>[0]
+      expect(getDiffObjLine(input([toponym, absent]), configs)?.data).toEqual([toponym, null])
+      expect(getDiffObjLine(input([absent, toponym]), configs)?.data).toEqual([null, toponym])
+      expect(converter).toHaveBeenCalledTimes(2)
+      expect(formater).toHaveBeenCalledTimes(2)
+      expect(converter.mock.calls.every(([, raw]) => raw === toponym)).toBe(true)
+    },
+  )
+
   it('keeps created ban-standard events with exactly one valid after-state', () => {
     const result = getDiffObjLine({ event: 'created', type: 'toponym', datas: [toponym, null] }, banStandardFormatters);
     expect(result).toMatchObject({ event: 'created', type: 'toponym', data: [{ id, status: 'active' }] });
