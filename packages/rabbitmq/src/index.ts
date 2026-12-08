@@ -3,26 +3,26 @@ export {
   connectionConfig,
   getRabbitMqConnectionConfig,
   type RabbitMqConnectionConfig,
-} from './config.js';
+} from './config.js'
 
 export {
   RABBITMQ_EXCHANGES,
   exchangesConfig,
   rabbitExchanges,
   type RabbitMqExchangeName,
-} from './exchanges.js';
+} from './exchanges.js'
 
 export {
   RABBITMQ_QUEUES,
   rabbitQueues,
   type RabbitMqQueueName,
-} from './queues.js';
+} from './queues.js'
 
 export {
   RABBITMQ_ROUTING_KEYS,
   routingKeys,
   type RabbitMqRoutingKey,
-} from './routing-keys.js';
+} from './routing-keys.js'
 
 export {
   deadLetterQueueOptions,
@@ -32,12 +32,12 @@ export {
   retryPolicy,
   retryQueueOptions,
   subscriptionDefaults,
-} from './policies.js';
+} from './policies.js'
 
 export {
   FatalMessageError,
   RetryableMessageError,
-} from './errors.js';
+} from './errors.js'
 
 export type {
   RabbitMqBindingConfig,
@@ -46,4 +46,4 @@ export type {
   RabbitMqQueueConfig,
   RabbitMqServiceName,
   RabbitMqSubscriptionConfig,
-} from './types.js';
+} from './types.js'
