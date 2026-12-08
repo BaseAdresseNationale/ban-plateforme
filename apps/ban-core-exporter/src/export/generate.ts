@@ -39,18 +39,24 @@ const exportConfigByType = {
     requestConfigs: diffRequestConfigs,
     formatter: getDiffObjLine,
   },
-} satisfies Record<DataExportType, {
+} satisfies Record<
+  DataExportType,
+  {
     requestConfigs: ExportRequestConfigs
     formatter: BanFormatter
-  }>
+  }
+>
 
 const getRequestedDataTypes = (
   requestedDataTypes: string[],
   requestConfigs: ExportRequestConfigs,
 ) => {
   const allowedDataTypes = Object.keys(requestConfigs) as DataType[]
-  const dataTypes = requestedDataTypes.length > 0
-      ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType),)
+  const dataTypes =
+    requestedDataTypes.length > 0
+      ? requestedDataTypes.filter((dataType): dataType is DataType =>
+          allowedDataTypes.includes(dataType as DataType),
+        )
       : allowedDataTypes
 
   return dataTypes.length > 0 ? dataTypes : allowedDataTypes
@@ -75,18 +81,26 @@ const writeExportFile = async ({
   let activeCursor: Cursor | null = null
   let released = false
   // Discard this dedicated connection to interrupt an in-flight SQL read on failure.
-  const abort = () => { released = true; client.release(true) }
+  const abort = () => {
+    released = true
+    client.release(true)
+  }
   signal.addEventListener('abort', abort, { once: true })
 
   try {
-    if (signal.aborted) { abort(); signal.throwIfAborted() }
+    if (signal.aborted) {
+      abort()
+      signal.throwIfAborted()
+    }
     await writeChunk(output, getBanStandardStartLine(exportType, params, dataTypes), signal)
 
     for (const dataType of dataTypes) {
       signal.throwIfAborted()
       const { request, params: queryParamNames, dataName } = requestConfigs[dataType]
 
-      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, { queryParamNames, })
+      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, {
+        queryParamNames,
+      })
 
       activeCursor = client.query(new Cursor(request, getQueryParams(queryParamNames, params)))
 
@@ -99,8 +113,14 @@ const writeExportFile = async ({
         signal,
       })
 
-      statsByDataType[dataType] = exportType === 'diff'
-          ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
+      statsByDataType[dataType] =
+        exportType === 'diff'
+          ? {
+              count: stats.count,
+              created: stats.created ?? 0,
+              updated: stats.updated ?? 0,
+              disabled: stats.disabled ?? 0,
+            }
           : stats
 
       await closeCursor(activeCursor)
@@ -124,10 +144,7 @@ const writeExportFile = async ({
 }
 
 const getTotalCount = (statsByDataType: Record<string, Record<string, number>>) => {
-  return Object.values(statsByDataType).reduce(
-    (total, stats) => total + (stats.count || 0),
-    0
-  )
+  return Object.values(statsByDataType).reduce((total, stats) => total + (stats.count || 0), 0)
 }
 
 export const generateExport = async (
@@ -137,14 +154,19 @@ export const generateExport = async (
   config = getExportStorageConfig(),
 ) => {
   params = normalizeExportSelection(exportType, params)
-  const { value: stats, output } = await streamExport({ token, exportType, params },
-    (output, signal) => writeExportFile({ output, signal, exportType, params }), config,)
+  const { value: stats, output } = await streamExport(
+    { token, exportType, params },
+    (output, signal) => writeExportFile({ output, signal, exportType, params }),
+    config,
+  )
   return { output, stats: { params, stats, count: getTotalCount(stats) } }
 }
 
 /** Explicit local destination for fixture tools and development checks. */
 export const generateLocalExportFile = async (
-  token: string, exportType: DataExportType, params: DataExportParams,
+  token: string,
+  exportType: DataExportType,
+  params: DataExportParams,
 ): Promise<ExportFileResult> => {
   const { output, stats } = await generateExport(token, exportType, params, { storage: 'local' })
   if (output.storage !== 'local') throw new Error('Expected a local export')

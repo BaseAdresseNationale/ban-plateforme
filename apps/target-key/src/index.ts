@@ -12,7 +12,6 @@ async function main() {
 
     const subscription = await broker.subscribe(subscriptions.balToTargetKey)
     subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
-
       const enriched = {
         ...content,
         rows: content.rows.map((row: any) => {
@@ -24,13 +23,17 @@ async function main() {
           const voie_afnor = normalizeAFNOR(row.voie_nom || '')
           const district = row.commune_insee || 'DISTRICT'
           const toponym = voie_afnor || 'TOPONYM'
-          const address = (!row.numero) && row.lieudit_complement_nom
+          const address =
+            !row.numero && row.lieudit_complement_nom
               ? normalizeAFNOR(row.lieudit_complement_nom)
               : `${row.numero || 'ADDRESS'}${suffix}`
           return {
             ...row,
             ban_enrich_deprecated_cle_interop: `${row.commune_insee}_${row.id_voie}_${row.numero}${suffix}`,
-            ban_enrich_ban_target_keys_address: [`${district}~${toponym}~${address}`, ...oldTargetKeysAddress,],
+            ban_enrich_ban_target_keys_address: [
+              `${district}~${toponym}~${address}`,
+              ...oldTargetKeysAddress,
+            ],
             ban_enrich_ban_target_keys_toponym: [`${district}~${toponym}`, ...oldTargetKeysToponym],
             ban_enrich_ban_target_keys_district: [`${district}`, ...oldTargetKeysDistrict],
           }

@@ -16,5 +16,4 @@ export const routingKeys = {
 
 export const RABBITMQ_ROUTING_KEYS = routingKeys
 
-export type RabbitMqRoutingKey =
-  typeof routingKeys[keyof typeof routingKeys]
+export type RabbitMqRoutingKey = (typeof routingKeys)[keyof typeof routingKeys]

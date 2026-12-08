@@ -31,7 +31,8 @@ describe('getDataExportStatus', () => {
   it('returns the stored export destination unchanged', async () => {
     const key = 'exports/2026-01/full--dep-33--2026-01-31--export-token.ndjson'
     mocks.pgQuery.mockResolvedValue({
-      rows: [{
+      rows: [
+        {
           id: 'export-token',
           status: 'success',
           jobType: 'full',
@@ -46,7 +47,8 @@ describe('getDataExportStatus', () => {
           },
           createdAt,
           updatedAt,
-        },],
+        },
+      ],
     })
 
     await expect(getDataExportStatus('export-token')).resolves.toEqual({
@@ -66,10 +68,10 @@ describe('getDataExportStatus', () => {
       updatedAt,
     })
 
-    expect(mocks.pgQuery).toHaveBeenCalledWith(
-      expect.stringContaining('FROM ban.job_status'),
-      ['export-token', 'export',]
-    )
+    expect(mocks.pgQuery).toHaveBeenCalledWith(expect.stringContaining('FROM ban.job_status'), [
+      'export-token',
+      'export',
+    ])
   })
 
   it('returns null when the export token does not exist', async () => {

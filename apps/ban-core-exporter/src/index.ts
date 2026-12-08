@@ -10,9 +10,12 @@ async function main() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
     const subscription = await broker.subscribe(subscriptions.exportRequested)
 
-    subscription.on('message', async (_message: unknown, content: unknown, ackOrNack: (error?: Error) => void) => {
+    subscription.on(
+      'message',
+      async (_message: unknown, content: unknown, ackOrNack: (error?: Error) => void) => {
         await handleExportRequestedMessage(broker, content, ackOrNack)
-      },)
+      },
+    )
 
     logger.info('[ban-core-exporter] En ecoute...')
   } catch (error) {

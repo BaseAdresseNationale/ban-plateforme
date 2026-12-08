@@ -43,5 +43,4 @@ export const exchangesConfig = {
 
 export const RABBITMQ_EXCHANGES = rabbitExchanges
 
-export type RabbitMqExchangeName =
-  typeof rabbitExchanges[keyof typeof rabbitExchanges]
+export type RabbitMqExchangeName = (typeof rabbitExchanges)[keyof typeof rabbitExchanges]

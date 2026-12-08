@@ -1,10 +1,7 @@
 import type { Request } from 'express'
 import { normalizeExportSelection } from '@ban/tools'
 
-import {
-  VALID_DATA_TYPES,
-  dateStringToPgTimestamptz,
-} from '../helpers/index.js'
+import { VALID_DATA_TYPES, dateStringToPgTimestamptz } from '../helpers/index.js'
 
 import type { DataExportRequestParams } from './enqueue.js'
 
@@ -19,22 +16,34 @@ type CommonExportRequestParamsResult =
   | { ok: true; params: CommonExportRequestParams }
   | { ok: false; status: 400; message: string }
 
-const ISO_8601_DATE_MESSAGE = 'Expected an ISO 8601 date or date-time (e.g. 2026-01-01 or 2026-01-01T12:00:00Z).'
+const ISO_8601_DATE_MESSAGE =
+  'Expected an ISO 8601 date or date-time (e.g. 2026-01-01 or 2026-01-01T12:00:00Z).'
 
 const QUERY_PARAMETERS = {
   full: ['deps', 'dataTypes', 'at'],
   diff: ['deps', 'dataTypes', 'from', 'to'],
 }
 
-const validateSelection = (type: 'full' | 'diff', params: DataExportRequestParams,): ExportRequestParamsResult => {
-  try { return { ok: true, params: normalizeExportSelection(type, params) } }
-  catch (error) { return { ok: false, status: 400, message: error instanceof Error ? error.message : 'Invalid export selection' } }
+const validateSelection = (
+  type: 'full' | 'diff',
+  params: DataExportRequestParams,
+): ExportRequestParamsResult => {
+  try {
+    return { ok: true, params: normalizeExportSelection(type, params) }
+  } catch (error) {
+    return {
+      ok: false,
+      status: 400,
+      message: error instanceof Error ? error.message : 'Invalid export selection',
+    }
+  }
 }
 
-const getDepartements = (req: Request) => String(req.params.dep || req.query.deps || '')
+const getDepartements = (req: Request) =>
+  String(req.params.dep || req.query.deps || '')
     .split(',')
     .filter(Boolean)
-    .map(dep => dep.trim())
+    .map((dep) => dep.trim())
 
 const getDataTypes = (queryDataTypes: string | undefined, requestConfig: RequestConfig) => {
   if (!queryDataTypes) {
@@ -43,8 +52,8 @@ const getDataTypes = (queryDataTypes: string | undefined, requestConfig: Request
 
   return queryDataTypes
     .split(',')
-    .map(item => item.trim())
-    .filter(item => VALID_DATA_TYPES.includes(item))
+    .map((item) => item.trim())
+    .filter((item) => VALID_DATA_TYPES.includes(item))
 }
 
 const getCommonExportRequestParams = (
@@ -52,8 +61,9 @@ const getCommonExportRequestParams = (
   requestConfig: RequestConfig,
   exportType: 'full' | 'diff',
 ): CommonExportRequestParamsResult => {
-  const unsupportedParameter = Object.keys(req.query)
-    .find(name => !QUERY_PARAMETERS[exportType].includes(name),)
+  const unsupportedParameter = Object.keys(req.query).find(
+    (name) => !QUERY_PARAMETERS[exportType].includes(name),
+  )
   if (unsupportedParameter !== undefined) {
     return {
       ok: false,
@@ -70,8 +80,8 @@ const getCommonExportRequestParams = (
   }
 
   if (queryDataTypes) {
-    const requestedDataTypes = queryDataTypes.split(',').map(item => item.trim())
-    if (requestedDataTypes.some(dataType => !VALID_DATA_TYPES.includes(dataType))) {
+    const requestedDataTypes = queryDataTypes.split(',').map((item) => item.trim())
+    if (requestedDataTypes.some((dataType) => !VALID_DATA_TYPES.includes(dataType))) {
       return {
         ok: false,
         status: 400,
@@ -107,7 +117,11 @@ export const getFullExportRequestParams = (
   )
 
   if (at === 'Invalid date') {
-    return { ok: false, status: 400, message: `Invalid date format for 'at' parameter. ${ISO_8601_DATE_MESSAGE}`, }
+    return {
+      ok: false,
+      status: 400,
+      message: `Invalid date format for 'at' parameter. ${ISO_8601_DATE_MESSAGE}`,
+    }
   }
 
   return validateSelection('full', { ...commonParams.params, at })
@@ -129,7 +143,11 @@ export const getDiffExportRequestParams = (
   }
 
   if (from === 'Invalid date') {
-    return { ok: false, status: 400, message: `Invalid date format for 'from' parameter. ${ISO_8601_DATE_MESSAGE}`, }
+    return {
+      ok: false,
+      status: 400,
+      message: `Invalid date format for 'from' parameter. ${ISO_8601_DATE_MESSAGE}`,
+    }
   }
 
   const to = dateStringToPgTimestamptz(
@@ -137,7 +155,11 @@ export const getDiffExportRequestParams = (
   )
 
   if (to === 'Invalid date') {
-    return { ok: false, status: 400, message: `Invalid date format for 'to' parameter. ${ISO_8601_DATE_MESSAGE}`, }
+    return {
+      ok: false,
+      status: 400,
+      message: `Invalid date format for 'to' parameter. ${ISO_8601_DATE_MESSAGE}`,
+    }
   }
 
   return validateSelection('diff', { ...commonParams.params, from, to })

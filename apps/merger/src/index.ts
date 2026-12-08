@@ -12,10 +12,10 @@ type EnrichmentBuffer = {
 
 // Données agrégées pour une BAL donnée
 type PendingBAL = {
-  receivedFrom: Set<string>         // Quels enrichisseurs ont déjà répondu ?
-  rows: EnrichmentBuffer            // Lignes fusionnées par row.id
-  meta: any                         // Métadonnées (parsedAt, filename...)
-  timeout?: NodeJS.Timeout          // Pour éviter l’attente infinie
+  receivedFrom: Set<string> // Quels enrichisseurs ont déjà répondu ?
+  rows: EnrichmentBuffer // Lignes fusionnées par row.id
+  meta: any // Métadonnées (parsedAt, filename...)
+  timeout?: NodeJS.Timeout // Pour éviter l’attente infinie
 }
 
 // Liste des enrichisseurs qu’on attend
@@ -44,7 +44,6 @@ async function main() {
   // Abonnement aux messages enrichis
   const subscription = await broker.subscribe(subscriptions.balEnriched)
   subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
-
     try {
       const parsed = typeof content === 'string' ? JSON.parse(content) : content
       const balId = parsed.id
@@ -68,10 +67,12 @@ async function main() {
       existing.rows = mergeRows(existing.rows, parsed.rows)
       state.set(balId, existing)
 
-      console.log(`[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`,)
+      console.log(
+        `[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`,
+      )
 
       // Vérifie si tous les enrichisseurs ont répondu
-      const isComplete = expectedEnrichers.every(name => existing.receivedFrom.has(name))
+      const isComplete = expectedEnrichers.every((name) => existing.receivedFrom.has(name))
 
       const publishReady = async () => {
         const mergedMessage = {
