@@ -21,7 +21,12 @@ type BanAddress = {
   district?: string
 }
 
-const banAddressToBanPgAddress = ({mainCommonToponym, secondaryCommonToponyms, district, ...addressRaw}: Partial<BanAddress>): BanPgAddressWithNumber => {
+const banAddressToBanPgAddress = ({
+  mainCommonToponym,
+  secondaryCommonToponyms,
+  district,
+  ...addressRaw
+}: Partial<BanAddress>): BanPgAddressWithNumber => {
   const parsedAddress = banPgAddressSchema.parse(addressRaw)
   return {
     ...parsedAddress,
@@ -29,7 +34,10 @@ const banAddressToBanPgAddress = ({mainCommonToponym, secondaryCommonToponyms, d
   }
 }
 
-export const writeAddressesInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<BanPgAddress[]> => {
+export const writeAddressesInPgDb = async (
+  prismaClient: PrismaClient,
+  banObjects: BanObjects,
+): Promise<BanPgAddress[]> => {
   const addresses = Object.values(banObjects.addresses)
 
   // Insert addresses
@@ -52,7 +60,10 @@ export const writeAddressesInPgDb = async (prismaClient: PrismaClient, banObject
   return Promise.all(asyncInsertAddresses)
 }
 
-export const readAddressFromPgDb = async (prismaClient: PrismaClient, id: string,): Promise<BanPgAddress | null> => {
+export const readAddressFromPgDb = async (
+  prismaClient: PrismaClient,
+  id: string,
+): Promise<BanPgAddress | null> => {
   logger.info(`🏠 Reading address with ID ${id} from PG DB…`)
   try {
     const address = await prismaClient.address.findUnique({
@@ -62,7 +73,10 @@ export const readAddressFromPgDb = async (prismaClient: PrismaClient, id: string
     return address as unknown as BanPgAddress | null
   } catch (error) {
     const { message, cause } = error as Error
-    logger.error(`Can not read address with ID ${id} from PG DB:`, (cause as Error)?.message ?? message,)
+    logger.error(
+      `Can not read address with ID ${id} from PG DB:`,
+      (cause as Error)?.message ?? message,
+    )
     return null
   }
 }

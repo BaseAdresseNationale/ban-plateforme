@@ -29,8 +29,24 @@ export type WithValidity<T extends Record<string, any>> = T & {
  * Do not add any column without ensuring it is safe in this context.
  */
 const ALLOWED_COLS_BY_TABLE: Record<BanTable, Set<string>> = {
-  address: new Set(['id', 'districtID', 'mainCommonToponymID', 'isActive', 'certified', 'number', 'suffix',]),
-  address_h: new Set(['id', 'districtID', 'mainCommonToponymID', 'isActive', 'certified', 'number', 'suffix',]),
+  address: new Set([
+    'id',
+    'districtID',
+    'mainCommonToponymID',
+    'isActive',
+    'certified',
+    'number',
+    'suffix',
+  ]),
+  address_h: new Set([
+    'id',
+    'districtID',
+    'mainCommonToponymID',
+    'isActive',
+    'certified',
+    'number',
+    'suffix',
+  ]),
   common_toponym: new Set(['id', 'districtID', 'isActive']),
   common_toponym_h: new Set(['id', 'districtID', 'isActive']),
   district: new Set(['id', 'isActive']),
@@ -113,14 +129,20 @@ function kindFromTable(table: BanTable): 'address' | 'common_toponym' | 'distric
   return 'district'
 }
 
-function normalizeRowIfNeeded<T extends AnyObj>(table: BanTable, row: WithValidity<T>, normalize?: boolean,): WithValidity<T> {
+function normalizeRowIfNeeded<T extends AnyObj>(
+  table: BanTable,
+  row: WithValidity<T>,
+  normalize?: boolean,
+): WithValidity<T> {
   if (!normalize) return row
 
   const kind = kindFromTable(table)
   const preferred =
-    kind === 'address' ? PREF_ADDRESS :
-    kind === 'common_toponym' ? PREF_COMMON_TOPONYM :
-    PREF_DISTRICT
+    kind === 'address'
+      ? PREF_ADDRESS
+      : kind === 'common_toponym'
+        ? PREF_COMMON_TOPONYM
+        : PREF_DISTRICT
 
   // important: we normalize the entire returned object (data + validity fields)
   return stableOrderObject(row, preferred) as WithValidity<T>
@@ -221,9 +243,7 @@ async function findManyWithValidityTable<T extends AnyObj>(
   const take = args.take ?? 100
   const skip = args.skip ?? 0
 
-  const atCond = atDate
-    ? Prisma.sql` and t.range_validity @> ${atDate}::timestamptz`
-    : Prisma.sql``
+  const atCond = atDate ? Prisma.sql` and t.range_validity @> ${atDate}::timestamptz` : Prisma.sql``
 
   const rows = await prisma.$queryRaw<RowWithValidityJson[]>(Prisma.sql`
     select
@@ -355,7 +375,7 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
   if (a === b) return []
 
   // handle null/undefined
-  if ((a === null || a === undefined) || (b === null || b === undefined)) {
+  if (a === null || a === undefined || b === null || b === undefined) {
     return [{ path, before: a, after: b }]
   }
 
@@ -431,7 +451,6 @@ export type DiffWindowResult<T> = {
   ids: string[]
   diffs?: Array<DiffResult<T>>
 }
-
 
 /* ----------------------------- NDJSON export ----------------------------- */
 
@@ -704,7 +723,6 @@ async function windowChangedIdsForChildTable(
   return { total, ids: rows.map((r) => r.id) }
 }
 
-
 async function getWindowTotalsForTypes(
   prisma: PrismaClient,
   from: AtInput,
@@ -722,10 +740,26 @@ async function getWindowTotalsForTypes(
       const { total } = await windowChangedIdsForDistrict(prisma, from, to, geo, take, skip)
       out[t] = total
     } else if (t === 'toponyms') {
-      const { total } = await windowChangedIdsForChildTable(prisma, 'common_toponym', from, to, geo, take, skip,)
+      const { total } = await windowChangedIdsForChildTable(
+        prisma,
+        'common_toponym',
+        from,
+        to,
+        geo,
+        take,
+        skip,
+      )
       out[t] = total
     } else if (t === 'addresses') {
-      const { total } = await windowChangedIdsForChildTable(prisma, 'address', from, to, geo, take, skip,)
+      const { total } = await windowChangedIdsForChildTable(
+        prisma,
+        'address',
+        from,
+        to,
+        geo,
+        take,
+        skip,
+      )
       out[t] = total
     }
   }
@@ -768,8 +802,28 @@ async function* diffNdjsonV1(
       type === 'districts'
         ? (await windowChangedIdsForDistrict(prisma, args.from, args.to, scope, take, skip)).ids
         : type === 'toponyms'
-          ? (await windowChangedIdsForChildTable(prisma, 'common_toponym', args.from, args.to, scope, take, skip,)).ids
-          : (await windowChangedIdsForChildTable(prisma, 'address', args.from, args.to, scope, take, skip,)).ids
+          ? (
+              await windowChangedIdsForChildTable(
+                prisma,
+                'common_toponym',
+                args.from,
+                args.to,
+                scope,
+                take,
+                skip,
+              )
+            ).ids
+          : (
+              await windowChangedIdsForChildTable(
+                prisma,
+                'address',
+                args.from,
+                args.to,
+                scope,
+                take,
+                skip,
+              )
+            ).ids
 
     for (const id of ids) {
       const before = await timelineAtOne(prisma, base, id, args.from, { normalize: args.normalize })
@@ -946,7 +1000,6 @@ export function withRangeValidity(prisma: PrismaClient) {
 
           atMany: (ids: string[], at: AtInput, opts?: { normalize?: boolean }) =>
             atMany(prisma, 'district_h', ids, at, opts),
-
         },
       },
 
@@ -961,7 +1014,13 @@ export function withRangeValidity(prisma: PrismaClient) {
             timelineAtMany(prisma, 'address', ids, at, opts),
 
           diff: (id: string, from: AtInput, to: AtInput, opts?: DiffCallOptions) =>
-            diffOne((id2, at2, o) => timelineAtOne(prisma, 'address', id2, at2, o), id, from, to, opts,),
+            diffOne(
+              (id2, at2, o) => timelineAtOne(prisma, 'address', id2, at2, o),
+              id,
+              from,
+              to,
+              opts,
+            ),
 
           diffWindow: (args: DiffWindowArgs) => diffWindowForBase(prisma, 'address', args),
         },
@@ -974,7 +1033,13 @@ export function withRangeValidity(prisma: PrismaClient) {
             timelineAtMany(prisma, 'common_toponym', ids, at, opts),
 
           diff: (id: string, from: AtInput, to: AtInput, opts?: DiffCallOptions) =>
-            diffOne((id2, at2, o) => timelineAtOne(prisma, 'common_toponym', id2, at2, o), id, from, to, opts,),
+            diffOne(
+              (id2, at2, o) => timelineAtOne(prisma, 'common_toponym', id2, at2, o),
+              id,
+              from,
+              to,
+              opts,
+            ),
 
           diffWindow: (args: DiffWindowArgs) => diffWindowForBase(prisma, 'common_toponym', args),
         },
@@ -987,7 +1052,13 @@ export function withRangeValidity(prisma: PrismaClient) {
             timelineAtMany(prisma, 'district', ids, at, opts),
 
           diff: (id: string, from: AtInput, to: AtInput, opts?: DiffCallOptions) =>
-            diffOne((id2, at2, o) => timelineAtOne(prisma, 'district', id2, at2, o), id, from, to, opts,),
+            diffOne(
+              (id2, at2, o) => timelineAtOne(prisma, 'district', id2, at2, o),
+              id,
+              from,
+              to,
+              opts,
+            ),
 
           diffWindow: (args: DiffWindowArgs) => diffWindowForBase(prisma, 'district', args),
         },

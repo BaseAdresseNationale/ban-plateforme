@@ -17,7 +17,7 @@ declare global {
   }
 
   interface DiffLine extends NdjsonHeader {
-    datas: (Record<string, unknown>)[] // Définir les type de District, CommonToponym, Address et les utiliser ici à la place de Record<string, unknown>
+    datas: Record<string, unknown>[] // Définir les type de District, CommonToponym, Address et les utiliser ici à la place de Record<string, unknown>
   }
 
   interface SnapshotLine extends NdjsonHeader {
@@ -25,5 +25,4 @@ declare global {
   }
 
   type DataLine = DiffLine | SnapshotLine
-
 }

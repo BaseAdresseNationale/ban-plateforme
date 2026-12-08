@@ -163,7 +163,11 @@ const PREF_DISTRICT = [
 ]
 
 function preferredKeysForType(type: NdjsonType) {
-  return type === 'addresses' ? PREF_ADDRESS : type === 'toponyms' ? PREF_COMMON_TOPONYM : PREF_DISTRICT
+  return type === 'addresses'
+    ? PREF_ADDRESS
+    : type === 'toponyms'
+      ? PREF_COMMON_TOPONYM
+      : PREF_DISTRICT
 }
 
 /* ---------------------- batch snapshot (THE perf patch) --------------------- */
@@ -248,7 +252,8 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
   if (opts.maxChanges && opts.maxChanges <= 0) return []
   if (shouldIgnore(path, opts.ignorePaths)) return []
   if (a === b) return []
-  if ((a === null || a === undefined) || (b === null || b === undefined)) return [{ path, before: a, after: b }]
+  if (a === null || a === undefined || b === null || b === undefined)
+    return [{ path, before: a, after: b }]
 
   if (Array.isArray(a) && Array.isArray(b)) {
     const changes: DiffChange[] = []
@@ -286,7 +291,10 @@ type DiffWindowResult = {
   ids: string[]
 }
 
-export async function* exportNdjson(prisma: PrismaClient, args: ExportNdjsonArgs,): AsyncGenerator<string> {
+export async function* exportNdjson(
+  prisma: PrismaClient,
+  args: ExportNdjsonArgs,
+): AsyncGenerator<string> {
   const prismaWithTimeline = prisma as PrismaClientWithTimeline
 
   const types: NdjsonType[] = args.types ?? ['districts', 'toponyms', 'addresses']
@@ -360,7 +368,8 @@ export async function* exportNdjson(prisma: PrismaClient, args: ExportNdjsonArgs
     type?: NdjsonType,
     page?: { skip: number; take: number; pageIndex: number; pageCount: number },
   ) => {
-    const percent = totalEstimate > 0 ? Math.min(100, Math.floor((emitted / totalEstimate) * 100)) : undefined
+    const percent =
+      totalEstimate > 0 ? Math.min(100, Math.floor((emitted / totalEstimate) * 100)) : undefined
     const meta: NdjsonMetaLine = {
       meta: {
         ...metaBase,

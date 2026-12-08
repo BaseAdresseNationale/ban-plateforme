@@ -31,8 +31,8 @@ export const banCommonToponymSchema = genericCommonToponymSchema.extend({
 })
 
 export const banPgCommonToponymSchema = genericCommonToponymSchema.extend({
-    // updateDate: pgDateString.default(() => new Date().toISOString()),
-    updateDate: pgDateString.default(() => new Date()),
+  // updateDate: pgDateString.default(() => new Date().toISOString()),
+  updateDate: pgDateString.default(() => new Date()),
 })
 
 export type BanCommonToponymMeta = z.infer<typeof metaCommonToponymSchema>

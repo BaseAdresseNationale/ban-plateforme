@@ -43,9 +43,7 @@ const toDataExportStatus = (row: DataExportStatusRow): DataExportStatus => ({
   updatedAt: row.updatedAt,
 })
 
-export const getDataExportStatus = async (
-  token: string
-): Promise<DataExportStatus | null> => {
+export const getDataExportStatus = async (token: string): Promise<DataExportStatus | null> => {
   const result = await pgPool.query<DataExportStatusRow>(
     `
       SELECT

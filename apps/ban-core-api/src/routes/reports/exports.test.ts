@@ -70,7 +70,8 @@ describe('export report route', () => {
     await getExportReportRouteHandler(req as any, res as any)
 
     expect(res.status).toHaveBeenCalledWith(200)
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
         status: 'success',
         message: 'Export report',
         response: expect.objectContaining({
@@ -80,7 +81,8 @@ describe('export report route', () => {
           count: 42,
           message: 'Export file generated',
         }),
-      }),)
+      }),
+    )
     expect(mocks.getDataExportStatus).toHaveBeenCalledWith('export-token')
   })
 
@@ -96,10 +98,12 @@ describe('export report route', () => {
     await getExportReportRouteHandler(req as any, res as any)
 
     expect(res.status).toHaveBeenCalledWith(404)
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
         status: 'error',
         message: 'Export report not found',
         response: {},
-      }),)
+      }),
+    )
   })
 })

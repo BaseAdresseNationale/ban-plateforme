@@ -47,11 +47,12 @@ pnpm check --staged
 
 ## Migration progressive et CI
 
-`pnpm lint` sans chemin inspecte le dépôt entier et doit réussir sans erreur.
+`pnpm lint` et `pnpm format:check` sans chemin inspectent le dépôt entier et
+doivent réussir sans erreur.
 Les avertissements et informations restent visibles pendant la migration progressive.
-`pnpm check` vérifie aussi le formatage et le tri des imports ; son exécution globale
-peut encore échouer sur les fichiers qui n’ont pas été migrés. Ne pas lancer
-un formatage global au milieu des travaux en cours.
+`pnpm check` ajoute le tri des imports ; son exécution globale peut encore échouer
+sur les imports qui n’ont pas été migrés. Utiliser un chemin explicite pour éviter
+de mélanger une correction ciblée à une réorganisation des imports sans rapport.
 
 Les comparaisons strictes doivent préserver le traitement des valeurs absentes :
 remplacer `value == null` par `value === null || value === undefined`, et
@@ -60,14 +61,18 @@ comme `0`, `false` et la chaîne vide ne sont pas assimilées à une absence.
 
 La CI exécute `pnpm lint` sur l’ensemble du dépôt, sans réécriture des fichiers.
 Les erreurs de lint bloquent le contrôle ; les avertissements restent visibles.
-Le formatage et le tri des imports se vérifient séparément et restent hors du
-contrôle bloquant pendant leur migration. Leur activation en CI nécessite
-la remise en conformité préalable des fichiers existants.
+Le formatage est vérifié séparément par `pnpm format:check` et bloque également
+la CI. Le tri des imports reste hors du contrôle bloquant pendant sa migration :
+il peut modifier l’ordre d’initialisation des modules et demande une relecture
+distincte. Ne pas le confondre avec la présentation du code.
 
-Pour reproduire le contrôle de lint de la CI :
+Pour reproduire les contrôles de lint et de formatage de la CI :
 
 ```sh
+# Vérification des règles de code, sans réécriture
 pnpm lint
+# Vérification de la présentation, sans réécriture ni tri des imports
+pnpm format:check
 ```
 
 Pour préparer le contrôle complet des changements committés, fournir la bonne base :
@@ -77,7 +82,7 @@ pnpm check:changed --since=origin/main
 ```
 
 Cette commande vérifie le lint, le formatage et le tri des imports ; elle reste
-distincte du contrôle de lint de la CI et peut signaler la dette de présentation.
+distincte des contrôles séparés de la CI et peut signaler des imports à réorganiser.
 Adapter `origin/main` à la branche cible réelle pour une PR empilée.
 
 `--changed` vise les changements **committés** ; utiliser `--staged` ou un chemin
@@ -85,9 +90,9 @@ explicite pour le travail non committé. Sans `--since`, la référence est `mai
 Les sources générées, sorties de build, migrations SQL, données, lockfile et
 Markdown sont exclus de Biome. Les schémas JSON maintenus à la main restent inclus.
 
-Pour chaque app, séparer si possible le commit de formatage/tri des corrections
-de logs et de code. Une fois le formatage et le tri des imports conformes,
-ces contrôles complets pourront devenir bloquants dans la CI.
+Pour chaque app, séparer les commits de formatage, de tri des imports et de
+corrections de logs ou de code. Une fois les imports conformes et leur ordre
+d’initialisation vérifié, le contrôle complet pourra devenir bloquant dans la CI.
 
 ## Tests et qualité sur GitHub
 
@@ -95,9 +100,9 @@ Le workflow [Tests and code quality](.github/workflows/code-quality.yml)
 s’exécute sur les pull requests avec Node.js 24 et le pnpm verrouillé dans le
 manifeste. Ses trois jobs indépendants affichent des résultats distincts :
 
-- **Biome** : tests des conventions et lint non correctif de l’ensemble du
-  dépôt. Le formatage et le tri des imports restent des contrôles distincts,
-  hors du contrôle bloquant pendant leur migration.
+- **Biome** : tests des conventions, lint et formatage non correctifs de
+  l’ensemble du dépôt. Le tri des imports reste distinct, hors du contrôle
+  bloquant pendant sa migration.
 - **Tests des scripts** : découverte des fichiers `*.test.mjs` de `scripts/`,
   hors `*.postgres.test.mjs` et conventions déjà testées par Biome.
   Cela inclut les tests de l’assistant `.env` et des outils sans services réels.

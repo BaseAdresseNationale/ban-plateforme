@@ -11,7 +11,6 @@ const gazetteerOptions = {
   cacheSize: 100,
 }
 
-
 async function main() {
   try {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
@@ -20,15 +19,16 @@ async function main() {
     const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
     subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
-
-      const oldDistricts = await Promise.all(content.rows.map(async (row: any) => {
+      const oldDistricts = await Promise.all(
+        content.rows.map(async (row: any) => {
           if (!row.long || !row.lat) return null
-          const { communeAncienne } = await gazetteer.find({ lon: row.long, lat: row.lat }) || {}
+          const { communeAncienne } = (await gazetteer.find({ lon: row.long, lat: row.lat })) || {}
           return {
             old_district_name: communeAncienne?.nom || undefined,
             old_district_code: communeAncienne?.code || undefined,
           }
-        }),)
+        }),
+      )
 
       const enriched = {
         ...content,

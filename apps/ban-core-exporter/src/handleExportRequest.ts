@@ -3,20 +3,13 @@ import type { BrokerAsPromised } from 'rascal'
 import { logger } from '@ban/tools'
 
 import { generateExport } from './export/generate.js'
-import {
-  markExportError,
-  markExportProcessing,
-  markExportSuccess,
-} from './export/status.js'
+import { markExportError, markExportProcessing, markExportSuccess } from './export/status.js'
 import type { DataExportRequestMessage } from './export/types.js'
 import { publications } from './rabbitmq.config.js'
 
 type Broker = Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
-export const handleExportRequest = async (
-  broker: Broker,
-  content: DataExportRequestMessage
-) => {
+export const handleExportRequest = async (broker: Broker, content: DataExportRequestMessage) => {
   try {
     await markExportProcessing(content.token)
     const { output, stats } = await generateExport(

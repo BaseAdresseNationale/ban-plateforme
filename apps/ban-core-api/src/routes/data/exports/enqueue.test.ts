@@ -28,7 +28,6 @@ vi.mock('../../../rabbitmq.broker.js', () => ({
 const { enqueueDataExportRequest } = await import('./enqueue.js')
 
 const params = {
-
   dataTypes: ['district', 'toponym', 'address'],
   departements: ['33'],
   address_ids: null,
@@ -40,8 +39,14 @@ const params = {
 
 describe('enqueueDataExportRequest', () => {
   it('rejects oversized internal selections before status insertion or publishing', async () => {
-    mocks.pgQuery.mockClear(); mocks.publishRabbitMqMessage.mockClear()
-    await expect(enqueueDataExportRequest('diff', { ...params, address_ids: Array(1001).fill('11111111-1111-4111-8111-111111111111'), }),).rejects.toThrow('1000')
+    mocks.pgQuery.mockClear()
+    mocks.publishRabbitMqMessage.mockClear()
+    await expect(
+      enqueueDataExportRequest('diff', {
+        ...params,
+        address_ids: Array(1001).fill('11111111-1111-4111-8111-111111111111'),
+      }),
+    ).rejects.toThrow('1000')
     expect(mocks.pgQuery).not.toHaveBeenCalled()
     expect(mocks.publishRabbitMqMessage).not.toHaveBeenCalled()
   })
@@ -52,9 +57,12 @@ describe('enqueueDataExportRequest', () => {
     mocks.publishRabbitMqMessage.mockResolvedValue(undefined)
   })
 
-  it.each(['full', 'diff'] as const)('creates a pending %s status and publishes the export request', async exportType => {
+  it.each(['full', 'diff'] as const)(
+    'creates a pending %s status and publishes the export request',
+    async (exportType) => {
       const { from, to, ...selection } = params
-      const requestParams = exportType === 'full' ? { ...selection, at: to } : { ...selection, from, to }
+      const requestParams =
+        exportType === 'full' ? { ...selection, at: to } : { ...selection, from, to }
       const result = await enqueueDataExportRequest(exportType, requestParams)
 
       expect(result).toEqual({
@@ -77,15 +85,13 @@ describe('enqueueDataExportRequest', () => {
           expect.any(Date),
         ],
       )
-      expect(mocks.publishRabbitMqMessage).toHaveBeenCalledWith(
-      'exportRequested',
-      {
+      expect(mocks.publishRabbitMqMessage).toHaveBeenCalledWith('exportRequested', {
         token: 'export-token',
         exportType,
         params: requestParams,
-      }
-    )
-    },)
+      })
+    },
+  )
 
   it('marks the export status as error when RabbitMQ publication fails', async () => {
     const error = new Error('RabbitMQ unavailable')
@@ -97,12 +103,7 @@ describe('enqueueDataExportRequest', () => {
     expect(mocks.pgQuery).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining('UPDATE ban.job_status'),
-      [
-        'export-token',
-        'error',
-        'RabbitMQ unavailable',
-        expect.any(Date),
-      ]
+      ['export-token', 'error', 'RabbitMQ unavailable', expect.any(Date)],
     )
   })
 })

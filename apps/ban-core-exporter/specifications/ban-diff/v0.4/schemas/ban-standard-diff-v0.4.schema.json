@@ -18,19 +18,11 @@
     "start": {
       "type": "object",
       "description": "First line of a BAN Standard DIFF stream.",
-      "required": [
-        "meta"
-      ],
+      "required": ["meta"],
       "properties": {
         "meta": {
           "type": "object",
-          "required": [
-            "note",
-            "formatVersion",
-            "exportType",
-            "format",
-            "request"
-          ],
+          "required": ["note", "formatVersion", "exportType", "format", "request"],
           "properties": {
             "note": {
               "const": "stream-start",
@@ -70,23 +62,14 @@
             },
             "request": {
               "type": "object",
-              "required": [
-                "dataTypes",
-                "departments",
-                "from",
-                "to"
-              ],
+              "required": ["dataTypes", "departments", "from", "to"],
               "properties": {
                 "dataTypes": {
                   "type": "array",
                   "minItems": 1,
                   "uniqueItems": true,
                   "items": {
-                    "enum": [
-                      "district",
-                      "toponym",
-                      "address"
-                    ]
+                    "enum": ["district", "toponym", "address"]
                   },
                   "description": "Requested object types: district, toponym, address. Recommended French equivalent for a CNIG-inspired standard: typesDonnees. Conceptual CNIG mapping: BAN publication extension.",
                   "x-i18n": {
@@ -329,11 +312,7 @@
     },
     "mkCreatedDistrict": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "created",
@@ -382,11 +361,7 @@
     },
     "mkUpdatedDistrict": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "updated",
@@ -438,11 +413,7 @@
     },
     "mkDisabledDistrict": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "disabled",
@@ -508,11 +479,7 @@
     },
     "mkCreatedToponym": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "created",
@@ -561,11 +528,7 @@
     },
     "mkUpdatedToponym": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "updated",
@@ -617,11 +580,7 @@
     },
     "mkDisabledToponym": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "disabled",
@@ -687,11 +646,7 @@
     },
     "mkCreatedAddress": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "created",
@@ -740,11 +695,7 @@
     },
     "mkUpdatedAddress": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "updated",
@@ -796,11 +747,7 @@
     },
     "mkDisabledAddress": {
       "type": "object",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
           "const": "disabled",
@@ -867,17 +814,11 @@
     "end": {
       "type": "object",
       "description": "Last line of a BAN Standard DIFF stream.",
-      "required": [
-        "meta"
-      ],
+      "required": ["meta"],
       "properties": {
         "meta": {
           "type": "object",
-          "required": [
-            "note",
-            "generatedAt",
-            "stats"
-          ],
+          "required": ["note", "generatedAt", "stats"],
           "properties": {
             "note": {
               "const": "stream-end",
@@ -902,12 +843,7 @@
               "type": "object",
               "additionalProperties": {
                 "type": "object",
-                "required": [
-                  "count",
-                  "created",
-                  "updated",
-                  "disabled"
-                ],
+                "required": ["count", "created", "updated", "disabled"],
                 "properties": {
                   "count": {
                     "type": "integer",

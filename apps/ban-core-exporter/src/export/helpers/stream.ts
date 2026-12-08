@@ -5,12 +5,14 @@ import { writeChunk, type WritableTarget } from './write-chunk.js'
 
 function readCursor(cursor: Cursor, size: number) {
   return new Promise<Record<string, unknown>[]>((resolve, reject) => {
-    cursor.read(size, (error, rows) => (error ? reject(error) : resolve(rows as Record<string, unknown>[])))
+    cursor.read(size, (error, rows) =>
+      error ? reject(error) : resolve(rows as Record<string, unknown>[]),
+    )
   })
 }
 
 export function closeCursor(cursor: Cursor | null) {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     if (!cursor) {
       resolve(false)
       return
@@ -54,7 +56,7 @@ export async function streamCursorData({
     for (const row of rows) {
       const line = row[dataName]
 
-      if ((line === null || line === undefined)) {
+      if (line === null || line === undefined) {
         continue
       }
 

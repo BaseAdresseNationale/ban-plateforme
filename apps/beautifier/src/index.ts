@@ -10,7 +10,9 @@ type Label = {
 type Labels = Label[]
 
 const getLabelsFromRow = (row: Record<string, any>, colName: string, defaultIsoCode: string) => {
-  const labels: Labels = row[colName] ? [{ isoCode: defaultIsoCode, value: beautifyUppercased(row[colName], defaultIsoCode) }] : []
+  const labels: Labels = row[colName]
+    ? [{ isoCode: defaultIsoCode, value: beautifyUppercased(row[colName], defaultIsoCode) }]
+    : []
   Object.entries(row).forEach(([key, value]: [string, string], index: number) => {
     if (key.startsWith(`${colName}_`)) {
       const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
@@ -19,7 +21,6 @@ const getLabelsFromRow = (row: Record<string, any>, colName: string, defaultIsoC
   })
   return labels
 }
-
 
 async function main() {
   try {
@@ -35,8 +36,16 @@ async function main() {
           ...row,
           ban_enrich_beautified_suffixe: row.suffixe ? normalizeSuffixe(row.suffixe) : '',
           ban_enrich_beautified_labels_voie_nom: getLabelsFromRow(row, 'voie_nom', defaultIsoCode),
-          ban_enrich_beautified_labels_lieudit_complement_nom: getLabelsFromRow(row, 'lieudit_complement_nom', defaultIsoCode,),
-          ban_enrich_beautified_labels_commune_nom: getLabelsFromRow(row, 'commune_nom', defaultIsoCode,),
+          ban_enrich_beautified_labels_lieudit_complement_nom: getLabelsFromRow(
+            row,
+            'lieudit_complement_nom',
+            defaultIsoCode,
+          ),
+          ban_enrich_beautified_labels_commune_nom: getLabelsFromRow(
+            row,
+            'commune_nom',
+            defaultIsoCode,
+          ),
         })),
       }
 

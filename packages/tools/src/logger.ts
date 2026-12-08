@@ -20,21 +20,24 @@ const DEBUG_LOG_LEVELS = {
 }
 
 /**
- * 
+ *
  * Get the debug mode value from environment variable (DEBUG_LEVEL) or forced value.
- * Legal values are :  
- * `0` : silent  
- * `1` : info  
- * `2` : verbose  
+ * Legal values are :
+ * `0` : silent
+ * `1` : info
+ * `2` : verbose
  * @param forceValue number | undefined - optional forced debug mode value.
  * @returns number - debug mode value
  */
 const getDebugMode = (forceValue?: number): number => {
-  const legalValuesRaw = Object.entries(DEBUG_LOG_LEVELS).reduce((acc, [key, value]) => {
+  const legalValuesRaw = Object.entries(DEBUG_LOG_LEVELS).reduce(
+    (acc, [key, value]) => {
       acc[value as number] = key.toLowerCase()
       return acc
-    }, {} as Record<number, string>,)
-  const legalValues: number[] = Object.keys(legalValuesRaw).map(k => Number(k))
+    },
+    {} as Record<number, string>,
+  )
+  const legalValues: number[] = Object.keys(legalValuesRaw).map((k) => Number(k))
   const envDebugMode = forceValue ?? (env as any).DEBUG_LEVEL
   let parsed: any
   if (envDebugMode !== undefined && envDebugMode !== null) {
@@ -46,11 +49,15 @@ const getDebugMode = (forceValue?: number): number => {
   if (parsed !== undefined) {
     if (legalValues.includes(parsed)) {
       if (parsed > 0) {
-        console.log(`#️⃣  >> DEBUG LEVEL set to ${parsed} (${legalValuesRaw[parsed as keyof typeof legalValuesRaw]})`,)
+        console.log(
+          `#️⃣  >> DEBUG LEVEL set to ${parsed} (${legalValuesRaw[parsed as keyof typeof legalValuesRaw]})`,
+        )
       }
       return parsed
     } else {
-      console.warn(`⚠️  WARNING: Invalid DEBUG_LEVEL value "${parsed}", defaulting to ${NODE_ENV === 'production' ? 0 : 1}`,)
+      console.warn(
+        `⚠️  WARNING: Invalid DEBUG_LEVEL value "${parsed}", defaulting to ${NODE_ENV === 'production' ? 0 : 1}`,
+      )
     }
   }
 
@@ -59,8 +66,8 @@ const getDebugMode = (forceValue?: number): number => {
     return 1
   }
 
-    // production mode without valid debug mode
-    return 0
+  // production mode without valid debug mode
+  return 0
 }
 
 const DEBUG_LEVEL = getDebugMode()

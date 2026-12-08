@@ -10,11 +10,7 @@ vi.mock('@ban/prisma-client', () => ({
   },
 }))
 
-const {
-  markExportError,
-  markExportProcessing,
-  markExportSuccess,
-} = await import('./status.js')
+const { markExportError, markExportProcessing, markExportSuccess } = await import('./status.js')
 
 describe('export status transitions', () => {
   beforeEach(() => {

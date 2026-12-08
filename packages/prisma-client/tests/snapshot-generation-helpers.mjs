@@ -9,20 +9,29 @@ export const signatures = [
 // Only the three function definitions are embedded in test transactions.
 // Never embed the migration's BEGIN/COMMIT: it would commit test fixtures.
 export function functionDefinitions(script) {
-  const matches = [...script.matchAll(/CREATE OR REPLACE FUNCTION ban\.(\w+)\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g),]
+  const matches = [
+    ...script.matchAll(/CREATE OR REPLACE FUNCTION ban\.(\w+)\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g),
+  ]
   assert.equal(matches.length, 3)
-  const definitions = new Map(matches.map(match => [match[1], { sql: match[0], body: match[2] }]))
-  assert.deepEqual([...definitions.keys()], signatures.map(signature => signature.split('(')[0].slice(4)),)
-  const remainder = script.replace(/--[^\n]*/g, '')
-    .replace(/CREATE OR REPLACE FUNCTION ban\.\w+\([\s\S]*?AS \$\$[\s\S]*?\$\$;/g, '').replace(/\s+/g, '')
+  const definitions = new Map(matches.map((match) => [match[1], { sql: match[0], body: match[2] }]))
+  assert.deepEqual(
+    [...definitions.keys()],
+    signatures.map((signature) => signature.split('(')[0].slice(4)),
+  )
+  const remainder = script
+    .replace(/--[^\n]*/g, '')
+    .replace(/CREATE OR REPLACE FUNCTION ban\.\w+\([\s\S]*?AS \$\$[\s\S]*?\$\$;/g, '')
+    .replace(/\s+/g, '')
   assert.equal(remainder, 'BEGIN;COMMIT;', 'Unexpected statements outside atomic migration')
   return definitions
 }
 
-export const normalizeSql = value => value.replace(/--[^\n]*/g, '').replace(/\s+/g, '')
-export const literal = value => `'${String(value).replaceAll("'", "''")}'`
-export const uuidArray = values => values === null ? 'NULL::uuid[]' : `ARRAY[${values.map(literal).join(',')}]::uuid[]`
-export const textArray = values => values === null ? 'NULL::text[]' : `ARRAY[${values.map(literal).join(',')}]::text[]`
+export const normalizeSql = (value) => value.replace(/--[^\n]*/g, '').replace(/\s+/g, '')
+export const literal = (value) => `'${String(value).replaceAll("'", "''")}'`
+export const uuidArray = (values) =>
+  values === null ? 'NULL::uuid[]' : `ARRAY[${values.map(literal).join(',')}]::uuid[]`
+export const textArray = (values) =>
+  values === null ? 'NULL::text[]' : `ARRAY[${values.map(literal).join(',')}]::text[]`
 
 export const catalogQuery = `SELECT json_build_object('db',current_database(),'role',current_user,
   'functions',(SELECT json_agg(json_build_object('signature',p.oid::regprocedure::text,

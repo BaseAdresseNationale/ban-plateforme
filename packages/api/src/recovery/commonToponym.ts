@@ -10,19 +10,25 @@ import {
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
-const banCommonToponymToBanPgCommonToponym = (commonToponymRaw: Partial<BanCommonToponym>,): BanPgCommonToponym => {
+const banCommonToponymToBanPgCommonToponym = (
+  commonToponymRaw: Partial<BanCommonToponym>,
+): BanPgCommonToponym => {
   const parsedCommonToponym = banPgCommonToponymSchema.parse(commonToponymRaw)
   logger.verbose('Parsed common toponym for PG:')
   logger.dir(parsedCommonToponym, { depth: null })
   return parsedCommonToponym
 }
 
-export const writeCommonToponymsInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<BanPgCommonToponym[]> => {
+export const writeCommonToponymsInPgDb = async (
+  prismaClient: PrismaClient,
+  banObjects: BanObjects,
+): Promise<BanPgCommonToponym[]> => {
   const commonToponyms = Object.values(banObjects.commonToponyms)
 
   // Insert common toponyms
   logger.info('📍 Inserting common toponyms…')
-  const asyncInsertCommonToponyms = commonToponyms.map(async ({ legalityDate, ...commonToponymRaw }) => {
+  const asyncInsertCommonToponyms = commonToponyms.map(
+    async ({ legalityDate, ...commonToponymRaw }) => {
       const commonToponym = banCommonToponymToBanPgCommonToponym(commonToponymRaw)
       logger.verbose('📍 Inserting common toponym', commonToponym.id, '…')
       const newCommonToponym = await prismaClient.common_toponym.upsert({
@@ -34,7 +40,8 @@ export const writeCommonToponymsInPgDb = async (prismaClient: PrismaClient, banO
       logger.verbose('✅ Common toponym created:', commonToponym.id, '…')
       logger.dir(newCommonToponym, { depth: null })
       return newCommonToponym as unknown as BanPgCommonToponym
-    },)
+    },
+  )
 
   logger.info('📍 >>> Common toponyms written in PG DB')
   return Promise.all(asyncInsertCommonToponyms)

@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 // -----------------------
 // Le projet ne depend pas encore d'un parseur OpenAPI/YAML. Ce test reste donc
 // volontairement textuel : il verrouille les routes et schemas critiques sans
-// ajouter de dependance uniquement pour ce controle.
+// ajouter de dependance uniquement pour ce controle. Les délimiteurs de chaînes
+// YAML ne font pas partie du contrat.
 const rootDir = path.resolve(import.meta.dirname, '../..')
 const openApiPath = path.join(rootDir, 'openapi.yaml')
 const apiIndexPath = path.join(rootDir, 'src/index.ts')
@@ -43,8 +44,8 @@ describe('OpenAPI export contract', () => {
 
     expect(openApi).toContain('summary: Demander un export FULL asynchrone')
     expect(openApi).toContain('summary: Demander un export differentiel asynchrone')
-    expect(openApi).toContain("'202':")
-    expect(openApi).toContain("$ref: '#/components/schemas/AsyncExportAcceptedResponse'")
+    expect(openApi).toMatch(/(['"])202\1:/)
+    expect(openApi).toMatch(/\$ref: (['"])#\/components\/schemas\/AsyncExportAcceptedResponse\1/)
     expect(openApi).toContain('exportType: full')
     expect(openApi).toContain('exportType: diff')
     expect(openApi).toContain('- pending')
@@ -59,9 +60,9 @@ describe('OpenAPI export contract', () => {
     expectPathDocumented(openApi, '/api/reports/exports/{token}')
     expect(openApi).not.toContain('/api/data/exports/{token}')
     expect(openApi).toContain("summary: Consulter le rapport d'une demande d'export")
-    expect(openApi).toContain("'200':")
-    expect(openApi).toContain("'404':")
-    expect(openApi).toContain("$ref: '#/components/schemas/AsyncExportStatusResponse'")
+    expect(openApi).toMatch(/(['"])200\1:/)
+    expect(openApi).toMatch(/(['"])404\1:/)
+    expect(openApi).toMatch(/\$ref: (['"])#\/components\/schemas\/AsyncExportStatusResponse\1/)
   })
 
   it('documents the export report statuses and output payload', async () => {

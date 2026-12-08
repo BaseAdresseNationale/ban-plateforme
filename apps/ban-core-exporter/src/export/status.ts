@@ -32,14 +32,7 @@ export const markExportSuccess = async (
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [
-      token,
-      'success',
-      count,
-      'Export file generated',
-      JSON.stringify(report),
-      new Date(),
-    ]
+    [token, 'success', count, 'Export file generated', JSON.stringify(report), new Date()],
   )
 }
 
@@ -61,12 +54,6 @@ export const markExportError = async (
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [
-      token,
-      'error',
-      message,
-      JSON.stringify({ ...report, error: message }),
-      new Date(),
-    ]
+    [token, 'error', message, JSON.stringify({ ...report, error: message }), new Date()],
   )
 }

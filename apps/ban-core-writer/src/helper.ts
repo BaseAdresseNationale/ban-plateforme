@@ -5,7 +5,9 @@ type Label = {
 
 export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
-const getLabelsFromRow = (row: Record<string, any>, defaultIsoCode: string = 'fra') => (colName: string) => {
+const getLabelsFromRow =
+  (row: Record<string, any>, defaultIsoCode: string = 'fra') =>
+  (colName: string) => {
     const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
     Object.entries(row).forEach(([key, value]) => {
       if (key.startsWith(`${colName}_`)) {
@@ -33,7 +35,11 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
   return position
 }
 
-export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, isWithId: boolean = true,) => {
+export const getBanObjectsFromBalRows = (
+  rows: any[],
+  defaultIsoCode: string,
+  isWithId: boolean = true,
+) => {
   const addresses: Record<string, any> = {}
   const commonToponyms: Record<string, any> = {}
   const districts: Record<string, any> = {}
@@ -49,7 +55,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
 
     const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
 
-    // Utilisation des IDs-BAN stables si disponibles, sinon 
+    // Utilisation des IDs-BAN stables si disponibles, sinon
     // fallback sur des IDs instables générés à partir des données de la BAL
     if (isWithId) {
       if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune
@@ -57,21 +63,17 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
       if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse
     } else {
       // - District : Code INSEE
-      if (row.commune_insee)
-        rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
+      if (row.commune_insee) rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
       // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
       if (getterLabels('voie_nom')[0]?.value)
-        rowIds.idCommonToponym =
-          `no-id-toponym--${
-          rowIds.idDistrict?.split('--')[1] }--${
-          standardizeLabel(getterLabels('voie_nom')[0].value)}`
+        rowIds.idCommonToponym = `no-id-toponym--${
+          rowIds.idDistrict?.split('--')[1]
+        }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
       if (row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
-        rowIds.idAddress =
-          `no-id-address--${
-          rowIds.idDistrict?.split('--')[1]}--${
-          rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'}--${
-          row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`
+        rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
+          rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
+        }--${row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`
     }
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
@@ -79,7 +81,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
     // District // TODO: Ne plus composer les district à partir des données de la BAL, mais directement à partir de celle de la BDD PostgreSQL
     if (rowIds.idDistrict) {
       districts[rowIds.idDistrict] = {
-        ...districts?.[rowIds.idDistrict] || {},
+        ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
         labels: getterLabels('commune_nom') || [],
         meta: {
@@ -108,7 +110,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
     // Toponym
     if (rowIds.idCommonToponym) {
       commonToponyms[rowIds.idCommonToponym] = {
-        ...commonToponyms?.[rowIds.idCommonToponym] || {},
+        ...(commonToponyms?.[rowIds.idCommonToponym] || {}),
         id: rowIds.idCommonToponym,
         districtID: rowIds.idDistrict,
         district: districts[rowIds.idDistrict as string] || {},
@@ -152,10 +154,12 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
     // Address
     if (rowIds.idAddress) {
       addresses[rowIds.idAddress] = {
-        ...addresses?.[rowIds.idAddress] || {},
+        ...(addresses?.[rowIds.idAddress] || {}),
         id: rowIds.idAddress,
         mainCommonToponymID: rowIds.idCommonToponym,
-        secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires ? row.id_ban_toponymes_secondaires.split('|') : [],
+        secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires
+          ? row.id_ban_toponymes_secondaires.split('|')
+          : [],
         districtID: rowIds.idDistrict,
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
@@ -172,13 +176,16 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
             DEPRECATED_cleInterop: row.cle_interop || '',
             DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
             targetKeys: row.ban_enrich_ban_target_keys_address || [''],
-            oldDistrict: row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
+            oldDistrict:
+              row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
                 ? {
-                "labels": [{
-                  "isoCode": 'fra',
-                  "value": row.ban_enrich_old_district_name,
-                      },],
-                "code": row.ban_enrich_old_district_code,
+                    labels: [
+                      {
+                        isoCode: 'fra',
+                        value: row.ban_enrich_old_district_name,
+                      },
+                    ],
+                    code: row.ban_enrich_old_district_code,
                   }
                 : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
           },

@@ -17,10 +17,10 @@ const isExportRequestedMessage = (content: unknown): content is DataExportReques
   const message = content as Partial<DataExportRequestMessage>
 
   return (
-    typeof message.token === 'string'
-    && (message.exportType === 'full' || message.exportType === 'diff')
-    && !!message.params
-    && typeof message.params === 'object'
+    typeof message.token === 'string' &&
+    (message.exportType === 'full' || message.exportType === 'diff') &&
+    !!message.params &&
+    typeof message.params === 'object'
   )
 }
 
@@ -37,11 +37,20 @@ export const handleExportRequestedMessage = async (
 
   let normalized: DataExportRequestMessage
   try {
-    normalized = { ...content, params: normalizeExportSelection(content.exportType, content.params), }
+    normalized = {
+      ...content,
+      params: normalizeExportSelection(content.exportType, content.params),
+    }
   } catch (error) {
-    logger.error('[ban-core-exporter] Parametres invalides:', error instanceof Error ? error.message : 'invalid selection',)
-    try { await markExportError(content.token, error) }
-    catch (statusError) { logger.error('[ban-core-exporter] Impossible de notifier le refus:', statusError) }
+    logger.error(
+      '[ban-core-exporter] Parametres invalides:',
+      error instanceof Error ? error.message : 'invalid selection',
+    )
+    try {
+      await markExportError(content.token, error)
+    } catch (statusError) {
+      logger.error('[ban-core-exporter] Impossible de notifier le refus:', statusError)
+    }
     ackOrNack() // Permanent validation error: do not requeue an invalid request.
     return
   }

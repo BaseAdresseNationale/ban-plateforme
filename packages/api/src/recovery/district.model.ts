@@ -29,8 +29,8 @@ export const banDistrictSchema = z.object({
 })
 
 export const banPgDistrictSchema = banDistrictSchema.extend({
-    // updateDate: pgDateString.default(() => new Date().toISOString()),
-    updateDate: pgDateString.default(() => new Date()),
+  // updateDate: pgDateString.default(() => new Date().toISOString()),
+  updateDate: pgDateString.default(() => new Date()),
 })
 
 export type DistrictCertificate = z.infer<typeof districtConfigSchema>['certificate']
