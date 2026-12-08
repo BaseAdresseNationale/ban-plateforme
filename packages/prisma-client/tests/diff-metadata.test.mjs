@@ -19,7 +19,7 @@ test('DIFF metadata cache is an atomic replacement of two invoker functions', ()
   }
 });
 
-test('the three metadata prerequisite migrations already shared in Step 13 stay immutable', () => {
+test('the three metadata prerequisite migrations stay immutable', () => {
   const checksums = {
     '0000a_export_index_prerequisites': 'bb8d2dce326e399e056eadb174d9fb1d131df08acc6f02e5cb86888d792be251',
     '0005a_export_metadata_helpers': 'ab5dce983cd35270f93a1ee7b0743c06bee098860b54c4cf0f53a2ce01e2e7cd',
