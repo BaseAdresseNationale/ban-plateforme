@@ -10,7 +10,7 @@ import { getFullExportRequestParams } from '../exports/request.js'
 
 const app = express.Router()
 
-app.get("/:dep", async (req, res) => {
+app.get('/:dep', async (req, res) => {
   const parsedRequest = getFullExportRequestParams(req, requestConfig);
 
   if (!parsedRequest.ok) {
@@ -20,7 +20,7 @@ app.get("/:dep", async (req, res) => {
   try {
     const exportRequest = await enqueueDataExportRequest('full', parsedRequest.params);
 
-    logger.info('[ban-core-api] Demande d\'export FULL envoyee', exportRequest);
+    logger.info("[ban-core-api] Demande d'export FULL envoyee", exportRequest);
     return handleApiResponse(res, 202, 'Export request accepted', exportRequest);
   } catch (error) {
     logger.error('[ban-core-api] Error enqueueing FULL export request', error);

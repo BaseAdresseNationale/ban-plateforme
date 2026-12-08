@@ -46,7 +46,7 @@ export const handleExportRequestedMessage = async (
     return;
   }
 
-  logger.info('[ban-core-exporter] Demande d\'export recue', {
+  logger.info("[ban-core-exporter] Demande d'export recue", {
     token: content.token,
     exportType: content.exportType,
   });
