@@ -68,7 +68,7 @@ async function main() {
       existing.rows = mergeRows(existing.rows, parsed.rows)
       state.set(balId, existing)
 
-      console.log(`[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`)
+      console.log(`[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`,)
 
       // Vérifie si tous les enrichisseurs ont répondu
       const isComplete = expectedEnrichers.every(name => existing.receivedFrom.has(name))
@@ -77,10 +77,10 @@ async function main() {
         const mergedMessage = {
           id: balId,
           meta: existing.meta,
-          rows: Object.values(existing.rows)
+          rows: Object.values(existing.rows),
         }
         await broker.publish(publications.ready, JSON.stringify(mergedMessage), {
-          options: { contentType: 'application/json' }
+          options: { contentType: 'application/json' },
         })
         console.log(`[merger] Fusion de ${parsed.rows.length} lignes pour ${balId}`)
         console.log(`[merger] publication bal.ready pour ${balId}`)

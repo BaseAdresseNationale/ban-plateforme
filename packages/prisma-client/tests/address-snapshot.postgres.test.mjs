@@ -4,9 +4,9 @@ import test from 'node:test'
 import { sql, jsonLines } from './postgres-test-helpers.mjs'
 import { syntheticIds as ids, rows } from './support/synthetic-fixture.mjs'
 
-const migration = fs.readFileSync(new URL('../prisma/migrations/0008_optimize_address_snapshot_filters/migration.sql', import.meta.url), 'utf8')
-const original = fs.readFileSync(new URL('./support/rollback-address-snapshot.sql', import.meta.url), 'utf8')
-const baseline = fs.readFileSync(new URL('../prisma/migrations/0006_normalize_export_filter_arguments/migration.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../prisma/migrations/0008_optimize_address_snapshot_filters/migration.sql', import.meta.url,), 'utf8',)
+const original = fs.readFileSync(new URL('./support/rollback-address-snapshot.sql', import.meta.url), 'utf8',)
+const baseline = fs.readFileSync(new URL('../prisma/migrations/0006_normalize_export_filter_arguments/migration.sql', import.meta.url,), 'utf8',)
 const target = 'ban_export_validation_tmp'
 const skip = process.env.RUN_BAN_POSTGRES_TESTS !== '1'
 const body = definition => definition.match(/AS\s+\$\$([\s\S]*?)\$\$/)[1].replace(/\s+/g, ' ').trim()
@@ -40,13 +40,13 @@ const inspect = `SELECT json_build_object('definition',pg_get_functiondef('ban.s
 test('rollback reference matches 0006 and migration only replaces snapshot_address', () => {
   assert.equal(body(original), body(baseline))
   assert.equal((migration.match(/CREATE OR REPLACE FUNCTION/g) ?? []).length, 1)
-  assert.ok(!/\b(DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(migration.replace(/--[^\n]*/g, '')))
+  assert.ok(!/\b(DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(migration.replace(/--[^\n]*/g, '')),)
 })
 
 for (const [dateName, at] of Object.entries(dates)) for (const [filterName, filter] of Object.entries(filters)) {
   test(`${dateName}/${filterName}: exact snapshot and NDJSON equivalence`, { skip }, () => {
     const select = read(call('snapshot_address', at, filter)) + read(call('snapshot_address_ndjson', at, filter))
-    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`))
+    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
     assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
     if (dateName === 'beforeCreation' || filterName.startsWith('absent') || filterName.startsWith('empty') || filterName === 'incompatibleDistrict') {
       assert.equal(result[2].length, 0)
@@ -63,7 +63,7 @@ for (const [dateName, at] of Object.entries(dates)) for (const [filterName, filt
   })
 }
 
-test('department/toponym preselection must not resurrect a lower-priority historical version', { skip }, () => {
+test('department/toponym preselection must not resurrect a lower-priority historical version', { skip, }, () => {
   const otherDistrict = '11111111-1111-4111-8111-000000000201'
   const otherToponym = '11111111-1111-4111-8111-000000000202'
   const moved = '11111111-1111-4111-8111-000000000203'
@@ -71,9 +71,9 @@ test('department/toponym preselection must not resurrect a lower-priority histor
   const changedToponym = '11111111-1111-4111-8111-000000000205'
   const district = { ...rows.district[0], id: otherDistrict, meta: { insee: { cog: '97001' } } }
   const top = { ...rows.common_toponym[0], id: otherToponym, districtID: otherDistrict }
-  const address = (id, districtID, toponym) => ({ ...rows.address[3], id, districtID, mainCommonToponymID: toponym, secondaryCommonToponymIDs: [] })
-  const current = [address(moved, otherDistrict, otherToponym), address(returned, ids.district, ids.toponym), address(changedToponym, ids.district, ids.secondary)]
-  const history = [address(moved, ids.district, ids.toponym), address(returned, otherDistrict, otherToponym), address(changedToponym, ids.district, ids.toponym)]
+  const address = (id, districtID, toponym) => ({ ...rows.address[3], id, districtID, mainCommonToponymID: toponym, secondaryCommonToponymIDs: [], })
+  const current = [address(moved, otherDistrict, otherToponym), address(returned, ids.district, ids.toponym), address(changedToponym, ids.district, ids.secondary),]
+  const history = [address(moved, ids.district, ids.toponym), address(returned, otherDistrict, otherToponym), address(changedToponym, ids.district, ids.toponym),]
   // Cross-table overlaps are deliberately valid here: the history exclusion
   // only applies within address_h. The existing live-before-history rule matters.
   const insert = (table, values) => `INSERT INTO ban.${table} SELECT * FROM jsonb_populate_recordset(NULL::ban.${table}, $data$${JSON.stringify(values)}$data$::jsonb);`
@@ -82,8 +82,8 @@ test('department/toponym preselection must not resurrect a lower-priority histor
     + ['district', 'common_toponym', 'address'].map(t => `ALTER TABLE ban.${t} ENABLE TRIGGER test_historisation;`).join('\n')
   const selection = [read(call('snapshot_address', dates.current, [null, null, null, ['96']])),
     read(call('snapshot_address', dates.current, [null, [ids.toponym], null, ['96']])),
-    read(call('snapshot_address_ndjson', dates.current, [null, null, null, ['96']]))].join('\n')
-  const result = jsonLines(sql(target, `BEGIN; ${setup} ${original} ${selection} ${migration} ${selection} SET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`))
+    read(call('snapshot_address_ndjson', dates.current, [null, null, null, ['96']])),].join('\n')
+  const result = jsonLines(sql(target, `BEGIN; ${setup} ${original} ${selection} ${migration} ${selection} SET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`,),)
   assert.equal(result.length, 6)
   for (let i = 0; i < 3; i++) assert.deepEqual(result[i + 3], result[i])
   assert.ok(!result[3].some(r => r.data.id === moved))
@@ -92,7 +92,7 @@ test('department/toponym preselection must not resurrect a lower-priority histor
 })
 
 test('owner/ACL, wrapper and data remain unchanged; rollback restores definition', { skip }, () => {
-  const [before, upgraded, restored] = jsonLines(sql(target, `BEGIN; ${original} ${inspect} ${migration} ${inspect} ${original} ${inspect} ROLLBACK;`))
+  const [before, upgraded, restored] = jsonLines(sql(target, `BEGIN; ${original} ${inspect} ${migration} ${inspect} ${original} ${inspect} ROLLBACK;`,),)
   assert.deepEqual(restored, before)
   const { definition: oldDefinition, ...oldState } = before
   const { definition: newDefinition, ...newState } = upgraded
@@ -109,7 +109,7 @@ test('nullable active flag, suffix and empty labels retain their exact values', 
     ALTER TABLE ban.address ENABLE TRIGGER test_historisation;`
   const filter = [[nullableId], null, null, ['96']]
   const select = read(call('snapshot_address', dates.current, filter)) + read(call('snapshot_address_ndjson', dates.current, filter))
-  const result = jsonLines(sql(target, `BEGIN; ${setup} ${original} ${select} ${migration} ${select} ROLLBACK;`))
+  const result = jsonLines(sql(target, `BEGIN; ${setup} ${original} ${select} ${migration} ${select} ROLLBACK;`),)
   assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
   assert.equal(result[2].length, 1); assert.equal(result[2][0].data.isActive, null)
   assert.equal(result[2][0].data.suffix, null); assert.deepEqual(result[2][0].data.labels, [])

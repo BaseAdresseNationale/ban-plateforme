@@ -46,7 +46,7 @@ describe('getDataExportStatus', () => {
         },
         createdAt,
         updatedAt,
-      }],
+      },],
     })
 
     await expect(getDataExportStatus('export-token')).resolves.toEqual({
@@ -68,7 +68,7 @@ describe('getDataExportStatus', () => {
 
     expect(mocks.pgQuery).toHaveBeenCalledWith(
       expect.stringContaining('FROM ban.job_status'),
-      ['export-token', 'export']
+      ['export-token', 'export',]
     )
   })
 

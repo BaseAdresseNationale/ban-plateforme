@@ -33,7 +33,7 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
   return position
 }
 
-export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, isWithId: boolean = true) => {
+export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, isWithId: boolean = true,) => {
   const addresses: Record<string, any> = {}
   const commonToponyms: Record<string, any> = {}
   const districts: Record<string, any> = {}
@@ -176,9 +176,9 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
               ? {
                 "labels": [{
                   "isoCode": 'fra',
-                  "value": row.ban_enrich_old_district_name
-                }],
-                "code": row.ban_enrich_old_district_code
+                  "value": row.ban_enrich_old_district_name,
+                },],
+                "code": row.ban_enrich_old_district_code,
               }
               : addresses[rowIds.idAddress as string]?.meta?.ban?.oldDistrict || null,
           },

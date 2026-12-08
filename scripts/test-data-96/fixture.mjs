@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const TABLES = ['district', 'district_h', 'common_toponym', 'common_toponym_h', 'address', 'address_h']
+export const TABLES = ['district', 'district_h', 'common_toponym', 'common_toponym_h', 'address', 'address_h',]
 const directory = path.dirname(fileURLToPath(import.meta.url))
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -16,7 +16,7 @@ export function validate(payload) {
     if (count !== 0) throw new Error('Actions ou certificats associés : revoir le périmètre avant export')
   }
   if (Object.keys(payload.excluded_dependencies ?? {}).sort().join() !== 'actions,certificates') throw new Error('Audit des dépendances absent')
-  const ids = Object.fromEntries(TABLES.filter(t => !t.endsWith('_h')).map(t => [t, new Set(payload.tables[t].map(r => r.id))]))
+  const ids = Object.fromEntries(TABLES.filter(t => !t.endsWith('_h')).map(t => [t, new Set(payload.tables[t].map(r => r.id)),]),)
   for (const table of TABLES) {
     const rows = payload.tables[table]
     const columns = payload.schema[table]
@@ -61,6 +61,6 @@ export function writePackage(payload, output) {
   const sql = render(payload)
   // Un dossier nouveau uniquement : aucun écrasement d'un export existant.
   fs.mkdirSync(output, { mode: 0o700 })
-  fs.writeFileSync(path.join(output, 'data.json'), JSON.stringify(payload, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  fs.writeFileSync(path.join(output, 'data.json'), JSON.stringify(payload, null, 2) + '\n', { flag: 'wx', mode: 0o600, })
   fs.writeFileSync(path.join(output, 'test-96.sql'), sql, { flag: 'wx', mode: 0o600 })
 }

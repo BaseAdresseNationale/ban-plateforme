@@ -11,14 +11,14 @@ export const markExportProcessing = async (token: string) => {
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [token, 'processing', 'Export processing started', new Date()]
+    [token, 'processing', 'Export processing started', new Date()],
   )
 }
 
 export const markExportSuccess = async (
   token: string,
   report: Record<string, unknown>,
-  count: number
+  count: number,
 ) => {
   await pgPool.query(
     `
@@ -46,7 +46,7 @@ export const markExportSuccess = async (
 export const markExportError = async (
   token: string,
   error: unknown,
-  report: Record<string, unknown> = {}
+  report: Record<string, unknown> = {},
 ) => {
   const message = error instanceof Error ? error.message : String(error)
 

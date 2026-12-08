@@ -80,7 +80,7 @@ describe('export report route', () => {
         count: 42,
         message: 'Export file generated',
       }),
-    }))
+    }),)
     expect(mocks.getDataExportStatus).toHaveBeenCalledWith('export-token')
   })
 
@@ -100,6 +100,6 @@ describe('export report route', () => {
       status: 'error',
       message: 'Export report not found',
       response: {},
-    }))
+    }),)
   })
 })

@@ -9,16 +9,16 @@ assert.equal(fixture.department, '96')
 const literal = value => `'${String(value).replaceAll("'", "''")}'`
 function read(query) {
   const result = spawnSync('docker', ['exec', '-i', 'ban_postgres', 'psql', '--username=ban_user',
-    '--dbname=ban_restore_validation', '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-'], {
+    '--dbname=ban_restore_validation', '--no-psqlrc', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align', '--file=-',], {
     input: `BEGIN READ ONLY; SET LOCAL timezone='UTC'; SET LOCAL statement_timeout='30s';
     DO $$ BEGIN IF current_database()<>'ban_restore_validation' THEN RAISE EXCEPTION 'Wrong candidate'; END IF; END $$;
     ${query}\nROLLBACK;`, encoding: 'utf8', timeout: 45000, maxBuffer: 8 * 1024 * 1024,
-  })
+  },)
   if (result.error || result.status !== 0) throw new Error(result.stderr || result.error?.message || 'Candidate query failed')
   return [JSON.parse(result.stdout.trim())]
 }
-const original = read("SELECT to_json(prosrc) FROM pg_proc WHERE oid='ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure;")[0]
-assert.ok(!original.includes('params AS NOT MATERIALIZED'), 'Candidate already optimized: review benchmark baseline')
+const original = read("SELECT to_json(prosrc) FROM pg_proc WHERE oid='ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure;",)[0]
+assert.ok(!original.includes('params AS NOT MATERIALIZED'), 'Candidate already optimized: review benchmark baseline',)
 const optimized = original.replace('params AS (', 'params AS NOT MATERIALIZED (')
   .replaceAll('IN (SELECT id FROM district_filter)', '= ANY(ARRAY(SELECT id FROM district_filter))')
 const uuidArray = list => (list === null || list === undefined) ? 'NULL::uuid[]' : `ARRAY[${list.map(literal).join(',')}]::uuid[]`
@@ -44,7 +44,7 @@ for (const [periodName, [from, to]] of Object.entries(periods)) for (const [filt
     + parameters.replace('NOT MATERIALIZED ', '') + original.slice(original.indexOf('district_filter AS ('))
   const oldPlan = read('EXPLAIN (FORMAT JSON) ' + oldQuery)[0][0].Plan
   const execution = read('EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ' + query)[0][0]
-  const actual = read(`SELECT COALESCE(json_agg(to_jsonb(r)),'[]'::json) FROM (${query.trim().replace(/;$/, '')}) r;`)[0]
+  const actual = read(`SELECT COALESCE(json_agg(to_jsonb(r)),'[]'::json) FROM (${query.trim().replace(/;$/, '')}) r;`,)[0]
   const state = date => read(`SELECT COALESCE(json_agg(to_jsonb(r)),'[]'::json) FROM
     (SELECT * FROM ban.address WHERE id=ANY(${uuidArray(ids)}) UNION ALL
     SELECT * FROM ban.address_h WHERE id=ANY(${uuidArray(ids)})) r WHERE range_validity @> ${literal(date)}::timestamptz;`)[0]
@@ -56,12 +56,12 @@ for (const [periodName, [from, to]] of Object.entries(periods)) for (const [filt
       : b && a && JSON.stringify(withoutRange(b)) !== JSON.stringify(withoutRange(a)) ? 'updated' : null
     if (event) expected.push({ id, event, datas: [a, b] })
   }
-  assert.deepEqual(sort(actual.map(r => ({ id: (r.datas[0] ?? r.datas[1]).id, event: r.event, datas: r.datas }))), sort(expected))
+  assert.deepEqual(sort(actual.map(r => ({ id: (r.datas[0] ?? r.datas[1]).id, event: r.event, datas: r.datas })),), sort(expected),)
   const result = { periodName, filterName, count: actual.length, exactComparison: true,
     executionMs: execution['Execution Time'], planningMs: execution['Planning Time'],
-    originalCost: oldPlan['Total Cost'], optimizedCost: execution.Plan['Total Cost'] }
+    originalCost: oldPlan['Total Cost'], optimizedCost: execution.Plan['Total Cost'], }
   results.push(result); console.log(JSON.stringify(result))
 }
-assert.equal(read("SELECT to_json(prosrc) FROM pg_proc WHERE oid='ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure;")[0], original)
+assert.equal(read("SELECT to_json(prosrc) FROM pg_proc WHERE oid='ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure;",)[0], original,)
 if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify({ target: 'ban_restore_validation', readonly: true,
-  functionUnchanged: true, nationalPerformanceNotQualified: true, results }, null, 2) + '\n', { flag: 'wx' })
+  functionUnchanged: true, nationalPerformanceNotQualified: true, results, }, null, 2,) + '\n', { flag: 'wx' },)

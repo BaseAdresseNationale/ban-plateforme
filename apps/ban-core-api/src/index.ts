@@ -127,7 +127,7 @@ app.listen(port, async () => {
   try {
     broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
     setRabbitMqBroker(broker)
-    logger.info(`[ban-core-api] API démarrée sur http://localhost:${port} et broker RabbitMQ connecté`)
+    logger.info(`[ban-core-api] API démarrée sur http://localhost:${port} et broker RabbitMQ connecté`,)
   } catch (error) {
     logger.error('[ban-core-api] Erreur de connexion au broker RabbitMQ:', error)
   }

@@ -22,7 +22,7 @@ export const handleExportRequest = async (
     const { output, stats } = await generateExport(
       content.token,
       content.exportType,
-      content.params
+      content.params,
     )
     const report: Record<string, unknown> = {
       ...stats,

@@ -22,7 +22,7 @@ describe('DiffOrderBuffer', () => {
     expect(written.map(line => {
       const value = JSON.parse(line)
       return `${value.event}:${value.type}`
-    })).toEqual([
+    }),).toEqual([
       'created:district', 'created:toponym', 'updated:address',
       'disabled:address', 'disabled:toponym', 'disabled:district',
     ])
@@ -31,7 +31,7 @@ describe('DiffOrderBuffer', () => {
   it('rejects malformed envelopes and unknown types/events', () => {
     const buffer = new DiffOrderBuffer()
     for (const line of [{ type: 'district' }, { event: 'created', type: 'unknown' },
-      { event: 'unknown', type: 'district' }, { event: 'created' }]) {
+      { event: 'unknown', type: 'district' }, { event: 'created' },]) {
       expect(() => buffer.write(JSON.stringify(line))).toThrow('Invalid DIFF output line')
     }
   })

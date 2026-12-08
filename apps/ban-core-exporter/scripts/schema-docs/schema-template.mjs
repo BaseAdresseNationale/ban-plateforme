@@ -7,7 +7,7 @@ export const anchor = pointer => `node-${Buffer.from(pointer).toString('base64ur
 const segment = value => String(value).replaceAll('~', '~0').replaceAll('/', '~1')
 const maps = new Set(['$defs', 'properties', 'patternProperties', 'dependentSchemas'])
 const lists = new Set(['oneOf', 'allOf', 'anyOf', 'prefixItems'])
-const singles = new Set(['items', 'additionalProperties', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames'])
+const singles = new Set(['items', 'additionalProperties', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames',])
 const structure = new Set([...maps, ...lists, ...singles])
 
 export function children(schema, pointer = '') {

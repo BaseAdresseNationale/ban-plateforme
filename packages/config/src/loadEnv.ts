@@ -53,7 +53,7 @@ export const env = {
     port: parseInt(process.env.RABBITMQ_PORT!, 10),
     user: process.env.RABBITMQ_USER!,
     password: process.env.RABBITMQ_PASSWORD!,
-  }
+  },
 }
 
 console.log('[config] Validation des variables réussie ✅')
