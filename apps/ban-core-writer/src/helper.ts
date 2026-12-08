@@ -39,7 +39,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
   const districts: Record<string, any> = {};
 
   const standardizeLabel = (label: string) => {
-    var string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, ''); // Old method: .replace(/[\u0300-\u036f]/g, "");
+    const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, ''); // Old method: .replace(/[\u0300-\u036f]/g, "");
     console.log(string_norm);
 
     return string_norm.trim().toUpperCase().replace(/\s+/g, '_');

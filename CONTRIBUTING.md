@@ -47,22 +47,37 @@ pnpm check --staged
 
 ## Migration progressive et CI
 
-Cette première étape installe les conventions **sans reformater tout le dépôt**.
-`pnpm lint` et `pnpm check` sans chemin inspectent le dépôt entier ; ils peuvent
-échouer sur la dette des apps qui n’ont pas encore été migrées. Ne pas lancer
+`pnpm lint` sans chemin inspecte le dépôt entier et doit réussir sans erreur.
+Les avertissements et informations restent visibles pendant la migration progressive.
+`pnpm check` vérifie aussi le formatage et le tri des imports ; son exécution globale
+peut encore échouer sur les fichiers qui n’ont pas été migrés. Ne pas lancer
 un formatage global au milieu des travaux en cours.
 
-La CI vérifie chaque fichier modifié par une PR dans son intégralité, comparé à
-la branche cible réelle. Elle ne prétend pas valider les fichiers inchangés.
-Les avertissements restent visibles ; les erreurs et écarts de formatage/tri
-bloquent le contrôle. Une PR documentaire sans fichier pris en charge peut passer.
+Les comparaisons strictes doivent préserver le traitement des valeurs absentes :
+remplacer `value == null` par `value === null || value === undefined`, et
+`value != null` par `value !== null && value !== undefined`. Les valeurs métier
+comme `0`, `false` et la chaîne vide ne sont pas assimilées à une absence.
 
-Pour reproduire ce contrôle après un commit, fournir la bonne base :
+La CI exécute `pnpm lint` sur l’ensemble du dépôt, sans réécriture des fichiers.
+Les erreurs de lint bloquent le contrôle ; les avertissements restent visibles.
+Le formatage et le tri des imports se vérifient séparément et restent hors du
+contrôle bloquant pendant leur migration. Leur activation en CI nécessite
+la remise en conformité préalable des fichiers existants.
+
+Pour reproduire le contrôle de lint de la CI :
+
+```sh
+pnpm lint
+```
+
+Pour préparer le contrôle complet des changements committés, fournir la bonne base :
 
 ```sh
 pnpm check:changed --since=origin/main
 ```
 
+Cette commande vérifie le lint, le formatage et le tri des imports ; elle reste
+distincte du contrôle de lint de la CI et peut signaler la dette de présentation.
 Adapter `origin/main` à la branche cible réelle pour une PR empilée.
 
 `--changed` vise les changements **committés** ; utiliser `--staged` ou un chemin
@@ -71,8 +86,8 @@ Les sources générées, sorties de build, migrations SQL, données, lockfile et
 Markdown sont exclus de Biome. Les schémas JSON maintenus à la main restent inclus.
 
 Pour chaque app, séparer si possible le commit de formatage/tri des corrections
-de logs et de code. Une fois toutes les apps migrées, le contrôle CI pourra
-porter sur le dépôt entier.
+de logs et de code. Une fois le formatage et le tri des imports conformes,
+ces contrôles complets pourront devenir bloquants dans la CI.
 
 ## Tests et qualité sur GitHub
 
@@ -80,9 +95,9 @@ Le workflow [Tests and code quality](.github/workflows/code-quality.yml)
 s’exécute sur les pull requests avec Node.js 24 et le pnpm verrouillé dans le
 manifeste. Ses trois jobs indépendants affichent des résultats distincts :
 
-- **Biome** : conventions du projet et contrôle non correctif des fichiers
-  modifiés, avec la vraie branche cible de la PR. Le dépôt entier n’est pas
-  déclaré conforme tant que sa migration progressive n’est pas terminée.
+- **Biome** : tests des conventions et lint non correctif de l’ensemble du
+  dépôt. Le formatage et le tri des imports restent des contrôles distincts,
+  hors du contrôle bloquant pendant leur migration.
 - **Tests des scripts** : découverte des fichiers `*.test.mjs` de `scripts/`,
   hors `*.postgres.test.mjs` et conventions déjà testées par Biome.
   Cela inclut les tests de l’assistant `.env` et des outils sans services réels.
