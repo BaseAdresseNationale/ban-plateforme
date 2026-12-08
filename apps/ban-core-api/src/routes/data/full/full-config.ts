@@ -41,5 +41,5 @@ export const fullRequestConfigs = {
     `,
     params: ['at', 'address_ids', 'common_toponym_ids', 'district_ids', 'departements'],
   },
-};
+}
 

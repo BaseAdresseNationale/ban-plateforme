@@ -12,9 +12,9 @@ export const routingKeys = {
   exportFailed: 'export.failed',
   retryAll: '#',
   deadLetterAll: '#',
-} as const;
+} as const
 
-export const RABBITMQ_ROUTING_KEYS = routingKeys;
+export const RABBITMQ_ROUTING_KEYS = routingKeys
 
 export type RabbitMqRoutingKey =
-  typeof routingKeys[keyof typeof routingKeys];
+  typeof routingKeys[keyof typeof routingKeys]

@@ -1,16 +1,16 @@
-import dotenv from 'dotenv';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import dotenv from 'dotenv'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { z } from 'zod'
 
 // Résoudre le chemin absolu du fichier
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 // Charger le fichier .env depuis la racine du monorepo
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
-console.log('[config] Variables chargées depuis .env');
+console.log('[config] Variables chargées depuis .env')
 
 // Définir le schéma attendu pour valider les variables d'environnement
 const envSchema = z.object({
@@ -28,10 +28,10 @@ const envSchema = z.object({
   RABBITMQ_PORT: z.string(),
   RABBITMQ_USER: z.string(),
   RABBITMQ_PASSWORD: z.string(),
-});
+})
 
 // Valider les variables d'environnement
-envSchema.parse(process.env);
+envSchema.parse(process.env)
 
 export const env = {
   PG: {
@@ -54,6 +54,6 @@ export const env = {
     user: process.env.RABBITMQ_USER!,
     password: process.env.RABBITMQ_PASSWORD!,
   }
-};
+}
 
-console.log('[config] Validation des variables réussie ✅');
+console.log('[config] Validation des variables réussie ✅')

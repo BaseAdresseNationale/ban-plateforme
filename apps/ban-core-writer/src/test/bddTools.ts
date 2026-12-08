@@ -1,6 +1,6 @@
-import { getPrismaClient } from '@ban/api';
+import { getPrismaClient } from '@ban/api'
 
-const prismaPg = getPrismaClient();
+const prismaPg = getPrismaClient()
 
 export async function testBddConnection() {
   console.log('🔌 Testing Prisma connection...')

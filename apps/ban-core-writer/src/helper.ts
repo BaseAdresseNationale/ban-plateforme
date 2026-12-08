@@ -1,23 +1,23 @@
 type Label = {
-  isoCode: string;
-  value: string;
-};
+  isoCode: string
+  value: string
+}
 
-export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999; // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
+export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
 const getLabelsFromRow = (row: Record<string, any>, defaultIsoCode: string = 'fra') => (colName: string) => {
-  const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : [];
+  const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
   Object.entries(row).forEach(([key, value]) => {
     if (key.startsWith(`${colName}_`)) {
-      const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '');
-      labels.push({ isoCode, value });
+      const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
+      labels.push({ isoCode, value })
     }
-  });
-  return labels;
-};
+  })
+  return labels
+}
 
 const getItemPositions = (item: Record<string, any> | undefined, row: Record<string, any>) => {
-  const position = item?.positions || [];
+  const position = item?.positions || []
   position.push({
     type: row.position || 'unknown', // TODO : Convert position name to a standard type if needed
     geometry: {
@@ -29,49 +29,49 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
         coordinates: [row.x, row.y],
       },
     },
-  });
-  return position;
-};
+  })
+  return position
+}
 
 export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, isWithId: boolean = true) => {
-  const addresses: Record<string, any> = {};
-  const commonToponyms: Record<string, any> = {};
-  const districts: Record<string, any> = {};
+  const addresses: Record<string, any> = {}
+  const commonToponyms: Record<string, any> = {}
+  const districts: Record<string, any> = {}
 
   const standardizeLabel = (label: string) => {
-    const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, ''); // Old method: .replace(/[\u0300-\u036f]/g, "");
-    console.log(string_norm);
+    const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
+    console.log(string_norm)
 
-    return string_norm.trim().toUpperCase().replace(/\s+/g, '_');
+    return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
 }
   rows.forEach((row: any) => {
-    const getterLabels = getLabelsFromRow(row, defaultIsoCode);
+    const getterLabels = getLabelsFromRow(row, defaultIsoCode)
 
-    const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {};
+    const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
 
     // Utilisation des IDs-BAN stables si disponibles, sinon 
     // fallback sur des IDs instables générés à partir des données de la BAL
     if(isWithId) {
-      if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune;
-      if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme;
-      if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse;
+      if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune
+      if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme
+      if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse
     } else {
       // - District : Code INSEE
       if(row.commune_insee)
-        rowIds.idDistrict = `no-id-district--${row.commune_insee}`; // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
+        rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
       // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
       if(getterLabels('voie_nom')[0]?.value)
         rowIds.idCommonToponym =
           `no-id-toponym--${
           rowIds.idDistrict?.split('--')[1] }--${
-          standardizeLabel(getterLabels('voie_nom')[0].value) }`;
+          standardizeLabel(getterLabels('voie_nom')[0].value) }`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
       if(row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
         rowIds.idAddress =
           `no-id-address--${
           rowIds.idDistrict?.split('--')[1]}--${
           rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'}--${
-          row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`;
+          row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`
     }
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
@@ -102,7 +102,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
 
     // Toponym
@@ -146,7 +146,7 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
 
     // Address
@@ -198,13 +198,13 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
-      };
+      }
     }
-  });
+  })
 
   return {
     districts,
     commonToponyms,
     addresses,
-  };
+  }
 }

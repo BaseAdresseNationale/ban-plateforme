@@ -8,23 +8,23 @@ import {
   routingKeys,
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq'
 
-const exchangeName = rabbitExchanges.pipeline;
+const exchangeName = rabbitExchanges.pipeline
 
 // Remplacez `service-name` par le nom technique du microservice.
 // La queue sera nommée `ban.<service-name>` via la convention partagée.
-const queueName = rabbitQueues.service('service-name');
+const queueName = rabbitQueues.service('service-name')
 
 export const subscriptions = {
   // Nom local utilisé par `broker.subscribe(...)` dans `index.ts`.
   messageToProcess: 'messageToProcess',
-} as const;
+} as const
 
 export const publications = {
   // Nom local utilisé par `broker.publish(...)` dans `index.ts`.
   messageProcessed: 'message.processed',
-} as const;
+} as const
 
 export const rabbitmqConfig = {
   vhosts: {
@@ -64,4 +64,4 @@ export const rabbitmqConfig = {
       },
     },
   },
-} satisfies RabbitMqBrokerConfig;
+} satisfies RabbitMqBrokerConfig

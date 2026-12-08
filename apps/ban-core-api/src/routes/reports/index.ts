@@ -1,9 +1,9 @@
-import express from 'express';
+import express from 'express'
 
-import exportReportRoutes from './exports.js';
+import exportReportRoutes from './exports.js'
 
-const app = express.Router();
+const app = express.Router()
 
-app.use('/', exportReportRoutes);
+app.use('/', exportReportRoutes)
 
-export default app;
+export default app

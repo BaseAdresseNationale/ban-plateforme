@@ -1,4 +1,4 @@
-import type { ExportRequestConfigs } from '../types.js';
+import type { ExportRequestConfigs } from '../types.js'
 
 export const fullRequestConfigs = {
   district: {
@@ -43,4 +43,4 @@ export const fullRequestConfigs = {
     `,
     params: ['at', 'address_ids', 'common_toponym_ids', 'district_ids', 'departements'],
   },
-} satisfies ExportRequestConfigs;
+} satisfies ExportRequestConfigs
