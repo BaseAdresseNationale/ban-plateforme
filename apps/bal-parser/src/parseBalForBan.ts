@@ -38,7 +38,7 @@ export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStre
           }
           resolve()
         },
-        error: reject
+        error: reject,
       })
     })
 

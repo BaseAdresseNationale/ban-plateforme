@@ -28,7 +28,7 @@ const businessState = (state: RawEntity) => {
   }
   return copy
 }
-const activeView = (registry: Map<string, RawEntity>, businessOnly = false) => Object.fromEntries([...registry].filter(([, state]) => active(state)).map(([key, state]) => [key, businessOnly ? businessState(state) : state]))
+const activeView = (registry: Map<string, RawEntity>, businessOnly = false) => Object.fromEntries([...registry].filter(([, state]) => active(state)).map(([key, state]) => [key, businessOnly ? businessState(state) : state]),)
 const checkActiveReferences = (registry: Map<string, RawEntity>) => {
   const requireActive = (key: string) => {
     if (!registry.has(key) || !active(registry.get(key)!))
@@ -69,7 +69,7 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
   const ajv = new Ajv2020({ strict: false, formats: {
       'date-time': (value: string) => Number.isFinite(Date.parse(value)),
       uuid: (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value),
-    } })
+    }, })
   ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
   it(`reproduces all five versioned streams using the production serializer and validates their schemas and counters`, async () => {
     const produced = await buildAdministrativeStreams()
@@ -81,7 +81,7 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
       for (const row of rows)
         expect(validate(row), ajv.errorsText(validate.errors)).toBe(true)
       const result = spawnSync(process.execPath, [path.join(spec, 'scripts/validate-ban-ndjson.mjs'),
-        path.join(fixtures, `${name}.ban-standard.ndjson`)], { encoding: 'utf8' })
+        path.join(fixtures, `${name}.ban-standard.ndjson`),], { encoding: 'utf8' },)
       expect(result.status, result.stderr).toBe(0)
     }
   })
@@ -107,29 +107,29 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
     for (const row of body(second))
       expect([scenarioIds.north, scenarioIds.south]).not.toContain(idOf(row.type, stateOf(row)[0]))
     // Technical-only values may differ without breaking the active business view.
-    expect(registry.get(`address:${scenarioIds.secondAddress}`)).not.toEqual(fromFull(end).get(`address:${scenarioIds.secondAddress}`))
+    expect(registry.get(`address:${scenarioIds.secondAddress}`)).not.toEqual(fromFull(end).get(`address:${scenarioIds.secondAddress}`),)
   })
   it(`does not publish a recalculated key alone and retains a created-disabled trace`, () => {
     const second = readFixture('step-3_diff-second')
     const ids = body(second).map(row => idOf(row.type, stateOf(row)[0]))
     expect(ids).not.toContain(scenarioIds.secondAddress)
-    const trace = body(second).find(row => idOf(row.type, stateOf(row)[0]) === scenarioIds.transientAddress)!
+    const trace = body(second).find(row => idOf(row.type, stateOf(row)[0]) === scenarioIds.transientAddress,)!
     expect(trace.event ?? trace.evenement).toBe('created')
     expect(stateOf(trace)).toHaveLength(1)
     expect(active(stateOf(trace)[0])).toBe(false)
-    expect(body(readFixture('step-4_full-end')).map(row => idOf(row.type, stateOf(row)))).not.toContain(scenarioIds.transientAddress)
+    expect(body(readFixture('step-4_full-end')).map(row => idOf(row.type, stateOf(row))),).not.toContain(scenarioIds.transientAddress)
     const counts = second.at(-1)![metaKey]['stats']
     expect(counts['address']).toEqual({ count: 4, created: 2, updated: 1, disabled: 1 })
   })
   it(`rejects reversed windows, a duplicate creation and mismatched before/after IDs in the test consumer`, () => {
     const first = readFixture('step-1_diff-first'), second = readFixture('step-3_diff-second')
-    expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), second)).toThrow('Unresolved active reference')
+    expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), second)).toThrow('Unresolved active reference',)
     const registry = fromFull(readFixture('step-0_full-start'))
     applyDiff(registry, first)
     expect(() => applyDiff(registry, first)).toThrow('Reused UUID')
     const invalid = structuredClone(first)
     const updated = body(invalid).find(row => (row.event ?? row.evenement) === 'updated')!
     stateOf(updated)[1]['id'] = scenarioIds.transientAddress
-    expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), invalid)).toThrow('Before/after UUID mismatch')
+    expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), invalid)).toThrow('Before/after UUID mismatch',)
   })
 })

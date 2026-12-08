@@ -21,7 +21,7 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
   const bal = asRecord(rawMeta.bal)
   const ban = asRecord(rawMeta.ban)
   const labels = Array.isArray(raw.labels)
-    ? raw.labels.filter(label => (label?.value !== null && label?.value !== undefined) && label.value !== '')
+    ? raw.labels.filter(label => (label?.value !== null && label?.value !== undefined) && label.value !== '',)
     : []
   if (header.type !== 'address' && labels.length === 0) throw new Error(`No populated label for ${header.type} ${raw.id ?? '(missing id)'}`)
   const source = typeof rawMeta.source === 'string'
@@ -76,5 +76,5 @@ export const banStandardFormatters = Object.fromEntries(
     converter: toBanStandardEntity,
     formater: (_header: NdjsonHeader, raw: RawEntity) => raw,
     excludedKeysOfCompare: ['updatedAt', 'meta.interop.banComputedKey'],
-  }])
+  },]),
 )

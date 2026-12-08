@@ -62,7 +62,7 @@ export const getDataExportStatus = async (
         AND "dataType" = $2
       LIMIT 1
     `,
-    [token, 'export']
+    [token, 'export'],
   )
 
   const row = result.rows[0]

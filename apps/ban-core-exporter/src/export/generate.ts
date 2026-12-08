@@ -46,11 +46,11 @@ const exportConfigByType = {
 
 const getRequestedDataTypes = (
   requestedDataTypes: string[],
-  requestConfigs: ExportRequestConfigs
+  requestConfigs: ExportRequestConfigs,
 ) => {
   const allowedDataTypes = Object.keys(requestConfigs) as DataType[]
   const dataTypes = requestedDataTypes.length > 0
-    ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType))
+    ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType),)
     : allowedDataTypes
 
   return dataTypes.length > 0 ? dataTypes : allowedDataTypes
@@ -86,7 +86,7 @@ const writeExportFile = async ({
       signal.throwIfAborted()
       const { request, params: queryParamNames, dataName } = requestConfigs[dataType]
 
-      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, { queryParamNames })
+      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, { queryParamNames, })
 
       activeCursor = client.query(new Cursor(request, getQueryParams(queryParamNames, params)))
 
@@ -100,7 +100,7 @@ const writeExportFile = async ({
       })
 
       statsByDataType[dataType] = exportType === 'diff'
-        ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0 }
+        ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0, }
         : stats
 
       await closeCursor(activeCursor)
@@ -134,17 +134,17 @@ export const generateExport = async (
   token: string,
   exportType: DataExportType,
   params: DataExportParams,
-  config = getExportStorageConfig()
+  config = getExportStorageConfig(),
 ) => {
   params = normalizeExportSelection(exportType, params)
   const { value: stats, output } = await streamExport({ token, exportType, params },
-    (output, signal) => writeExportFile({ output, signal, exportType, params }), config)
+    (output, signal) => writeExportFile({ output, signal, exportType, params }), config,)
   return { output, stats: { params, stats, count: getTotalCount(stats) } }
 }
 
 /** Explicit local destination for fixture tools and development checks. */
 export const generateLocalExportFile = async (
-  token: string, exportType: DataExportType, params: DataExportParams
+  token: string, exportType: DataExportType, params: DataExportParams,
 ): Promise<ExportFileResult> => {
   const { output, stats } = await generateExport(token, exportType, params, { storage: 'local' })
   if (output.storage !== 'local') throw new Error('Expected a local export')

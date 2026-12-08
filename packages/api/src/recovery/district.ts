@@ -25,7 +25,7 @@ const banDistrictToBanPgDistrict = ({...districtRaw}: Partial<BanDistrict>): Ban
     return normalizedDistrict
 }
 
-export const writeDistrictsInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects): Promise<BanPgDistrict[]> => {
+export const writeDistrictsInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<BanPgDistrict[]> => {
   const districts = Object.values(banObjects.districts)
 
   // Insert districts

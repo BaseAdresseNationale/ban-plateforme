@@ -17,7 +17,7 @@ const balPositionsEnum = [
     'délivrance postale',
     'parcelle',
     'segment',
-    'autre'
+    'autre',
 ] as const
 const balPositionTypes = z.enum(balPositionsEnum)
 
@@ -30,16 +30,16 @@ const banPositionsEnum = [
     'postal delivery',
     'parcel',
     'segment',
-    'other'
+    'other',
 ] as const
 const banPositionTypes = z.enum(banPositionsEnum)
 
 const balPositionsToBanPosition = balPositionsEnum.reduce((acc, curr, index) => {
     acc[curr] = banPositionsEnum[index]
     return acc
-}, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>)
+}, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>,)
 
-const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number]): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos]
+const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number],): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos]
 
 export const typePositionsSchema = balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
 

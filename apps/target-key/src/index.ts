@@ -30,15 +30,15 @@ async function main() {
           return {
             ...row,
             ban_enrich_deprecated_cle_interop: `${row.commune_insee}_${row.id_voie}_${row.numero}${suffix}`,
-            ban_enrich_ban_target_keys_address: [`${district}~${toponym}~${address}`, ...oldTargetKeysAddress],
+            ban_enrich_ban_target_keys_address: [`${district}~${toponym}~${address}`, ...oldTargetKeysAddress,],
             ban_enrich_ban_target_keys_toponym: [`${district}~${toponym}`, ...oldTargetKeysToponym],
             ban_enrich_ban_target_keys_district: [`${district}`, ...oldTargetKeysDistrict],
           }
-        })
+        }),
       }
 
       await broker.publish(publications.withTargetKey, JSON.stringify(enriched), {
-        options: { contentType: 'application/json' }
+        options: { contentType: 'application/json' },
       })
 
       console.log('[target-key] Message publié sur "bal.enriched.target-key"')

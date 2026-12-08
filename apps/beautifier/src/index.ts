@@ -35,13 +35,13 @@ async function main() {
           ...row,
           ban_enrich_beautified_suffixe: row.suffixe ? normalizeSuffixe(row.suffixe) : '',
           ban_enrich_beautified_labels_voie_nom: getLabelsFromRow(row, 'voie_nom', defaultIsoCode),
-          ban_enrich_beautified_labels_lieudit_complement_nom: getLabelsFromRow(row, 'lieudit_complement_nom', defaultIsoCode),
-          ban_enrich_beautified_labels_commune_nom: getLabelsFromRow(row, 'commune_nom', defaultIsoCode),
-        }))
+          ban_enrich_beautified_labels_lieudit_complement_nom: getLabelsFromRow(row, 'lieudit_complement_nom', defaultIsoCode,),
+          ban_enrich_beautified_labels_commune_nom: getLabelsFromRow(row, 'commune_nom', defaultIsoCode,),
+        })),
       }
 
       await broker.publish(publications.beautified, JSON.stringify(enriched), {
-        options: { contentType: 'application/json' }
+        options: { contentType: 'application/json' },
       })
 
       console.log('[beautifier] Message publié sur "bal.enriched.beautifier"')

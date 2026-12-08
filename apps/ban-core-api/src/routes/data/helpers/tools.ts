@@ -1,6 +1,6 @@
 import { normalizeExportDate } from '@ban/tools'
 
-export const dateStringToPgTimestamptz = (dateString: string | undefined, withError: boolean = false): 'Invalid date' | string | null => {
+export const dateStringToPgTimestamptz = (dateString: string | undefined, withError: boolean = false,): 'Invalid date' | string | null => {
   if (typeof dateString !== 'string' || dateString.trim() === '') {
     if (withError) throw new Error('Date string is required')
     return null

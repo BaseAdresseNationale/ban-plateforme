@@ -10,7 +10,7 @@ import { Upload } from '@aws-sdk/lib-storage'
 
 import { BAN_EXPORT_FORMAT, logger } from '@ban/tools'
 
-import { getExportFileName, getExportReferenceDate, getExportReferenceMonth } from './file-naming.js'
+import { getExportFileName, getExportReferenceDate, getExportReferenceMonth, } from './file-naming.js'
 import { getExportOutputDir } from './output-directory.js'
 import type { DataExportParams, DataExportType, ExportStorageOutput } from './types.js'
 
@@ -51,9 +51,9 @@ export const getExportStorageConfig = (): ExportStorageConfig => {
 }
 
 /** One producer, bounded fan-out: every destination acknowledges each chunk. */
-export const streamExport = async <T>({ token, exportType, params }: {
+export const streamExport = async <T>({ token, exportType, params, }: {
   token: string; exportType: DataExportType; params: DataExportParams
-}, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig()): Promise<{
+}, produce: (output: Writable, signal: AbortSignal) => Promise<T>, config = getExportStorageConfig(),): Promise<{
   value: T; output: ExportStorageOutput
 }> => {
   const name = getExportFileName(token, exportType, params)
@@ -76,7 +76,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       // Each destination acknowledges the chunk before another is forwarded.
       Promise.all(sinks.map(sink => new Promise<void>((resolve, reject) => {
         sink.write(chunk, error => error ? reject(error) : resolve())
-      }))).then(() => callback(), callback)
+      }),),).then(() => callback(), callback)
     },
     final(callback) {
       sinks.forEach(sink => { sink.end() })
@@ -107,16 +107,16 @@ export const streamExport = async <T>({ token, exportType, params }: {
     }
     if (config.storage !== 'local') {
       key = [config.prefix, getExportReferenceMonth(exportType, params),
-        ...(exportType === 'diff' ? [`diff_${getExportReferenceDate(exportType, params)}`] : []), name]
+        ...(exportType === 'diff' ? [`diff_${getExportReferenceDate(exportType, params)}`] : []), name,]
         .map(trimSlashes).filter(Boolean).join('/')
       client = new S3Client({ endpoint: config.endpoint, region: config.region, forcePathStyle: config.forcePathStyle,
         maxAttempts: 2, requestHandler: { connectionTimeout: 10_000, requestTimeout: 30_000 },
-        credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } })
+        credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }, })
       const body = new PassThrough({ highWaterMark: 64 * 1024 })
       addSink(body)
       upload = new Upload({ client, queueSize: 2, partSize: 8 * 1024 * 1024, leavePartsOnError: false,
         params: { Bucket: config.bucket, Key: key, Body: body, ContentType: 'application/x-ndjson',
-          ChecksumAlgorithm: 'SHA256', Metadata: { token, 'export-type': exportType, format: BAN_EXPORT_FORMAT } },
+          ChecksumAlgorithm: 'SHA256', Metadata: { token, 'export-type': exportType, format: BAN_EXPORT_FORMAT }, },
       })
       uploadDone = upload.done()
       void uploadDone.catch(fail)
@@ -134,7 +134,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       const head = await client!.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
       if (head.ContentLength !== size) throw new Error('S3 export size mismatch')
       if (uploaded?.ETag && head.ETag !== uploaded.ETag) throw new Error('S3 export ETag changed after upload')
-      for (const [field, expected] of Object.entries({ token, 'export-type': exportType, format: BAN_EXPORT_FORMAT })) {
+      for (const [field, expected] of Object.entries({ token, 'export-type': exportType, format: BAN_EXPORT_FORMAT, })) {
         if (head.Metadata?.[field] !== expected) throw new Error(`S3 export metadata mismatch: ${field}`)
       }
     }
@@ -150,7 +150,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       ...(config.publicBaseUrl ? { url: `${config.publicBaseUrl.replace(/\/+$/g, '')}/${key}` } : {}),
     }
     return { value, output: config.storage === 'both'
-      ? { storage: 'both', ...remote, path: filePath! } : { storage: 's3', ...remote } }
+      ? { storage: 'both', ...remote, path: filePath! } : { storage: 's3', ...remote }, }
   } catch (error) {
     fail(error)
     // Destroying the body ends the SDK readers; let in-flight parts settle before
@@ -158,10 +158,10 @@ export const streamExport = async <T>({ token, exportType, params }: {
     await Promise.allSettled([outputDone, ...completions, ...(uploadDone ? [uploadDone] : [])])
     if (upload?.uploadId && config.storage !== 'local') {
       try {
-        await client!.send(new AbortMultipartUploadCommand({ Bucket: config.bucket, Key: key, UploadId: upload.uploadId }))
+        await client!.send(new AbortMultipartUploadCommand({ Bucket: config.bucket, Key: key, UploadId: upload.uploadId, }),)
       } catch (cleanupError) {
         if ((cleanupError as { name?: string }).name !== 'NoSuchUpload') {
-          logger.warn('[ban-core-exporter] Multipart cleanup failed; check incomplete uploads', { token, key })
+          logger.warn('[ban-core-exporter] Multipart cleanup failed; check incomplete uploads', { token, key, })
         }
       }
     }

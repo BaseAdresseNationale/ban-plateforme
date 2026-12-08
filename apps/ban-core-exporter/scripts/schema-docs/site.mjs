@@ -20,10 +20,10 @@ export function render(markdown) {
       // Stable across languages; JSON Schema anchors additionally use pointers.
       return `<h${depth} id="heading-${++heading}">${this.parser.parseInline(tokens)}</h${depth}>\n`
     },
-  }}).parse(markdown)
+  },}).parse(markdown)
 }
 
-export function layout(language, title, markdown, current, {native = false, schema = false} = {}) {
+export function layout(language, title, markdown, current, {native = false, schema = false} = {},) {
   const text = key => escapeHtml(t(language, key))
   const withinLanguage = native ? '../' : ''
   const shared = native ? '../../' : '../'

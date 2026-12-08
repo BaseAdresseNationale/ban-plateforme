@@ -1,5 +1,5 @@
 // Dotted paths affect comparison only; the states serialized in the event stay intact.
-const getObjectForFilter = (data: Record<string, unknown>, excludeKeys: string[] = []): Record<string, unknown> => {
+const getObjectForFilter = (data: Record<string, unknown>, excludeKeys: string[] = [],): Record<string, unknown> => {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(data)) {
     if (excludeKeys.includes(key)) continue
@@ -17,7 +17,7 @@ const getObjectForFilter = (data: Record<string, unknown>, excludeKeys: string[]
 export const isUnlike = (
   before?: Record<string, unknown> | null,
   after?: Record<string, unknown> | null,
-  excludeKeys?: string[]
+  excludeKeys?: string[],
 ): boolean => {
   if ((before && !after) || (!before && after)) {
     return true

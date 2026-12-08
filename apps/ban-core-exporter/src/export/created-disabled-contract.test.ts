@@ -26,11 +26,11 @@ function streamCheck(lines: object[]) {
 describe('created with a disabled final state', () => {
   for (const type of ['district', 'toponym', 'address'] as const) {
     it(`serializes and validates consolidated ${type}, without adding an active object`, () => {
-      const state = { ...structuredClone(full.find(row => row.type === type).data), isActive: false }
+      const state = { ...structuredClone(full.find(row => row.type === type).data), isActive: false, }
       if (type === 'address')
         state.labels = []
       const original = structuredClone(state)
-      const row = getDiffObjLine({ event: 'created', type, datas: [state, null] }, banStandardFormatters) as Record<string, any>
+      const row = getDiffObjLine({ event: 'created', type, datas: [state, null] }, banStandardFormatters,) as Record<string, any>
       const dataKey = 'data', statusKey = 'status'
       const eventKey = 'event', idKey = 'id'
       expect(row[eventKey]).toBe('created')
@@ -43,21 +43,21 @@ describe('created with a disabled final state', () => {
       const ajv = new Ajv2020({ strict: false, formats: {
           'date-time': (value: string) => Number.isFinite(Date.parse(value)),
           uuid: (value: string) => uuidPattern.test(value),
-        } })
+        }, })
       ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
       const schema = ajv.compile(read(`ban-standard-diff-v0.4.schema.json`))
       expect(schema(row), ajv.errorsText(schema.errors)).toBe(true)
       const meta = 'meta'
-      const request = (from: string, to: string) => ({ dataTypes: [row.type], departments: ['96'], from, to })
+      const request = (from: string, to: string) => ({ dataTypes: [row.type], departments: ['96'], from, to, })
       const start = (from: string, to: string) => ({ [meta]: {
           note: 'stream-start', ['formatVersion']: '0.4',
           ['exportType']: 'diff', format: 'ban-standard',
           ['request']: request(from, to),
-        } })
+        }, })
       const end = (count: number) => ({ [meta]: {
           note: 'stream-end', ['generatedAt']: '2026-10-01T00:00:00Z',
           ['stats']: { [row.type]: { count, created: count, updated: 0, disabled: 0 } },
-        } })
+        }, })
       const opening = start('2026-09-01T00:00:00Z', '2026-09-29T00:00:00Z')
       const result = streamCheck([opening, row, end(1)])
       expect(result.status, result.stderr).toBe(0)
@@ -75,7 +75,7 @@ describe('created with a disabled final state', () => {
       expect(traces.has(after[idKey])).toBe(true)
       const fullSchema = ajv.compile(read(`ban-standard-full-v0.4.schema.json`))
       expect(fullSchema({ type: row.type, [dataKey]: after })).toBe(false)
-      const fullStream = readFileSync(path.join(spec, 'fixtures', `ban-standard-full-v0.4.ndjson`), 'utf8')
+      const fullStream = readFileSync(path.join(spec, 'fixtures', `ban-standard-full-v0.4.ndjson`), 'utf8',)
         .trim().split('\n').map(line => JSON.parse(line))
       fullStream.find(line => line.type === row.type)[dataKey] = after
       expect(streamCheck(fullStream).status).not.toBe(0)

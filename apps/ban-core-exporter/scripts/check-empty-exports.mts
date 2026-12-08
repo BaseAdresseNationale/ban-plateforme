@@ -17,7 +17,7 @@ const env = dotenv.parse(fs.readFileSync(path.join(root,'.env')))
 const url = new URL(env.PG_URL)
 if (!['localhost','127.0.0.1','[::1]'].includes(url.hostname) || decodeURIComponent(url.username) !== 'ban_user') throw new Error('Local ban_user connection required')
 url.pathname = '/' + target
-url.searchParams.set('options','-c default_transaction_read_only=on -c statement_timeout=30000 -c timezone=UTC')
+url.searchParams.set('options','-c default_transaction_read_only=on -c statement_timeout=30000 -c timezone=UTC',)
 dotenv.populate(process.env,env)
 process.env.PG_URL = url.toString()
 process.env.PG_DB = target
@@ -33,7 +33,7 @@ const spec = path.join(root,'apps/ban-core-exporter/specifications/ban-diff/v0.4
 const results: any[] = []
 let token = 0
 const base = { dataTypes:['district','toponym','address'], departements:['96'],
-  address_ids:null, common_toponym_ids:null, district_ids:null }
+  address_ids:null, common_toponym_ids:null, district_ids:null, }
 async function check(name: string, task: () => Promise<any>) {
   try { results.push({name,ok:true,...await task()}) }
   catch (e: any) { results.push({name,ok:false,error:e.message}) }
@@ -47,7 +47,7 @@ try {
   fs.mkdirSync(output,{mode:0o700})
   const scenarios = target === 'ban_fixture_validation_tmp' ? [['empty database',{}]] : [
     ['missing department',{departements:['99']}],
-    ['missing UUID',{dataTypes:['address'],address_ids:['11111111-1111-4111-8111-000000000099']}],
+    ['missing UUID',{dataTypes:['address'],address_ids:['11111111-1111-4111-8111-000000000099']},],
     ['stable period',{}], ['before creation',{before:true}],
   ]
   for (const [name, extra] of scenarios as [string,any][]) for (const type of ['full','diff'] as const) {
@@ -57,20 +57,20 @@ try {
       const from = before ? '2025-10-01T00:00:00.123456Z':'2026-04-01T00:00:00.123456Z'
       const to = before ? '2025-10-02T00:00:00.123457Z':'2026-04-02T00:00:00.123457Z'
       const result = await generateLocalExportFile(`empty-${++token}`,type,{...base,...selection,
-        ...(type === 'full' ? {at:to}:{from,to})})
+        ...(type === 'full' ? {at:to}:{from,to}),})
       const lines = fs.readFileSync(result.filePath,'utf8').trim().split('\n').map(line=>JSON.parse(line))
       assert.equal(lines.length,2); assert.equal(result.stats.count,0)
       const ajv = new Ajv2020({ strict:false, formats: {
         'date-time':(v:string)=>Number.isFinite(Date.parse(v)),
         uuid:(v:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v),
-      }})
-      const read = (suffix:string)=>JSON.parse(fs.readFileSync(path.join(spec,'schemas',`ban-standard-${suffix}-v0.4.schema.json`),'utf8'))
+      },})
+      const read = (suffix:string)=>JSON.parse(fs.readFileSync(path.join(spec,'schemas',`ban-standard-${suffix}-v0.4.schema.json`),'utf8',),)
       ajv.addSchema(read('definitions'))
       const validate = ajv.compile(read(type))
       for (const row of lines) assert.ok(validate(row),ajv.errorsText(validate.errors))
-      const semantic = spawnSync(process.execPath,[path.join(spec,'scripts/validate-ban-ndjson.mjs'),result.filePath],{encoding:'utf8'})
+      const semantic = spawnSync(process.execPath,[path.join(spec,'scripts/validate-ban-ndjson.mjs'),result.filePath],{encoding:'utf8'},)
       assert.equal(semantic.status,0,semantic.stderr)
-      return {count:0,schema:'v0.4',semantic:'validated',file:path.basename(result.filePath)}
+      return {count:0,schema:'v0.4',semantic:'validated',file:path.basename(result.filePath),}
     })
   }
   // In-memory query substitution provokes a genuine PostgreSQL missing-function
@@ -81,18 +81,18 @@ try {
     config.request = 'SELECT ban.__missing_export_function_for_test()'
     const failedToken = `missing-${++token}`
     const params = {...base,dataTypes:['district'],
-      ...(type === 'full' ? {at:'2026-04-01T00:00:00Z'}:{from:'2026-04-01T00:00:00Z',to:'2026-04-02T00:00:00Z'})}
+      ...(type === 'full' ? {at:'2026-04-01T00:00:00Z'}:{from:'2026-04-01T00:00:00Z',to:'2026-04-02T00:00:00Z'}),}
     try {
       await assert.rejects(generateLocalExportFile(failedToken,type,params),
-        (error:any)=>error.code === '42883')
+        (error:any)=>error.code === '42883',)
       const file = path.join(output,getExportFileName(failedToken,type,params))
       assert.ok(fs.existsSync(file), 'Missing partial file diagnostic')
       assert.ok(!fs.readFileSync(file,'utf8').includes('stream-end'))
-      return {error:'42883',success:false,simulation:'query only; database structure untouched'}
+      return {error:'42883',success:false,simulation:'query only; database structure untouched',}
     } finally { config.request = original }
   })
 } finally {
   await pool.end()
-  if (fs.existsSync(output)) fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({target,readonly:true,results},null,2)+'\n',{flag:'wx'})
+  if (fs.existsSync(output)) fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({target,readonly:true,results},null,2)+'\n',{flag:'wx'},)
 }
 if (results.some(r=>!r.ok)) process.exitCode = 1

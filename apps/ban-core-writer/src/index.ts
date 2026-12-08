@@ -45,7 +45,7 @@ async function main() {
           && (
             // Si numero, autre que EMPTY_TOPONYM_BAL_IDENTIFIER, id_ban_adresse doit être présent aussi :
             !row.numero || (parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER && row.id_ban_adresse)
-          )
+          ),
       )
 
       // TODO : Identifier les events de la publication via une route `delta-report`
@@ -58,7 +58,7 @@ async function main() {
       // Ecriture PostgreSQL si les objets ont tous les IDs requis
       if (isWithIds) {
         // PostgreSQL
-        logger.info(`[writer] Enregistrement PostgreSQL de BAL ${parsed.id} avec ${parsed.rows.length} lignes`)
+        logger.info(`[writer] Enregistrement PostgreSQL de BAL ${parsed.id} avec ${parsed.rows.length} lignes`,)
         await writeInPgDb(prismaPg, banObjects)
       } else {
         logger.info(`[writer] Données incomplètes pour PostgreSQL, passage direct à MongoDB`)

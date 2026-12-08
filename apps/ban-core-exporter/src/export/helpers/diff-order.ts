@@ -24,10 +24,10 @@ export class DiffOrderBuffer {
     for (const event of ['created', 'updated']) {
       await this.writeEventInDependencyOrder(output, event, dependencyTypes, signal)
     }
-    await this.writeEventInDependencyOrder(output, 'disabled', [...dependencyTypes].reverse(), signal)
+    await this.writeEventInDependencyOrder(output, 'disabled', [...dependencyTypes].reverse(), signal,)
   }
 
-  private async writeEventInDependencyOrder(output: WritableTarget, event: string, types: string[][], signal?: AbortSignal) {
+  private async writeEventInDependencyOrder(output: WritableTarget, event: string, types: string[][], signal?: AbortSignal,) {
     for (const names of types) {
       for (const type of names) await this.writeLines(output, this.lines.get(`${event}:${type}`) ?? [], signal)
     }

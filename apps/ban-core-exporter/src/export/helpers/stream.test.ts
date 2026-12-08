@@ -15,7 +15,7 @@ describe('streamCursorData', () => {
       districtID: id,
       ...(type === 'toponym' ? { geometry: null } : {
         mainToponymID: id, secondaryToponymIDs: [], certified: false,
-        positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } }], postalCodes: [],
+        positions: [{ type: 'entrance', geometry: { type: 'Point', coordinates: [2, 48] } },], postalCodes: [],
       }),
     }),
   })
@@ -58,16 +58,16 @@ describe('streamCursorData', () => {
     business.labels[0].value = 'Changement métier'
     const rows = [technical, business].map(after => ({ candidate: JSON.stringify({
         type: 'district', event: 'updated', datas: [after, before],
-      }) }))
+      }), }))
     const cursor = { read: (_size: number, callback: (error: Error | null, batch: typeof rows) => void) => {
         const batch = rows.splice(0)
         callback(null, batch)
-      } }
+      }, }
     const lines: string[] = []
     const stats = await streamCursorData({
       cursor: cursor as Parameters<typeof streamCursorData>[0]['cursor'], fetchSize: 500,
       dataName: 'candidate', banFormatter: getDiffObjLine,
-      output: { write: line => { lines.push(line); return true } },
+      output: { write: line => { lines.push(line); return true }, },
     })
     expect(stats).toEqual({ count: 1, updated: 1 })
     expect(lines).toHaveLength(1)

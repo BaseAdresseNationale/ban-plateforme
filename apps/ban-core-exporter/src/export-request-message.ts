@@ -27,7 +27,7 @@ const isExportRequestedMessage = (content: unknown): content is DataExportReques
 export const handleExportRequestedMessage = async (
   broker: Broker,
   content: unknown,
-  ackOrNack: AckOrNack
+  ackOrNack: AckOrNack,
 ) => {
   if (!isExportRequestedMessage(content)) {
     logger.error('[ban-core-exporter] Message invalide:', content)
@@ -37,9 +37,9 @@ export const handleExportRequestedMessage = async (
 
   let normalized: DataExportRequestMessage
   try {
-    normalized = { ...content, params: normalizeExportSelection(content.exportType, content.params) }
+    normalized = { ...content, params: normalizeExportSelection(content.exportType, content.params), }
   } catch (error) {
-    logger.error('[ban-core-exporter] Parametres invalides:', error instanceof Error ? error.message : 'invalid selection')
+    logger.error('[ban-core-exporter] Parametres invalides:', error instanceof Error ? error.message : 'invalid selection',)
     try { await markExportError(content.token, error) }
     catch (statusError) { logger.error('[ban-core-exporter] Impossible de notifier le refus:', statusError) }
     ackOrNack() // Permanent validation error: do not requeue an invalid request.

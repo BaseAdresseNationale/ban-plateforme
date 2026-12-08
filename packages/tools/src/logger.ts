@@ -33,7 +33,7 @@ const getDebugMode = (forceValue?: number): number => {
     const legalValuesRaw = Object.entries(DEBUG_LOG_LEVELS).reduce((acc, [key, value]) => {
         acc[value as number] = key.toLowerCase()
         return acc
-    }, {} as Record<number, string>)
+    }, {} as Record<number, string>,)
   const legalValues: number[] = Object.keys(legalValuesRaw).map(k => Number(k))
   const envDebugMode = forceValue ?? (env as any).DEBUG_LEVEL
   let parsed: any
@@ -46,11 +46,11 @@ const getDebugMode = (forceValue?: number): number => {
     if (parsed !== undefined) {
         if (legalValues.includes(parsed)) {
             if(parsed > 0) {
-                console.log(`#️⃣  >> DEBUG LEVEL set to ${parsed} (${legalValuesRaw[parsed as keyof typeof legalValuesRaw]})`)
+                console.log(`#️⃣  >> DEBUG LEVEL set to ${parsed} (${legalValuesRaw[parsed as keyof typeof legalValuesRaw]})`,)
             }
             return parsed
         } else {
-            console.warn(`⚠️  WARNING: Invalid DEBUG_LEVEL value "${parsed}", defaulting to ${NODE_ENV === 'production' ? 0 : 1}`)
+            console.warn(`⚠️  WARNING: Invalid DEBUG_LEVEL value "${parsed}", defaulting to ${NODE_ENV === 'production' ? 0 : 1}`,)
         }
     }
 

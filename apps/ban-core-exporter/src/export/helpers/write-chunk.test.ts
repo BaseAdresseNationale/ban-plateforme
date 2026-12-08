@@ -5,7 +5,7 @@ import { writeChunk } from './write-chunk.js'
 describe('writeChunk backpressure', () => {
   it('waits until a slow destination drains', async () => {
     let flush!: () => void
-    const output = new Writable({ highWaterMark: 1, write(_chunk, _encoding, callback) { flush = callback } })
+    const output = new Writable({ highWaterMark: 1, write(_chunk, _encoding, callback) { flush = callback }, })
     let done = false
     const writing = writeChunk(output, 'line').then(() => { done = true })
     await Promise.resolve()
