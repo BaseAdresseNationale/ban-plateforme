@@ -355,7 +355,7 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
   if (a === b) return []
 
   // handle null/undefined
-  if (a == null || b == null) {
+  if ((a === null || a === undefined) || (b === null || b === undefined)) {
     return [{ path, before: a, after: b }]
   }
 

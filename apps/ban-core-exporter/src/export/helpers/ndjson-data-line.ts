@@ -46,8 +46,8 @@ export const getDiffObjLine = (
   const { event, type, nodeKey, nodekey } = header;
   const converter = formatConfigs[type]?.converter ?? toBanStandardEntity;
   const formatter = formatConfigs[type]?.formater ?? ((_header: NdjsonHeader, value: RawEntity) => value);
-  const after = afterRaw == null ? null : formatter(header, converter(header, afterRaw));
-  const before = event === 'updated' && beforeRaw != null ? formatter(header, converter(header, beforeRaw)) : null;
+  const after = (afterRaw === null || afterRaw === undefined) ? null : formatter(header, converter(header, afterRaw));
+  const before = event === 'updated' && (beforeRaw !== null && beforeRaw !== undefined) ? formatter(header, converter(header, beforeRaw)) : null;
   if (event === 'updated' && !isUnlike(before, after, formatConfigs[type]?.excludedKeysOfCompare ?? [])) return null;
   return { type, ...(nodeKey || nodekey ? { nodeKey: nodeKey ?? nodekey } : {}), event,
     data: event === 'updated' ? [after, before] : [after] };
