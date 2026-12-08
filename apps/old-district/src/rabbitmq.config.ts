@@ -8,18 +8,18 @@ import {
   routingKeys,
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq'
 
-const exchangeName = rabbitExchanges.pipeline;
-const queueName = rabbitQueues.service('old-district');
+const exchangeName = rabbitExchanges.pipeline
+const queueName = rabbitQueues.service('old-district')
 
 export const subscriptions = {
   balToOldDistrict: 'balToOldDistrict',
-} as const;
+} as const
 
 export const publications = {
   withOldDistrict: 'withOldDistrict',
-} as const;
+} as const
 
 export const rabbitmqConfig = {
   vhosts: {
@@ -56,4 +56,4 @@ export const rabbitmqConfig = {
       },
     },
   },
-} satisfies RabbitMqBrokerConfig;
+} satisfies RabbitMqBrokerConfig

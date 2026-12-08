@@ -8,18 +8,18 @@ import {
   routingKeys,
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq'
 
-const exchangeName = rabbitExchanges.pipeline;
-const queueName = rabbitQueues.service('parser');
+const exchangeName = rabbitExchanges.pipeline
+const queueName = rabbitQueues.service('parser')
 
 export const subscriptions = {
   balUploaded: 'balUploaded',
-} as const;
+} as const
 
 export const publications = {
   balParsed: 'balParsed',
-} as const;
+} as const
 
 export const rabbitmqConfig = {
   vhosts: {
@@ -56,4 +56,4 @@ export const rabbitmqConfig = {
       },
     },
   },
-} satisfies RabbitMqBrokerConfig;
+} satisfies RabbitMqBrokerConfig

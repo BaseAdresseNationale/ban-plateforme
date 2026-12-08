@@ -1,4 +1,4 @@
-export const languages = ['fr', 'en'];
+export const languages = ['fr', 'en']
 export const messages = {
   fr: {
     home: 'Comprendre les exports', full: 'Contrat FULL', diff: 'Contrat DIFF', definitions: 'Définitions partagées', examples: 'Exemples NDJSON', specification: 'Spécification normative', correspondences: 'Correspondances CNIG', evaluation: 'Évaluer le POC',
@@ -22,45 +22,45 @@ export const messages = {
     booleanSchema: 'Boolean schema', anyValue: 'Any value', noValue: 'No value', enumeration: 'Enumeration', oneOf: 'Exactly one alternative', allOf: 'All constraints', anyOf: 'At least one alternative', generic: 'Constraints',
     examplesIntro: 'These fictional data come from the versioned v0.4 contract fixtures. Visual line wrapping does not change the lines in the file.', download: 'Download the file',
   },
-};
+}
 
 export function t(language, key) {
-  const message = messages[language]?.[key];
-  if (typeof message !== 'string' || !message.trim()) throw new Error(`Missing interface translation: ${language}.${key}`);
-  return message;
+  const message = messages[language]?.[key]
+  if (typeof message !== 'string' || !message.trim()) throw new Error(`Missing interface translation: ${language}.${key}`)
+  return message
 }
 
 export function annotation(schema, key, language) {
-  const value = language === 'en' ? schema[key] : schema['x-i18n']?.[language]?.[key];
+  const value = language === 'en' ? schema[key] : schema['x-i18n']?.[language]?.[key]
   if (schema[key] !== undefined && (typeof value !== 'string' || !value.trim())) {
-    throw new Error(`Missing ${language} translation for ${key}: ${schema.$id ?? schema[key]}`);
+    throw new Error(`Missing ${language} translation for ${key}: ${schema.$id ?? schema[key]}`)
   }
-  return value;
+  return value
 }
 
 // Walk schema positions only, never annotations, enum values or instance examples.
 export function validateAnnotations(schema, location = '#') {
-  if (typeof schema !== 'object' || schema === null) return 0;
-  let count = 0;
+  if (typeof schema !== 'object' || schema === null) return 0
+  let count = 0
   for (const key of ['title', 'description']) if (Object.hasOwn(schema, key)) {
-    for (const language of languages) annotation(schema, key, language);
-    count++;
+    for (const language of languages) annotation(schema, key, language)
+    count++
   }
-  const translated = schema['x-i18n'];
+  const translated = schema['x-i18n']
   if (translated) {
-    if (Object.keys(translated).some(language => language !== 'fr')) throw new Error(`Unexpected translation language at ${location}`);
+    if (Object.keys(translated).some(language => language !== 'fr')) throw new Error(`Unexpected translation language at ${location}`)
     for (const key of Object.keys(translated.fr ?? {})) {
-      if (!['title', 'description'].includes(key) || !Object.hasOwn(schema, key)) throw new Error(`Orphan translation at ${location}/${key}`);
+      if (!['title', 'description'].includes(key) || !Object.hasOwn(schema, key)) throw new Error(`Orphan translation at ${location}/${key}`)
     }
   }
   for (const key of ['$defs', 'properties', 'patternProperties', 'dependentSchemas']) {
-    for (const [name, child] of Object.entries(schema[key] ?? {})) count += validateAnnotations(child, `${location}/${key}/${name}`);
+    for (const [name, child] of Object.entries(schema[key] ?? {})) count += validateAnnotations(child, `${location}/${key}/${name}`)
   }
   for (const key of ['oneOf', 'allOf', 'anyOf', 'prefixItems']) {
-    for (const [index, child] of (schema[key] ?? []).entries()) count += validateAnnotations(child, `${location}/${key}/${index}`);
+    for (const [index, child] of (schema[key] ?? []).entries()) count += validateAnnotations(child, `${location}/${key}/${index}`)
   }
   for (const key of ['items', 'additionalProperties', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames']) {
-    if (schema[key] !== undefined) count += validateAnnotations(schema[key], `${location}/${key}`);
+    if (schema[key] !== undefined) count += validateAnnotations(schema[key], `${location}/${key}`)
   }
-  return count;
+  return count
 }

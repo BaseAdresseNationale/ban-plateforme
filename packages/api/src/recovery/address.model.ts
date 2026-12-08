@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { getUUIDv4 } from '@ban/tools';
+import { z } from 'zod'
+import { getUUIDv4 } from '@ban/tools'
 
 import {
   label,
@@ -11,9 +11,9 @@ import {
   metaIdfixSchema,
   typePositionsSchema,
   banGeometrySchema,
-} from '../api/ban-generic.shema.js';
-import { banCommonToponymSchema } from './commonToponym.model.js';
-import { banDistrictSchema } from './district.model.js';
+} from '../api/ban-generic.shema.js'
+import { banCommonToponymSchema } from './commonToponym.model.js'
+import { banDistrictSchema } from './district.model.js'
 
 // ----------------
 // Address schemas
@@ -22,13 +22,13 @@ import { banDistrictSchema } from './district.model.js';
 const positionSchema = z.object({
     type: typePositionsSchema,
     geometry: banGeometrySchema,
-});
+})
 
 const metaSchema = z.object({
   cadastre: metaCadastreSchema.optional(),
   bal: metaBalSchema.optional(),
   idfix: metaIdfixSchema.optional(),
-});
+})
 
 const genericAddressSchema = z.object({
     id: banID.default(getUUIDv4),
@@ -41,19 +41,19 @@ const genericAddressSchema = z.object({
     certified: z.boolean(),
     positions: z.array(positionSchema),
     meta: metaSchema,
-});
+})
 
 const banAddressSchema = genericAddressSchema.extend({
     mainCommonToponym: banCommonToponymSchema,
     secondaryCommonToponyms: z.array(banCommonToponymSchema).optional(), // Optional, may be populated
     district: banDistrictSchema,
     legalityDate: pgDateString,
-});
+})
 
 export const banPgAddressSchema = genericAddressSchema.extend({
     // updateDate: pgDateString.default(() => new Date().toISOString()),
     updateDate: pgDateString.default(() => new Date()),
-});
+})
 
 // -----------------
 // Exported types

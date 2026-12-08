@@ -6,7 +6,7 @@ import diffRoutes from './diff/diff.js'
 
 const app = express.Router()
 
-app.use('/full', fullRoutes);
-app.use('/diff', diffRoutes);
+app.use('/full', fullRoutes)
+app.use('/diff', diffRoutes)
 
 export default app

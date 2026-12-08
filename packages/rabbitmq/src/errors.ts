@@ -1,15 +1,15 @@
 export class RetryableMessageError extends Error {
-  override name = 'RetryableMessageError';
+  override name = 'RetryableMessageError'
 
   constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
+    super(message, options)
   }
 }
 
 export class FatalMessageError extends Error {
-  override name = 'FatalMessageError';
+  override name = 'FatalMessageError'
 
   constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
+    super(message, options)
   }
 }

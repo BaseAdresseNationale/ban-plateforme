@@ -1,3 +1,3 @@
 declare module '@etalab/adresses-util/lib/voies' {
-    export function beautify(input: string): string;
+    export function beautify(input: string): string
 }

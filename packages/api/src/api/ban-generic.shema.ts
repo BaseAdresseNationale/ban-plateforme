@@ -1,8 +1,8 @@
-import { z } from 'zod';
-import type { banDistrictSchema } from './district/schema.js';
+import { z } from 'zod'
+import type { banDistrictSchema } from './district/schema.js'
 
 // export const pgDateString = z.string().refine((dateStr) => !isNaN(Date.parse(dateStr)), { message: 'Invalid date string' }); // ISO 8601 date string in Postgres format
-export const pgDateString = z.date().refine((dateStr) => !isNaN(dateStr.getTime()), { message: 'Invalid date string' }); // ISO 8601 date string in Postgres format
+export const pgDateString = z.date().refine((dateStr) => !isNaN(dateStr.getTime()), { message: 'Invalid date string' }) // ISO 8601 date string in Postgres format
 
 // ----------------
 // Position types
@@ -18,8 +18,8 @@ const balPositionsEnum = [
     'parcelle',
     'segment',
     'autre'
-] as const;
-const balPositionTypes = z.enum(balPositionsEnum);
+] as const
+const balPositionTypes = z.enum(balPositionsEnum)
 
 const banPositionsEnum = [
     'entrance',
@@ -31,28 +31,28 @@ const banPositionsEnum = [
     'parcel',
     'segment',
     'other'
-] as const;
-const banPositionTypes = z.enum(banPositionsEnum);
+] as const
+const banPositionTypes = z.enum(banPositionsEnum)
 
 const balPositionsToBanPosition = balPositionsEnum.reduce((acc, curr, index) => {
-    acc[curr] = banPositionsEnum[index];
-    return acc;
-}, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>);
+    acc[curr] = banPositionsEnum[index]
+    return acc
+}, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>)
 
-const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number]): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos];
+const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number]): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos]
 
-export const typePositionsSchema = balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes;
+export const typePositionsSchema = balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
 
 export const banGeometrySchema = z.object({
     type: z.string(), // e.g. 'Point'
     coordinates: z.array(z.coerce.number()),
-});
+})
 
 // -------------------------
 // Common types and schemas
 // -------------------------
 
-export const banID = z.string().uuid(); // UUID v4
+export const banID = z.string().uuid() // UUID v4
 
 /**
  * BanNumber type: integer >= 0
@@ -64,32 +64,32 @@ export const banNumber = z.preprocess(
   (val) => {
     switch(typeof val) {
       case 'number':
-        return val;
+        return val
       case 'string': {
         if(val.trim() === '') {
-          return undefined;
+          return undefined
         }
-        const parsed = parseInt(val, 10);
+        const parsed = parseInt(val, 10)
         if(!isNaN(parsed)) {
-          return parsed;
+          return parsed
         }
-        break;
+        break
       }
       case 'undefined': {
-        return undefined;
+        return undefined
       }
       default: {
-        return 'Invalid number';
+        return 'Invalid number'
       }
     }
   },
   z.number().int().min(0).optional()
-);
+)
 
 export const label = z.object({
   isoCode: z.string(),
   value: z.string(),
-});
+})
 
 // -------------
 // Meta schemas
@@ -97,7 +97,7 @@ export const label = z.object({
 
 export const metaCadastreSchema = z.object({
   ids: z.array(z.string()),
-});
+})
 
 export const metaBalSchema = z.object({
   idRevision: z.string(),
@@ -107,11 +107,11 @@ export const metaBalSchema = z.object({
   isLieuDit: z.boolean(),
   cleInterop: z.string(),
   deprecatedID: z.string(),
-});
+})
 
 export const metaIdfixSchema = z.object({
   hash: z.string(),
-});
+})
 
 type PgDateStringType = z.infer<typeof pgDateString>
 type BanIDType = z.infer<typeof banID>
@@ -125,32 +125,32 @@ export type {
   PgDateStringType as PgDateString,
 }
 
-type BanDistrict = z.infer<typeof banDistrictSchema>;
+type BanDistrict = z.infer<typeof banDistrictSchema>
 
 export interface BanObjects {
-  districts: Record<string, BanDistrict>;
+  districts: Record<string, BanDistrict>
   // commonToponyms: Record<string, BanCommonToponym>;
-  commonToponyms: Record<string, any>; // FIXME: to be replaced with actual BanCommonToponym type when available
+  commonToponyms: Record<string, any> // FIXME: to be replaced with actual BanCommonToponym type when available
   // addresses: Record<string, BanAddress>;
-  addresses: Record<string, any>; // FIXME: to be replaced with actual BanAddress type when available
+  addresses: Record<string, any> // FIXME: to be replaced with actual BanAddress type when available
 }
 
 declare global {
   // Helper types
-  type PgDateString = PgDateStringType;
+  type PgDateString = PgDateStringType
 
   // BAN Generic Types
-  type BanID = BanIDType;
-  type BanNumber = BanNumberType;
-  type Label = LabelType;
+  type BanID = BanIDType
+  type BanNumber = BanNumberType
+  type Label = LabelType
 
   // BAN Meta Types
-  type MetaBanBal = z.infer<typeof metaBalSchema>;
-  type MetaBanCadastre = z.infer<typeof metaCadastreSchema>;
-  type MetaBanIdFix = z.infer<typeof metaIdfixSchema>;
+  type MetaBanBal = z.infer<typeof metaBalSchema>
+  type MetaBanCadastre = z.infer<typeof metaCadastreSchema>
+  type MetaBanIdFix = z.infer<typeof metaIdfixSchema>
 
   // Geometry Types
-  type BanGeometry = z.infer<typeof banGeometrySchema>;
+  type BanGeometry = z.infer<typeof banGeometrySchema>
 
 }
 
@@ -168,18 +168,18 @@ declare global {
 //   isoCode: string().trim().length(3).required(),
 //   value: string().trim().required(),
 // }).noUnknown()
-export const labelSchema = label;
+export const labelSchema = label
 
 // export const geometrySchema = object({
 //   type: string().trim().matches(/^Point$/).required(),
 //   coordinates: array().length(2).of(number()).required(),
 // }).noUnknown()
-export const geometrySchema = banGeometrySchema;
+export const geometrySchema = banGeometrySchema
 
 // export const cadastreSchema = object({
 //   ids: array().of(string().trim())
 // }).noUnknown()
-export const cadastreSchema = metaCadastreSchema;
+export const cadastreSchema = metaCadastreSchema
 
 // export const balSchema = object({
 //   idRevision: string().trim(),
@@ -190,9 +190,9 @@ export const cadastreSchema = metaCadastreSchema;
 //   cleInterop: string().trim(),
 //   deprecatedID: string().trim(),
 // }).noUnknown()
-export const balSchema = metaBalSchema;
+export const balSchema = metaBalSchema
 
 // export const idfixSchema = object({
 //   hash: string().trim(),
 // }).noUnknown()
-export const idfixSchema = metaIdfixSchema;
+export const idfixSchema = metaIdfixSchema

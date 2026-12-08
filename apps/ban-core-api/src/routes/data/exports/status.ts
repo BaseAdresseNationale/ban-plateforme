@@ -1,36 +1,36 @@
-import { pgPool } from '@ban/api';
+import { pgPool } from '@ban/api'
 
-import type { DataExportType } from './enqueue.js';
+import type { DataExportType } from './enqueue.js'
 
 export type DataExportStatus = {
-  token: string;
-  status: string | null;
-  exportType: DataExportType | null;
-  count: number | null;
-  message: string | null;
-  report: unknown;
-  createdAt: Date;
-  updatedAt: Date;
-};
+  token: string
+  status: string | null
+  exportType: DataExportType | null
+  count: number | null
+  message: string | null
+  report: unknown
+  createdAt: Date
+  updatedAt: Date
+}
 
 type DataExportStatusRow = {
-  id: string;
-  status: string | null;
-  jobType: string | null;
-  count: number | null;
-  message: string | null;
-  report: unknown;
-  createdAt: Date;
-  updatedAt: Date;
-};
+  id: string
+  status: string | null
+  jobType: string | null
+  count: number | null
+  message: string | null
+  report: unknown
+  createdAt: Date
+  updatedAt: Date
+}
 
 const toDataExportType = (jobType: string | null): DataExportType | null => {
   if (jobType === 'full' || jobType === 'diff') {
-    return jobType;
+    return jobType
   }
 
-  return null;
-};
+  return null
+}
 
 const toDataExportStatus = (row: DataExportStatusRow): DataExportStatus => ({
   token: row.id,
@@ -41,7 +41,7 @@ const toDataExportStatus = (row: DataExportStatusRow): DataExportStatus => ({
   report: row.report,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
-});
+})
 
 export const getDataExportStatus = async (
   token: string
@@ -63,9 +63,9 @@ export const getDataExportStatus = async (
       LIMIT 1
     `,
     [token, 'export']
-  );
+  )
 
-  const row = result.rows[0];
+  const row = result.rows[0]
 
-  return row ? toDataExportStatus(row) : null;
-};
+  return row ? toDataExportStatus(row) : null
+}

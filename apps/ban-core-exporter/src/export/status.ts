@@ -1,4 +1,4 @@
-import { pool as pgPool } from '@ban/prisma-client';
+import { pool as pgPool } from '@ban/prisma-client'
 
 export const markExportProcessing = async (token: string) => {
   await pgPool.query(
@@ -12,8 +12,8 @@ export const markExportProcessing = async (token: string) => {
         AND "dataType" = 'export'
     `,
     [token, 'processing', 'Export processing started', new Date()]
-  );
-};
+  )
+}
 
 export const markExportSuccess = async (
   token: string,
@@ -40,15 +40,15 @@ export const markExportSuccess = async (
       JSON.stringify(report),
       new Date(),
     ]
-  );
-};
+  )
+}
 
 export const markExportError = async (
   token: string,
   error: unknown,
   report: Record<string, unknown> = {}
 ) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error)
 
   await pgPool.query(
     `
@@ -68,5 +68,5 @@ export const markExportError = async (
       JSON.stringify({ ...report, error: message }),
       new Date(),
     ]
-  );
-};
+  )
+}

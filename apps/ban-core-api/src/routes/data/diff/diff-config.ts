@@ -44,4 +44,4 @@ export const diffRequestConfigs = {
     `,
     params: ['from', 'to', 'address_ids', 'common_toponym_ids', 'district_ids', 'departements'],
   },
-};
+}
