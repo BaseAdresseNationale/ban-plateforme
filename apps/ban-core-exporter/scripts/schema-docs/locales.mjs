@@ -59,7 +59,7 @@ export function validateAnnotations(schema, location = '#') {
   for (const key of ['oneOf', 'allOf', 'anyOf', 'prefixItems']) {
     for (const [index, child] of (schema[key] ?? []).entries()) count += validateAnnotations(child, `${location}/${key}/${index}`)
   }
-  for (const key of ['items', 'additionalProperties', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames']) {
+  for (const key of ['items', 'additionalProperties', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames',]) {
     if (schema[key] !== undefined) count += validateAnnotations(schema[key], `${location}/${key}`)
   }
   return count

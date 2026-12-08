@@ -35,7 +35,7 @@ vi.mock('pg-cursor', () => ({
   default: class FakeCursor {
     rows: Record<string, unknown>[]
 
-    constructor(public request: string, public params: unknown[]) {
+    constructor(public request: string, public params: unknown[],) {
       if (mocks.schemaError) throw new Error('function ban.snapshot_district_ndjson does not exist')
       const district = {
         id: '11111111-1111-4111-8111-111111111111',
@@ -52,7 +52,7 @@ vi.mock('pg-cursor', () => ({
             datas: [{ ...district, integratedAt: '2026-01-16T00:00:00.000Z' }, district],
           } : {
             type: 'district', nodeKey: `DISTRICT:::${district.id}`, data: district,
-          }),
+          },),
         },
       ]
       if (mocks.empty) this.rows = []
@@ -111,7 +111,7 @@ describe('generateLocalExportFile', () => {
     await expect(generateLocalExportFile('invalid', 'full', {
       dataTypes: ['unknown'], departements: ['31'], at: '2026-06-01',
       address_ids: null, common_toponym_ids: null, district_ids: null,
-    })).rejects.toThrow('Invalid dataTypes')
+    }),).rejects.toThrow('Invalid dataTypes')
     expect(mocks.connect).not.toHaveBeenCalled()
     await expect(readFile(getExportOutputDir(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
@@ -132,7 +132,7 @@ describe('generateLocalExportFile', () => {
       expect(end.note).toBe('stream-end')
       const counters = type === 'full' ? { count: 0 } : { count: 0, created: 0, updated: 0, disabled: 0 }
       expect(end['stats']).toEqual(Object.fromEntries(
-        (['district','toponym','address']).map(t => [t,counters])))
+        (['district','toponym','address']).map(t => [t,counters])),)
       expect(result.stats.count).toBe(0); expect(release).toHaveBeenCalledOnce()
     })
     it(`rejects a missing structure for ${type}, not a successful empty export`, async () => {
@@ -140,7 +140,7 @@ describe('generateLocalExportFile', () => {
       await expect(generateLocalExportFile('missing',type,{ dataTypes: ['district'], departements: ['99'],
         address_ids: null, common_toponym_ids: null, district_ids: null,
         ...(type === 'full' ? { at: '2026-01-01T00:00:00Z' } : { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' }),
-      })).rejects.toThrow('does not exist')
+      }),).rejects.toThrow('does not exist')
       expect(release).toHaveBeenCalledOnce()
     })
   }
@@ -148,9 +148,9 @@ describe('generateLocalExportFile', () => {
   it('preserves a formatter failure, closes pending file writes and can export afterwards', async () => {
     mocks.labelError = true
     const params = { dataTypes: ['district'], departements: ['96'], at: '2026-01-01T00:00:00Z',
-      address_ids: null, common_toponym_ids: null, district_ids: null }
-    await expect(generateLocalExportFile('bad-label','full',params)).rejects.toThrow('No populated label')
-    const failed = await readFile(path.join(getExportOutputDir(),'full--dep-96--2026-01-01T01-00-00+0100--bad-label.ndjson.partial'),'utf8')
+      address_ids: null, common_toponym_ids: null, district_ids: null, }
+    await expect(generateLocalExportFile('bad-label','full',params)).rejects.toThrow('No populated label',)
+    const failed = await readFile(path.join(getExportOutputDir(),'full--dep-96--2026-01-01T01-00-00+0100--bad-label.ndjson.partial',),'utf8',)
     expect(failed).not.toContain('stream-end')
     mocks.labelError = false
     const next = await generateLocalExportFile('good-label','full',params)
@@ -172,7 +172,7 @@ describe('generateLocalExportFile', () => {
       }
     )
 
-    expect(path.basename(result.filePath)).toBe('full--dep-33--2026-01-31T01-00-00+0100--export-token.ndjson')
+    expect(path.basename(result.filePath)).toBe('full--dep-33--2026-01-31T01-00-00+0100--export-token.ndjson',)
     expect(result.filePath).toContain(path.join('tmp', 'exports'))
     expect(result.stats).toMatchObject({
       output: {
@@ -243,7 +243,7 @@ describe('generateLocalExportFile', () => {
   })
   describe('generation cancellation', () => {
     const params = { dataTypes: ['district'], departements: ['31'], at: '2026-06-01T00:00:00+02:00',
-      address_ids: null, common_toponym_ids: null, district_ids: null }
+      address_ids: null, common_toponym_ids: null, district_ids: null, }
 
     it('discards the dedicated SQL connection once if storage fails during a pending read', async () => {
       mocks.blockReads = true
@@ -257,7 +257,7 @@ describe('generateLocalExportFile', () => {
         streamExport(selection, (output, signal) => {
           failDestination = () => { output.destroy(new Error('destination failed')) }
           return produce(output, signal)
-        }, config))
+        }, config,),)
 
       const generation = generateExport('cancel', 'full', params, { storage: 'local' })
       const rejected = expect(generation).rejects.toThrow('destination failed')

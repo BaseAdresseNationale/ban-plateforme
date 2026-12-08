@@ -3,15 +3,15 @@ import fs from 'node:fs'
 import test from 'node:test'
 
 import { sql, jsonLines } from './postgres-test-helpers.mjs'
-import { functionDefinitions, normalizeSql, uuidArray, textArray, catalogQuery, signatures } from './snapshot-generation-helpers.mjs'
+import { functionDefinitions, normalizeSql, uuidArray, textArray, catalogQuery, signatures, } from './snapshot-generation-helpers.mjs'
 import { syntheticIds as ids, rows } from './support/synthetic-fixture.mjs'
 
-const migration = fs.readFileSync(new URL('../prisma/migrations/0009_optimize_snapshot_generation/migration.sql', import.meta.url), 'utf8')
-const rollback = fs.readFileSync(new URL('./support/rollback-snapshot-generation.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../prisma/migrations/0009_optimize_snapshot_generation/migration.sql', import.meta.url), 'utf8',)
+const rollback = fs.readFileSync(new URL('./support/rollback-snapshot-generation.sql', import.meta.url), 'utf8',)
 const oldFunctions = functionDefinitions(rollback), newFunctions = functionDefinitions(migration)
 const oldSql = [...oldFunctions.values()].map(fn => fn.sql).join('\n')
 const newSql = [...newFunctions.values()].map(fn => fn.sql).join('\n')
-const addressBaseline = fs.readFileSync(new URL('../prisma/migrations/0008_optimize_address_snapshot_filters/migration.sql', import.meta.url), 'utf8')
+const addressBaseline = fs.readFileSync(new URL('../prisma/migrations/0008_optimize_address_snapshot_filters/migration.sql', import.meta.url,), 'utf8',)
 const schema = fs.readFileSync(new URL('./support/export-schema.sql', import.meta.url), 'utf8')
 const target = 'ban_export_validation_tmp'
 const emptyTarget = 'ban_fixture_validation_tmp'
@@ -42,7 +42,7 @@ const call = (fn, at, filter) => `ban.${fn}('${at}'::timestamptz,${filter.slice(
 const read = expression => `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${expression} r;`
 const baseline = addressBaseline + '\n' + oldSql
 const compare = (selection, setup = '', database = target) => jsonLines(sql(database,
-  `BEGIN; ${baseline}\n${setup}\n${selection}\n${newSql}\n${selection}\nSET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`))
+  `BEGIN; ${baseline}\n${setup}\n${selection}\n${newSql}\n${selection}\nSET CONSTRAINTS ALL IMMEDIATE; ROLLBACK;`,),)
 const insert = (table, values) => `INSERT INTO ban.${table} SELECT * FROM jsonb_populate_recordset(NULL::ban.${table}, $data$${JSON.stringify(values)}$data$::jsonb);`
 const fixtureSetup = (values, extra = '') => ['district', 'common_toponym', 'address']
   .map(table => `ALTER TABLE ban.${table} DISABLE TRIGGER test_historisation;`).join('\n')
@@ -50,9 +50,9 @@ const fixtureSetup = (values, extra = '') => ['district', 'common_toponym', 'add
   + ['district', 'common_toponym', 'address'].map(table => `ALTER TABLE ban.${table} ENABLE TRIGGER test_historisation;`).join('\n')
 
 test('atomic migration only replaces three functions; rollback matches the pre-0009 definitions', () => {
-  assert.ok(!/\b(DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|CREATE INDEX)\b/i.test(migration.replace(/--[^\n]*/g, '')))
+  assert.ok(!/\b(DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|CREATE INDEX)\b/i.test(migration.replace(/--[^\n]*/g, ''),),)
   for (const [name, fn] of oldFunctions) {
-    const reference = schema.match(new RegExp(`CREATE OR REPLACE FUNCTION ban\\.${name}\\([\\s\\S]*?AS \\$function\\$([\\s\\S]*?)\\$function\\$`))
+    const reference = schema.match(new RegExp(`CREATE OR REPLACE FUNCTION ban\\.${name}\\([\\s\\S]*?AS \\$function\\$([\\s\\S]*?)\\$function\\$`,),)
     assert.ok(reference, name); assert.equal(normalizeSql(fn.body), normalizeSql(reference[1]), name)
   }
 })
@@ -77,7 +77,7 @@ for (const [dateName, at] of Object.entries(dates)) {
   }
 }
 
-test('toponym department preselection does not resurrect a lower-priority historical version', { skip }, () => {
+test('toponym department preselection does not resurrect a lower-priority historical version', { skip, }, () => {
   const otherDistrict = '11111111-1111-4111-8111-000000000301'
   const moved = '11111111-1111-4111-8111-000000000302'
   const returned = '11111111-1111-4111-8111-000000000303'
@@ -95,9 +95,9 @@ test('toponym department preselection does not resurrect a lower-priority histor
   assert.ok(newTable.some(row => row.data.id === returned))
 })
 
-test('cached COG selection is independent of the department filter and keeps parent priority', { skip }, () => {
+test('cached COG selection is independent of the department filter and keeps parent priority', { skip, }, () => {
   const history = { ...rows.district[0], meta: { insee: { cog: '96099' } } }
-  const setup = fixtureSetup({ district_h: [history] }, `UPDATE ban.district SET meta='{"insee":{"cog":"97001"}}'::jsonb WHERE id='${ids.district}';`)
+  const setup = fixtureSetup({ district_h: [history] }, `UPDATE ban.district SET meta='{"insee":{"cog":"97001"}}'::jsonb WHERE id='${ids.district}';`,)
   const selection = read(call('snapshot_address_ndjson', dates.current, addressFilters.department))
     + read(call('snapshot_common_toponym_ndjson', dates.current, topFilters.department))
   const [oldAddresses, oldToponyms, newAddresses, newToponyms] = compare(selection, setup)
@@ -106,22 +106,22 @@ test('cached COG selection is independent of the department filter and keeps par
   assert.equal(newAddresses.length, 3); assert.equal(newToponyms.length, 2)
 })
 
-test('historical parent COG is used at the requested timestamp, not the current COG', { skip }, () => {
-  const history = { ...rows.district[0], range_validity: '["2026-01-01T00:00:00Z","2026-03-01T00:00:00Z")' }
+test('historical parent COG is used at the requested timestamp, not the current COG', { skip, }, () => {
+  const history = { ...rows.district[0], range_validity: '["2026-01-01T00:00:00Z","2026-03-01T00:00:00Z")', }
   const setup = fixtureSetup({ district_h: [history] }, `UPDATE ban.district SET range_validity='[2026-03-01,)'::tstzrange,
-    meta='{"insee":{"cog":"96002"}}'::jsonb WHERE id='${ids.district}';`)
-  for (const [at, cog] of [[dates.historical, '96001'], [dates.current, '96002']]) {
-    const [before, after] = compare(read(call('snapshot_address_ndjson', at, addressFilters.department)), setup)
+    meta='{"insee":{"cog":"96002"}}'::jsonb WHERE id='${ids.district}';`,)
+  for (const [at, cog] of [[dates.historical, '96001'], [dates.current, '96002'],]) {
+    const [before, after] = compare(read(call('snapshot_address_ndjson', at, addressFilters.department)), setup,)
     assert.deepEqual(after, before)
     for (const row of after) assert.equal(JSON.parse(row).meta.insee.cog, cog)
   }
 })
 
-test('inactive or null parents preserve metadata fallback, nullable flags and empty optional labels', { skip }, () => {
+test('inactive or null parents preserve metadata fallback, nullable flags and empty optional labels', { skip, }, () => {
   const nullableId = '11111111-1111-4111-8111-000000000304'
   const nullable = { ...rows.address[3], id: nullableId, districtID: null, isActive: null, suffix: null,
-    labels: [], meta: { insee: { cog: '96077' }, ban: { cleInteropBAN: 'legacy-test', targetKeys: ['test'] } } }
-  const setup = fixtureSetup({ address: [nullable] }, `UPDATE ban.district SET "isActive"=false WHERE id='${ids.district}';`)
+    labels: [], meta: { insee: { cog: '96077' }, ban: { cleInteropBAN: 'legacy-test', targetKeys: ['test'] } }, }
+  const setup = fixtureSetup({ address: [nullable] }, `UPDATE ban.district SET "isActive"=false WHERE id='${ids.district}';`,)
   const selection = read(call('snapshot_address_ndjson', dates.current, addressFilters.all))
     + read(call('snapshot_common_toponym_ndjson', dates.current, topFilters.all))
   const [oldAddresses, oldToponyms, newAddresses, newToponyms] = compare(selection, setup)
@@ -131,15 +131,15 @@ test('inactive or null parents preserve metadata fallback, nullable flags and em
   assert.equal(exported.data.isActive, null); assert.equal(exported.data.suffix, null); assert.deepEqual(exported.data.labels, [])
 })
 
-test('nullable and inactive toponyms keep the same eligibility in both wrapper paths', { skip }, () => {
+test('nullable and inactive toponyms keep the same eligibility in both wrapper paths', { skip, }, () => {
   const nullableId = '11111111-1111-4111-8111-000000000305'
   const inactiveId = '11111111-1111-4111-8111-000000000306'
   const setup = fixtureSetup({ common_toponym: [
     { ...rows.common_toponym[0], id: nullableId, isActive: null, geometry: null },
     { ...rows.common_toponym[0], id: inactiveId, isActive: false },
-  ] })
+  ], })
   for (const filter of [topFilters.department, [[nullableId, inactiveId], null, ['96']]]) {
-    const [before, after] = compare(read(call('snapshot_common_toponym_ndjson', dates.current, filter)), setup)
+    const [before, after] = compare(read(call('snapshot_common_toponym_ndjson', dates.current, filter)), setup,)
     assert.deepEqual(after, before)
     const payloads = after.map(line => JSON.parse(line).data)
     assert.ok(!payloads.some(row => row.id === inactiveId))
@@ -148,7 +148,7 @@ test('nullable and inactive toponyms keep the same eligibility in both wrapper p
   }
 })
 
-test('owners, ACL, signatures, other functions, indexes, constraints and fixture data survive migration and rollback', { skip }, () => {
+test('owners, ACL, signatures, other functions, indexes, constraints and fixture data survive migration and rollback', { skip, }, () => {
   const data = `SELECT json_build_object('tables',json_build_array(
     (SELECT json_agg(to_jsonb(d) ORDER BY id) FROM ban.district d),
     (SELECT json_agg(to_jsonb(d) ORDER BY id) FROM ban.district_h d),
@@ -157,7 +157,7 @@ test('owners, ACL, signatures, other functions, indexes, constraints and fixture
     (SELECT json_agg(to_jsonb(a) ORDER BY id) FROM ban.address a),
     (SELECT json_agg(to_jsonb(a) ORDER BY id) FROM ban.address_h a)));`
   const [before, beforeData, upgraded, afterData, restored, restoredData] = jsonLines(sql(target,
-    `BEGIN; ${baseline} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ${data} ROLLBACK;`))
+    `BEGIN; ${baseline} ${catalogQuery} ${data} ${newSql} ${catalogQuery} ${data} ${oldSql} ${catalogQuery} ${data} ROLLBACK;`,),)
   assert.deepEqual(afterData, beforeData); assert.deepEqual(restoredData, beforeData)
   // CREATE OR REPLACE keeps the function OIDs and privileges but canonicalizes its SQL source.
   assert.deepEqual(restored, before)

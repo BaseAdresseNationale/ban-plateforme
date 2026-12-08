@@ -151,7 +151,7 @@ describe('shared RabbitMQ topology', () => {
     process.env.RABBITMQ_USER = 'guest'
     process.env.RABBITMQ_PASSWORD = 'guest'
 
-    await expect(import('./config.js')).rejects.toThrow('Missing required environment variable RABBITMQ_HOST')
+    await expect(import('./config.js')).rejects.toThrow('Missing required environment variable RABBITMQ_HOST',)
   })
 
   it('declares shared durability, publication, retry and recovery defaults', () => {

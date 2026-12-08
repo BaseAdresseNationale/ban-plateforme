@@ -41,7 +41,7 @@ const params = {
 describe('enqueueDataExportRequest', () => {
   it('rejects oversized internal selections before status insertion or publishing', async () => {
     mocks.pgQuery.mockClear(); mocks.publishRabbitMqMessage.mockClear()
-    await expect(enqueueDataExportRequest('diff', { ...params, address_ids: Array(1001).fill('11111111-1111-4111-8111-111111111111') })).rejects.toThrow('1000')
+    await expect(enqueueDataExportRequest('diff', { ...params, address_ids: Array(1001).fill('11111111-1111-4111-8111-111111111111'), }),).rejects.toThrow('1000')
     expect(mocks.pgQuery).not.toHaveBeenCalled()
     expect(mocks.publishRabbitMqMessage).not.toHaveBeenCalled()
   })
@@ -75,7 +75,7 @@ describe('enqueueDataExportRequest', () => {
         JSON.stringify({ params: requestParams }),
         expect.any(Date),
         expect.any(Date),
-      ]
+      ],
     )
     expect(mocks.publishRabbitMqMessage).toHaveBeenCalledWith(
       'exportRequested',
@@ -85,7 +85,7 @@ describe('enqueueDataExportRequest', () => {
         params: requestParams,
       }
     )
-  })
+  },)
 
   it('marks the export status as error when RabbitMQ publication fails', async () => {
     const error = new Error('RabbitMQ unavailable')

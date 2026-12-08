@@ -33,15 +33,15 @@ describe('handleExportRequestedMessage', () => {
 
     await handleExportRequestedMessage(broker, {
       token: 'test', exportType, params: { ...selection, ...dates },
-    }, ack)
+    }, ack,)
 
     expect(mocks.handleExportRequest).toHaveBeenCalledWith(broker, {
       token: 'test', exportType,
-      params: { ...selection, ...dates, address_ids: null, common_toponym_ids: null, district_ids: null },
+      params: { ...selection, ...dates, address_ids: null, common_toponym_ids: null, district_ids: null, },
     })
     expect(mocks.markExportError).not.toHaveBeenCalled()
     expect(ack).toHaveBeenCalledWith()
-  })
+  },)
 
   it('rejects an unknown request parameter before handling the job', async () => {
     const ack = vi.fn()
@@ -49,7 +49,7 @@ describe('handleExportRequestedMessage', () => {
       token: 'test', exportType: 'full', params: {
         unexpected: true, departements: ['96'], dataTypes: ['address'], at: '2026-05-04',
       },
-    }, ack)
+    }, ack,)
     expect(mocks.handleExportRequest).not.toHaveBeenCalled()
     expect(mocks.markExportError).toHaveBeenCalledWith('test', expect.any(Error))
     expect(ack).toHaveBeenCalledWith()
@@ -62,7 +62,7 @@ describe('handleExportRequestedMessage', () => {
         departements: ['96'], dataTypes: ['address'],
         address_ids: Array(1001).fill('11111111-1111-4111-8111-111111111111'),
       },
-    }, ack)
+    }, ack,)
     expect(mocks.handleExportRequest).not.toHaveBeenCalled()
     expect(mocks.markExportError).toHaveBeenCalledWith('test', expect.any(Error))
     expect(ack).toHaveBeenCalledWith()
@@ -79,7 +79,7 @@ describe('handleExportRequestedMessage', () => {
 
     expect(mocks.loggerError).toHaveBeenCalledWith(
       '[ban-core-exporter] Message invalide:',
-      invalidMessage
+      invalidMessage,
     )
     expect(mocks.handleExportRequest).not.toHaveBeenCalled()
     expect(ackOrNack).toHaveBeenCalledWith()

@@ -4,8 +4,8 @@ import test from 'node:test'
 import { sql, jsonLines } from './postgres-test-helpers.mjs'
 import { syntheticIds as ids } from './support/synthetic-fixture.mjs'
 
-const migration = fs.readFileSync(new URL('../prisma/migrations/0007_optimize_address_diff_filters/migration.sql', import.meta.url), 'utf8')
-const original = fs.readFileSync(new URL('./support/rollback-address-diff.sql', import.meta.url), 'utf8')
+const migration = fs.readFileSync(new URL('../prisma/migrations/0007_optimize_address_diff_filters/migration.sql', import.meta.url), 'utf8',)
+const original = fs.readFileSync(new URL('./support/rollback-address-diff.sql', import.meta.url), 'utf8',)
 const target = 'ban_export_validation_tmp'
 const uuidArray = values => values === null ? 'NULL::uuid[]' : `ARRAY[${values.map(v => `'${v}'`).join(',')}]::uuid[]`
 const departments = values => values === null ? 'NULL::text[]' : `ARRAY[${values.map(v => `'${v}'`).join(',')}]::text[]`
@@ -25,9 +25,9 @@ const call = (fn, period, filter) => `ban.${fn}('${period[0]}'::timestamptz,'${p
 const read = call => `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${call} r;`
 
 for (const [periodName, period] of Object.entries(periods)) for (const [filterName, filter] of Object.entries(filters)) {
-  test(`${periodName}/${filterName}: exact function and NDJSON equivalence`, { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1' }, () => {
+  test(`${periodName}/${filterName}: exact function and NDJSON equivalence`, { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1', }, () => {
     const select = read(call('diff_address', period, filter)) + read(call('diff_address_ndjson', period, filter))
-    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`))
+    const result = jsonLines(sql(target, `BEGIN; ${original}\n${select}\n${migration}\n${select}\nROLLBACK;`),)
     assert.equal(result.length, 4); assert.deepEqual(result[2], result[0]); assert.deepEqual(result[3], result[1])
     if (filterName === 'department' && periodName === 'changes') {
       assert.deepEqual(result[2].map(r => r.event).sort(), ['created', 'disabled', 'updated'])
@@ -38,10 +38,10 @@ for (const [periodName, period] of Object.entries(periods)) for (const [filterNa
   })
 }
 
-test('rollback restores original definition and triggers/constraints remain valid', { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1' }, () => {
+test('rollback restores original definition and triggers/constraints remain valid', { skip: process.env.RUN_BAN_POSTGRES_TESTS !== '1', }, () => {
   const inspect = `SELECT json_build_object('definition',pg_get_functiondef('ban.diff_address(timestamptz,timestamptz,uuid[],uuid[],uuid[],text[])'::regprocedure),
     'disabled',(SELECT count(*) FROM pg_trigger WHERE tgname='test_historisation' AND tgenabled<>'O'),
     'invalid',(SELECT count(*) FROM pg_constraint WHERE connamespace='ban'::regnamespace AND NOT convalidated));`
-  const [before, after] = jsonLines(sql(target, `BEGIN; ${original} ${inspect} ${migration} ${original} ${inspect} ROLLBACK;`))
+  const [before, after] = jsonLines(sql(target, `BEGIN; ${original} ${inspect} ${migration} ${original} ${inspect} ROLLBACK;`),)
   assert.deepEqual(after, before); assert.equal(after.disabled, 0); assert.equal(after.invalid, 0)
 })

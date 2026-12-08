@@ -8,7 +8,7 @@ export async function parseBALFile(filePath: string): Promise<any> {
       header: true,
       skipEmptyLines: true,
       complete: (results) => resolve({ id: Date.now().toString(), rows: results.data }),
-      error: reject
+      error: reject,
     })
   })
 }

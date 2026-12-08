@@ -14,8 +14,8 @@ if (enabled) {
     const [schema] = jsonLines(sql(target, `SELECT jsonb_object_agg(name, columns) FROM (
       SELECT c.relname AS name, jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod)) ORDER BY a.attnum) AS columns
       FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname='ban' AND c.relname IN ('${TABLES.join("','")}') AND a.attnum>0 AND NOT a.attisdropped GROUP BY c.relname) s;`, { readonly: true }))
-    payload = { format: 'ban-fixture-96-v1', department: '96', schema, tables: structuredClone(rows), excluded_dependencies: { actions: 0, certificates: 0 } }
+      WHERE n.nspname='ban' AND c.relname IN ('${TABLES.join("','")}') AND a.attnum>0 AND NOT a.attisdropped GROUP BY c.relname) s;`, { readonly: true },),)
+    payload = { format: 'ban-fixture-96-v1', department: '96', schema, tables: structuredClone(rows), excluded_dependencies: { actions: 0, certificates: 0 }, }
     // Non-zero microseconds expose accidental millisecond rounding.
     for (const table of TABLES) for (const row of payload.tables[table]) {
       row.updateDate = row.updateDate.replace('00Z', '00.123456Z')
@@ -28,7 +28,7 @@ const final = /SELECT key AS table_name,[\s\S]*?ORDER BY key;\s*COMMIT;\s*$/
 const state = () => jsonLines(sql(target, `SELECT json_build_object(
   'counts',json_build_array(${TABLES.map(t => `(SELECT count(*) FROM ban.${t})`).join(',')}),
   'triggers',(SELECT json_agg(tgenabled ORDER BY tgname,tgrelid) FROM pg_trigger WHERE tgname='test_historisation'),
-  'invalid',(SELECT count(*) FROM pg_constraint WHERE connamespace='ban'::regnamespace AND NOT convalidated));`, { readonly: true }))[0]
+  'invalid',(SELECT count(*) FROM pg_constraint WHERE connamespace='ban'::regnamespace AND NOT convalidated));`, { readonly: true },),)[0]
 const independentCheck = expectedDelta => `
 DO $verify$
 DECLARE tbl text; delta interval := ${expectedDelta}; bad boolean;
@@ -53,20 +53,20 @@ const latest = `(SELECT max(v) FROM (${TABLES.map(t => `SELECT v FROM fixture_pa
 
 for (const [name, settings, delta] of [
   ['original dates', {}, "interval '0 seconds'"],
-  ['positive shift with microseconds', { SHIFT_SECONDS: '86400.000001' }, "interval '86400.000001 seconds'"],
+  ['positive shift with microseconds', { SHIFT_SECONDS: '86400.000001' }, "interval '86400.000001 seconds'",],
   ['negative shift', { SHIFT_SECONDS: '-3600.000001' }, "interval '-3600.000001 seconds'"],
-  ['anchor', { ANCHOR_TIMESTAMP: '2027-01-15T12:00:00.123456Z' }, `'2027-01-15T12:00:00.123456Z'::timestamptz - ${latest}`],
+  ['anchor', { ANCHOR_TIMESTAMP: '2027-01-15T12:00:00.123456Z' }, `'2027-01-15T12:00:00.123456Z'::timestamptz - ${latest}`,],
 ]) test(name, { skip: !enabled }, () => {
   const before = state()
-  assert.deepEqual(before.counts, TABLES.map(() => 0), 'Use a new, empty isolated fixture test database')
-  const result = sql(target, render(payload).replace(final, independentCheck(delta)), { variables: variables(settings) })
-  assert.deepEqual(jsonLines(result)[0].counts, TABLES.map(t => payload.tables[t].length))
-  assert.deepEqual(state(), before, 'Successful import checks are rolled back to preserve an empty test database')
+  assert.deepEqual(before.counts, TABLES.map(() => 0), 'Use a new, empty isolated fixture test database',)
+  const result = sql(target, render(payload).replace(final, independentCheck(delta)), { variables: variables(settings), })
+  assert.deepEqual(jsonLines(result)[0].counts, TABLES.map(t => payload.tables[t].length),)
+  assert.deepEqual(state(), before, 'Successful import checks are rolled back to preserve an empty test database',)
 })
 
-test('failure after disabling all three triggers rolls back data and trigger state', { skip: !enabled }, () => {
+test('failure after disabling all three triggers rolls back data and trigger state', { skip: !enabled, }, () => {
   const before = state()
-  const query = render(payload).replace('-- Les clés étrangères, CHECK et exclusions GiST ne sont jamais désactivées.', "RAISE EXCEPTION 'Injected failure after trigger disable';")
+  const query = render(payload).replace('-- Les clés étrangères, CHECK et exclusions GiST ne sont jamais désactivées.', "RAISE EXCEPTION 'Injected failure after trigger disable';",)
   const result = sql(target, query, { variables: variables({}), failure: true })
   assert.notEqual(result.status, 0); assert.match(result.stderr, /Injected failure after trigger disable/)
   assert.equal((result.stderr.match(/DISABLE TRIGGER/g) ?? []).length, 3)
@@ -75,13 +75,13 @@ test('failure after disabling all three triggers rolls back data and trigger sta
 
 test('duplicate department refuses import and rolls back', { skip: !enabled }, () => {
   const before = state()
-  const query = render(payload).replace('-- Verrous courts', 'INSERT INTO ban.district SELECT * FROM fixture_stage_district;\n-- Verrous courts')
+  const query = render(payload).replace('-- Verrous courts', 'INSERT INTO ban.district SELECT * FROM fixture_stage_district;\n-- Verrous courts',)
   const result = sql(target, query, { variables: variables({}), failure: true })
   assert.notEqual(result.status, 0); assert.match(result.stderr, /Département 96 déjà présent/); assert.deepEqual(state(), before)
 })
 
 test('mutually exclusive date modes fail without changes', { skip: !enabled }, () => {
   const before = state()
-  const result = sql(target, render(payload), { variables: variables({ SHIFT_SECONDS: '1', ANCHOR_TIMESTAMP: '2027-01-01Z' }), failure: true })
+  const result = sql(target, render(payload), { variables: variables({ SHIFT_SECONDS: '1', ANCHOR_TIMESTAMP: '2027-01-01Z' }), failure: true, })
   assert.notEqual(result.status, 0); assert.match(result.stderr, /pas les deux/); assert.deepEqual(state(), before)
 })

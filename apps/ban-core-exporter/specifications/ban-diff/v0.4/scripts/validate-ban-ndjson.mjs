@@ -33,7 +33,7 @@ const selected = request.dataTypes
 if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length) throw new Error('Invalid selected types')
 const allowed = ['address','toponym','district']
 if (selected.some(type => !allowed.includes(type))) throw new Error('Unknown selected type')
-const counts = Object.fromEntries(selected.map(type => [type, diff ? {count:0,created:0,updated:0,disabled:0} : {count:0}]))
+const counts = Object.fromEntries(selected.map(type => [type, diff ? {count:0,created:0,updated:0,disabled:0} : {count:0},]),)
 for (const [offset, row] of body.entries()) {
   const line = offset + 2
   const type = row.type
@@ -66,6 +66,6 @@ for (const [offset, row] of body.entries()) {
 const declared = end.stats
 // Object property order is irrelevant, but every selected type/counter is required.
 const canonical = value => JSON.stringify(Object.fromEntries(Object.entries(value ?? {}).sort().map(([key,counters]) =>
-  [key,Object.fromEntries(Object.entries(counters ?? {}).sort())])))
+  [key,Object.fromEntries(Object.entries(counters ?? {}).sort())]),),)
 if (canonical(counts) !== canonical(declared)) throw new Error(`Stats mismatch: calculated ${JSON.stringify(counts)}`)
 console.log(`OK ${path}: ${body.length} data lines`)

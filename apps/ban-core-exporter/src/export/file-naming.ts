@@ -13,12 +13,12 @@ const getParisParts = (value: string | null | undefined) => {
     throw new Error('A valid reference date is required to name an export')
   }
   const parts = Object.fromEntries(parisDate.formatToParts(new Date(value))
-    .map(part => [part.type, part.value]))
+    .map(part => [part.type, part.value]),)
   // Preserve PostgreSQL microseconds, which JavaScript Date truncates.
   const fraction = (value.match(/\.(\d{1,6})(?:Z|[+-]\d{2}(?::?\d{2})?)$/)?.[1] ?? '')
-    .replace(/0+$/, '')
+    .replace(/0+$/, '',)
   return { date: `${parts.year}-${parts.month}-${parts.day}`, fraction,
-    hour: parts.hour, minute: parts.minute, second: parts.second, timeZoneName: parts.timeZoneName }
+    hour: parts.hour, minute: parts.minute, second: parts.second, timeZoneName: parts.timeZoneName, }
 }
 
 const getDateLabel = (value: string | null | undefined) => {
@@ -45,7 +45,7 @@ const getScopeLabel = (params: DataExportParams) => {
 }
 
 /** Parameters have already been validated/normalised by the export generator. */
-export const getExportFileName = (token: string, exportType: DataExportType, params: DataExportParams) => {
+export const getExportFileName = (token: string, exportType: DataExportType, params: DataExportParams,) => {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(token)) throw new Error('Invalid export token for filename')
   const dates = exportType === 'full'
     ? getDateLabel(params.at)

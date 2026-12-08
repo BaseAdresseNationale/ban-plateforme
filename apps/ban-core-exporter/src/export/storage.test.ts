@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promis
 import os from 'node:os'
 import path from 'node:path'
 
-import { DeleteObjectCommand, GetObjectCommand, ListMultipartUploadsCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, ListMultipartUploadsCommand, S3Client, } from '@aws-sdk/client-s3'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getExportFileName } from './file-naming.js'
@@ -29,7 +29,7 @@ vi.mock('@ban/tools', async importOriginal => ({
 }))
 const { getExportStorageConfig, streamExport } = await import('./storage.js')
 const params = { dataTypes: ['address'], departements: ['31'], at: '2026-05-31T22:00:00Z',
-  address_ids: null, common_toponym_ids: null, district_ids: null }
+  address_ids: null, common_toponym_ids: null, district_ids: null, }
 const selection = { token: 'job', exportType: 'full' as const, params }
 const name = 'full--dep-31--2026-06-01--job.ndjson'
 const content = Buffer.from('{"note":"début"}\n{"note":"fin"}\n')
@@ -47,7 +47,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     Object.assign(process.env, { NODE_ENV: 'development', EXPORT_STORAGE: 's3', EXPORT_S3_BUCKET: 'test',
       EXPORT_S3_ENDPOINT: 'http://localhost:9000', EXPORT_S3_REGION: 'us-east-1',
       EXPORT_S3_ACCESS_KEY_ID: 'test', EXPORT_S3_SECRET_ACCESS_KEY: 'test', EXPORT_S3_PREFIX: '/exports/',
-      EXPORT_S3_PUBLIC_BASE_URL: 'https://exports.example.test' })
+      EXPORT_S3_PUBLIC_BASE_URL: 'https://exports.example.test', })
     directory = await mkdtemp(path.join(os.tmpdir(), 'ban-streaming-'))
     process.env.EXPORT_OUTPUT_DIR = path.join(directory, 'exports')
     mocks.send.mockReset(); mocks.destroy.mockReset(); mocks.warn.mockReset()
@@ -80,7 +80,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
           const object = mocks.objects.get(i.Key)!
           return { ContentLength: object.body.length + (mocks.badSize ? 1 : 0),
             ETag: mocks.badEtag ? '"changed"' : object.etag,
-            Metadata: mocks.badMetadata ? {} : object.metadata }
+            Metadata: mocks.badMetadata ? {} : object.metadata, }
         }
         case 'AbortMultipartUploadCommand':
           mocks.parts.clear(); return {}
@@ -118,32 +118,32 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     const produce = vi.fn(async (output, signal) => {
       await writeChunk(output, content.toString(), signal)
       if (storage !== 's3') {
-        await vi.waitFor(async () => expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name + '.partial'))).toEqual(content))
+        await vi.waitFor(async () => expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name + '.partial')),).toEqual(content),)
       }
       return { count: 2 }
     })
     const result = await streamExport(selection, produce)
     expect(produce).toHaveBeenCalledOnce()
-    expect(result).toMatchObject({ value: { count: 2 }, output: { storage, size: content.length, sha256: sha(content) } })
+    expect(result).toMatchObject({ value: { count: 2 }, output: { storage, size: content.length, sha256: sha(content) }, })
     if (storage === 's3') {
-      await expect(readdir(process.env.EXPORT_OUTPUT_DIR!)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(readdir(process.env.EXPORT_OUTPUT_DIR!)).rejects.toMatchObject({ code: 'ENOENT', })
     } else {
       expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name))).toEqual(content)
       expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name])
     }
     if (storage === 'local') expect(mocks.send).not.toHaveBeenCalled()
     else {
-      expect(result.output).toMatchObject({ key: 'exports/2026-06/' + name, url: 'https://exports.example.test/exports/2026-06/' + name })
+      expect(result.output).toMatchObject({ key: 'exports/2026-06/' + name, url: 'https://exports.example.test/exports/2026-06/' + name, })
       expect(mocks.objects.get('exports/2026-06/' + name)?.body).toEqual(content)
       expect(mocks.destroy).toHaveBeenCalledOnce()
     }
-  })
+  },)
 
   it('groups a month-crossing DIFF under diff_ plus its exclusive Paris end date', async () => {
     const { output } = await streamExport({ ...selection, exportType: 'diff',
-      params: { ...params, at: undefined, from: '2026-05-24T22:00:00Z', to: '2026-05-31T22:00:00Z' } },
-    async (out, signal) => { await writeChunk(out, content.toString(), signal) })
-    expect(output).toMatchObject({ key: 'exports/2026-06/diff_2026-06-01/diff--dep-31--2026-05-25_2026-06-01--job.ndjson' })
+      params: { ...params, at: undefined, from: '2026-05-24T22:00:00Z', to: '2026-05-31T22:00:00Z', }, },
+    async (out, signal) => { await writeChunk(out, content.toString(), signal) },)
+    expect(output).toMatchObject({ key: 'exports/2026-06/diff_2026-06-01/diff--dep-31--2026-05-25_2026-06-01--job.ndjson', })
   })
 
   it('streams multipart bytes identically to both destinations, with a non-MD5 ETag', async () => {
@@ -154,7 +154,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     })
     const local = await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name))
     expect(mocks.objects.get('exports/2026-06/' + name)?.body.equals(local)).toBe(true)
-    expect(output).toMatchObject({ size: 270 * chunk.length, sha256: sha(local), etag: '"multipart-3"' })
+    expect(output).toMatchObject({ size: 270 * chunk.length, sha256: sha(local), etag: '"multipart-3"', })
     expect(mocks.commands.filter(x => x === 'UploadPartCommand')).toHaveLength(3)
   })
 
@@ -182,7 +182,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     mocks.failComplete = true
     await expect(streamExport(selection, async (out, signal) => {
       for (let i = 0; i < 140; i++) await writeChunk(out, 'x'.repeat(64 * 1024), signal)
-    })).rejects.toThrow('S3 completion failed')
+    }),).rejects.toThrow('S3 completion failed')
     expect(mocks.commands).toContain('AbortMultipartUploadCommand')
     expect(mocks.parts.size).toBe(0)
   })
@@ -192,7 +192,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     await expect(streamExport(selection, async (out, signal) => {
       await writeChunk(out, content.toString(), signal)
       throw new Error('SQL failed')
-    })).rejects.toThrow('SQL failed')
+    }),).rejects.toThrow('SQL failed')
     expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name + '.partial'])
     expect(mocks.objects.size).toBe(0)
   })
@@ -202,7 +202,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     await mkdir(path.join(process.env.EXPORT_OUTPUT_DIR!, name + '.partial'), { recursive: true })
     await expect(streamExport(selection, async (out, signal) => {
       for (let i = 0; i < 100; i++) await writeChunk(out, 'x'.repeat(64 * 1024), signal)
-    })).rejects.toMatchObject({ code: 'EEXIST' })
+    }),).rejects.toMatchObject({ code: 'EEXIST' })
     expect(mocks.objects.size).toBe(0)
   })
 
@@ -210,9 +210,9 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     process.env.EXPORT_STORAGE = 'both'; mocks[issue] = true
     await expect(streamExport(selection, async (out, signal) => {
       await writeChunk(out, content.toString(), signal)
-    })).rejects.toThrow('S3 export')
+    }),).rejects.toThrow('S3 export')
     expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name + '.partial'])
-  })
+  },)
 
   it('keeps successful local copies in production too', async () => {
     process.env.NODE_ENV = 'production'; process.env.EXPORT_STORAGE = 'both'
@@ -226,8 +226,8 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     await writeFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'previous export')
     await expect(streamExport(selection, async (out, signal) => {
       await writeChunk(out, content.toString(), signal)
-    })).rejects.toMatchObject({ code: 'EEXIST' })
-    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'utf8')).toBe('previous export')
+    }),).rejects.toMatchObject({ code: 'EEXIST' })
+    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'utf8')).toBe('previous export',)
   })
 })
 
@@ -239,7 +239,7 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
   let client: S3Client
   let config: Exclude<ReturnType<typeof getExportStorageConfig>, { storage: 'local' }>
   const params = { dataTypes: ['district'], departements: ['99'], at: '2026-05-31T22:00:00Z',
-    address_ids: null, common_toponym_ids: null, district_ids: null }
+    address_ids: null, common_toponym_ids: null, district_ids: null, }
   const chunk = JSON.stringify({ transportCheck: 'é'.repeat(32 * 1024) }) + '\n'
 
   beforeAll(async () => {
@@ -253,7 +253,7 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
     directory = await mkdtemp(path.join(os.tmpdir(), 'ban-streaming-s3-'))
     process.env.EXPORT_OUTPUT_DIR = directory
     client = new S3Client({ endpoint: config.endpoint, region: config.region, forcePathStyle: config.forcePathStyle,
-      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } })
+      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }, })
   })
   afterAll(async () => {
     // Exact keys created by this run only; never list/delete other exports.
@@ -274,7 +274,7 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
     // More than 16 MiB: both S3 modes must use multiple parts.
     const { output } = await streamExport(selection, async (out, signal) => {
       for (let i = 0; i < 270; i++) { hash.update(chunk); await writeChunk(out, chunk, signal) }
-    }, storage === 'local' ? { storage } : { ...config, storage })
+    }, storage === 'local' ? { storage } : { ...config, storage },)
     expect(output.size).toBe(270 * Buffer.byteLength(chunk))
     expect(output.sha256).toBe(hash.digest('hex'))
     if (output.storage !== 's3') {
@@ -291,7 +291,7 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
       expect(downloaded.digest('hex')).toBe(output.sha256)
       expect(object.ContentLength).toBe(output.size)
     }
-  }, 60_000)
+  }, 60_000,)
 
   it('leaves no incomplete multipart upload after a producer failure', async () => {
     const token = 'transport-failure'
@@ -300,15 +300,15 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
       // Wait until CreateMultipartUpload really happened before simulating SQL failure.
       let started = false
       for (let i = 0; i < 30; i++) {
-        const pending = await client.send(new ListMultipartUploadsCommand({ Bucket: config.bucket, Prefix: config.prefix }))
+        const pending = await client.send(new ListMultipartUploadsCommand({ Bucket: config.bucket, Prefix: config.prefix }),)
         if (pending.Uploads?.length) { started = true; break }
         await new Promise(resolve => setTimeout(resolve, 100))
       }
       expect(started).toBe(true)
       throw new Error('simulated SQL failure')
-    }, { ...config, storage: 'both' })).rejects.toThrow('simulated SQL failure')
-    const pending = await client.send(new ListMultipartUploadsCommand({ Bucket: config.bucket, Prefix: config.prefix }))
+    }, { ...config, storage: 'both' },),).rejects.toThrow('simulated SQL failure')
+    const pending = await client.send(new ListMultipartUploadsCommand({ Bucket: config.bucket, Prefix: config.prefix }),)
     expect(pending.Uploads ?? []).toHaveLength(0)
-    expect(await readdir(directory)).toContain(getExportFileName(token, 'full', params) + '.partial')
+    expect(await readdir(directory)).toContain(getExportFileName(token, 'full', params) + '.partial',)
   }, 60_000)
 })

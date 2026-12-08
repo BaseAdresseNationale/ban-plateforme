@@ -8,7 +8,7 @@ const serviceName = 'old-district'
 const gazetteerOptions = {
   dbPath: './data/gazetteer.sqlite',
   cacheEnabled: true,
-  cacheSize: 100
+  cacheSize: 100,
 }
 
 
@@ -28,7 +28,7 @@ async function main() {
           old_district_name: communeAncienne?.nom || undefined,
           old_district_code: communeAncienne?.code || undefined,
         }
-      }))
+      }),)
 
       const enriched = {
         ...content,
@@ -36,11 +36,11 @@ async function main() {
           ...row,
           ban_enrich_old_district_name: oldDistricts[index]?.old_district_name,
           ban_enrich_old_district_code: oldDistricts[index]?.old_district_code,
-        }))
+        })),
       }
 
       await broker.publish(publications.withOldDistrict, JSON.stringify(enriched), {
-        options: { contentType: 'application/json' }
+        options: { contentType: 'application/json' },
       })
 
       ackOrNack()

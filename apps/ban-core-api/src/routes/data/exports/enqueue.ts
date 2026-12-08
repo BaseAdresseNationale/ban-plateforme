@@ -51,7 +51,7 @@ const insertPendingExportStatus = async (message: DataExportRequestMessage) => {
       JSON.stringify({ params: message.params }),
       now,
       now,
-    ]
+    ],
   )
 }
 
@@ -67,13 +67,13 @@ const markExportStatusAsError = async (token: string, error: unknown) => {
         "updatedAt" = $4
       WHERE id = $1
     `,
-    [token, 'error', message, new Date()]
+    [token, 'error', message, new Date()],
   )
 }
 
 export const enqueueDataExportRequest = async (
   exportType: DataExportType,
-  params: DataExportRequestParams
+  params: DataExportRequestParams,
 ) => {
   const message = {
     token: nanoid(),

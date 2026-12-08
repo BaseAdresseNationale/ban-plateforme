@@ -15,7 +15,7 @@ class Ban {
 
   // Sample method to demonstrate how to use the Prisma client within the Ban class
   async findDistrictByCode(code: string) {
-    return this.prisma.district.findFirst({ where: { meta: { path: ['insee', 'cog'], equals: code } } })
+    return this.prisma.district.findFirst({ where: { meta: { path: ['insee', 'cog'], equals: code } }, })
   }
 }
 
