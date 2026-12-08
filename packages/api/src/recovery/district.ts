@@ -2,10 +2,7 @@ import { logger } from '@ban/tools'
 import type { getPrismaClient } from '@ban/prisma-client'
 import type { BanObjects } from '../api/ban-generic.shema.js'
 
-import {
-    banPgDistrictSchema,
-    type BanPgDistrict,
-} from './district.model.js'
+import { banPgDistrictSchema, type BanPgDistrict } from './district.model.js'
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
@@ -25,7 +22,10 @@ const banDistrictToBanPgDistrict = ({ ...districtRaw }: Partial<BanDistrict>): B
   return normalizedDistrict
 }
 
-export const writeDistrictsInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<BanPgDistrict[]> => {
+export const writeDistrictsInPgDb = async (
+  prismaClient: PrismaClient,
+  banObjects: BanObjects,
+): Promise<BanPgDistrict[]> => {
   const districts = Object.values(banObjects.districts)
 
   // Insert districts

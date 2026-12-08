@@ -1,6 +1,4 @@
-export {
-  VALID_DATA_TYPES,
-} from './config.js'
+export { VALID_DATA_TYPES } from './config.js'
 
 export { banStandardFormatters } from './ban-standard-formatters.js'
 export { DiffOrderBuffer } from './diff-order.js'
@@ -17,6 +15,4 @@ export {
   streamCursorData,
 } from './stream.js'
 
-export {
-  getQueryParams,
-} from './tools.js'
+export { getQueryParams } from './tools.js'

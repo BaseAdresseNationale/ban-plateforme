@@ -5,7 +5,7 @@ on:
       - main
       - feat/add-docker-build-workflow
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 env:
@@ -48,7 +48,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -67,7 +67,7 @@ jobs:
       - name: Prepare deploy folder with prod dependencies
         run: |
           pnpm deploy --filter ./${{ matrix.service }} --prod --legacy deploy
-          
+
           svc="${{ matrix.service }}"
           if [ -f "$svc/compose.override.yml" ]; then
             cp "$svc/compose.override.yml" deploy/
@@ -79,7 +79,7 @@ jobs:
       - name: Generate Dockerfile if not exists
         run: |
           svc="${{ matrix.service }}"
-          
+
           if [ ! -f "$svc/Dockerfile" ]; then
             echo "Generating Dockerfile for $svc..."
             
@@ -119,10 +119,10 @@ jobs:
           service_path="${{ matrix.service }}"
           service_name=$(basename "$service_path")
           echo "service_name=$service_name" >> $GITHUB_OUTPUT
-          
+
           repo_lower=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
           base_image="${{ env.REGISTRY }}/${repo_lower}/${service_path}"
-          
+
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             version=${GITHUB_REF#refs/tags/}
             tags="${base_image}:${version}"
@@ -138,7 +138,7 @@ jobs:
             tags="${tags},${base_image}:${branch_name}-latest"
             echo "Feature branch build: ${branch_name}"
           fi
-          
+
           echo "tags=$tags" >> $GITHUB_OUTPUT
 
       - name: Build and push Docker image

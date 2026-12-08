@@ -46,13 +46,13 @@ const genericAddressSchema = z.object({
 const banAddressSchema = genericAddressSchema.extend({
   mainCommonToponym: banCommonToponymSchema,
   secondaryCommonToponyms: z.array(banCommonToponymSchema).optional(), // Optional, may be populated
-    district: banDistrictSchema,
+  district: banDistrictSchema,
   legalityDate: pgDateString,
 })
 
 export const banPgAddressSchema = genericAddressSchema.extend({
-    // updateDate: pgDateString.default(() => new Date().toISOString()),
-    updateDate: pgDateString.default(() => new Date()),
+  // updateDate: pgDateString.default(() => new Date().toISOString()),
+  updateDate: pgDateString.default(() => new Date()),
 })
 
 // -----------------

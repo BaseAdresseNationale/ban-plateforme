@@ -2,7 +2,9 @@ import { z } from 'zod'
 import type { banDistrictSchema } from './district/schema.js'
 
 // export const pgDateString = z.string().refine((dateStr) => !isNaN(Date.parse(dateStr)), { message: 'Invalid date string' }); // ISO 8601 date string in Postgres format
-export const pgDateString = z.date().refine((dateStr) => !isNaN(dateStr.getTime()), { message: 'Invalid date string' }) // ISO 8601 date string in Postgres format
+export const pgDateString = z
+  .date()
+  .refine((dateStr) => !isNaN(dateStr.getTime()), { message: 'Invalid date string' }) // ISO 8601 date string in Postgres format
 
 // ----------------
 // Position types
@@ -34,18 +36,24 @@ const banPositionsEnum = [
 ] as const
 const banPositionTypes = z.enum(banPositionsEnum)
 
-const balPositionsToBanPosition = balPositionsEnum.reduce((acc, curr, index) => {
+const balPositionsToBanPosition = balPositionsEnum.reduce(
+  (acc, curr, index) => {
     acc[curr] = banPositionsEnum[index]
     return acc
-  }, {} as Record<typeof balPositionsEnum[number], typeof banPositionsEnum[number]>,)
+  },
+  {} as Record<(typeof balPositionsEnum)[number], (typeof banPositionsEnum)[number]>,
+)
 
-const transformBalPositionToBanPosition = (balPos: typeof balPositionsEnum[number],): typeof banPositionsEnum[number] => balPositionsToBanPosition[balPos]
+const transformBalPositionToBanPosition = (
+  balPos: (typeof balPositionsEnum)[number],
+): (typeof banPositionsEnum)[number] => balPositionsToBanPosition[balPos]
 
-export const typePositionsSchema = balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
+export const typePositionsSchema =
+  balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
 
 export const banGeometrySchema = z.object({
   type: z.string(), // e.g. 'Point'
-    coordinates: z.array(z.coerce.number()),
+  coordinates: z.array(z.coerce.number()),
 })
 
 // -------------------------
@@ -60,8 +68,7 @@ export const banID = z.string().uuid() // UUID v4
  * Empty string or invalid string will be treated as undefined
  * Other types will raise a validation error
  */
-export const banNumber = z.preprocess(
-  (val) => {
+export const banNumber = z.preprocess((val) => {
   switch (typeof val) {
     case 'number':
       return val
@@ -82,9 +89,7 @@ export const banNumber = z.preprocess(
       return 'Invalid number'
     }
   }
-},
-  z.number().int().min(0).optional()
-)
+}, z.number().int().min(0).optional())
 
 export const label = z.object({
   isoCode: z.string(),
@@ -151,9 +156,7 @@ declare global {
 
   // Geometry Types
   type BanGeometry = z.infer<typeof banGeometrySchema>
-
 }
-
 
 // -----------------
 // Legacy schemas

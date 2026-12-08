@@ -41,7 +41,6 @@ export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStre
         error: reject,
       })
     })
-
   } catch (error) {
     console.error('Erreur lors du parsing du fichier CSV:', error)
     throw error

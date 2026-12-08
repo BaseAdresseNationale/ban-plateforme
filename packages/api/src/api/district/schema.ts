@@ -3,9 +3,7 @@ import { getUUIDv4 } from '@ban/tools'
 
 import { label, banID, pgDateString } from '../ban-generic.shema.js'
 
-const supportedBalLangs = [
-    'fra',
-] as const
+const supportedBalLangs = ['fra'] as const
 
 const balLangSchema = z.enum(supportedBalLangs)
 

@@ -7,7 +7,10 @@ import { writeAddressesInPgDb } from './address.js'
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
-export const writeInPgDb = async (prismaClient: PrismaClient, banObjects: BanObjects,): Promise<void> => {
+export const writeInPgDb = async (
+  prismaClient: PrismaClient,
+  banObjects: BanObjects,
+): Promise<void> => {
   await writeDistrictsInPgDb(prismaClient, banObjects)
   await writeCommonToponymsInPgDb(prismaClient, banObjects)
   await writeAddressesInPgDb(prismaClient, banObjects)
