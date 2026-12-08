@@ -1,5 +1,5 @@
 import Handlebars from 'handlebars'
-import {annotation, t} from './locales.mjs'
+import { annotation, t } from './locales.mjs'
 
 // The library's template API exposes unresolvedSchema: preserve compositions and
 // reference siblings instead of flattening validation semantics for display.
@@ -23,18 +23,18 @@ export function children(schema, pointer = '') {
       }))
     }
     if (singles.has(key) && typeof value === 'object' && value !== null) {
-      return [{label: key, pointer: `${pointer}/${segment(key)}`, schema: value}]
+      return [{ label: key, pointer: `${pointer}/${segment(key)}`, schema: value }]
     }
     return []
   })
 }
 
 export function facts(schema, language = 'fr') {
-  if (typeof schema === 'boolean') return [{key: t(language, 'booleanSchema'), value: String(schema)}]
+  if (typeof schema === 'boolean') return [{ key: t(language, 'booleanSchema'), value: String(schema) }]
   return Object.entries(schema).filter(([key, value]) =>
         !['title', 'description', '$ref', '$defs', 'x-i18n'].includes(key)
     && (!structure.has(key) || typeof value === 'boolean'),
-    ).map(([key, value]) => ({key, value: JSON.stringify(value)}))
+    ).map(([key, value]) => ({ key, value: JSON.stringify(value) }))
 }
 
 export function reference(ref) {

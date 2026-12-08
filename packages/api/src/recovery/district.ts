@@ -9,7 +9,7 @@ import {
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
-const banDistrictToBanPgDistrict = ({...districtRaw}: Partial<BanDistrict>): BanPgDistrict => {
+const banDistrictToBanPgDistrict = ({ ...districtRaw }: Partial<BanDistrict>): BanPgDistrict => {
   const parsedDistrict = banPgDistrictSchema.parse(districtRaw)
   logger.verbose('Parsed district for PG:')
   logger.dir(parsedDistrict, { depth: null })
@@ -30,7 +30,7 @@ export const writeDistrictsInPgDb = async (prismaClient: PrismaClient, banObject
 
   // Insert districts
   logger.info('🏘️ Inserting district…')
-  const asyncInsertDistrict = districts.map(async ({...districtRaw}) => {
+  const asyncInsertDistrict = districts.map(async ({ ...districtRaw }) => {
     const district = banDistrictToBanPgDistrict(districtRaw)
     logger.verbose('🏘️ Inserting district', district.id, '…')
     logger.dir(district, { depth: null })

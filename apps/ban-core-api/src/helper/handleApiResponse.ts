@@ -1,4 +1,4 @@
-import type {Response} from 'express'
+import type { Response } from 'express'
 
 interface ApiResponseBody<TResponse = unknown> {
   date: Date

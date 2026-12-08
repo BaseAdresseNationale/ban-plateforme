@@ -62,15 +62,15 @@ export const banID = z.string().uuid() // UUID v4
  */
 export const banNumber = z.preprocess(
   (val) => {
-  switch(typeof val) {
+  switch (typeof val) {
     case 'number':
       return val
     case 'string': {
-      if(val.trim() === '') {
+      if (val.trim() === '') {
         return undefined
       }
       const parsed = parseInt(val, 10)
-      if(!isNaN(parsed)) {
+      if (!isNaN(parsed)) {
         return parsed
       }
       break

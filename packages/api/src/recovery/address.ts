@@ -34,7 +34,7 @@ export const writeAddressesInPgDb = async (prismaClient: PrismaClient, banObject
 
   // Insert addresses
   logger.info('🏠 Inserting addresses…')
-  const asyncInsertAddresses = addresses.map(async ({...addressRaw}) => {
+  const asyncInsertAddresses = addresses.map(async ({ ...addressRaw }) => {
     const address = banAddressToBanPgAddress(addressRaw)
     logger.verbose('🏠 Inserting address', address.id, '…')
     const newAddress = await prismaClient.address.upsert({
