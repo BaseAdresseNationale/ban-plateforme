@@ -1,4 +1,4 @@
-import { getPrismaClient } from '@ban/prisma-client'
+import type { getPrismaClient } from '@ban/prisma-client'
 import type { BanObjects } from '../api/ban-generic.shema.js';
 
 import { writeDistrictsInPgDb } from './district.js';
