@@ -40,7 +40,8 @@
     "check:changed": "biome ci --changed --no-errors-on-unmatched",
     "test:quality": "node --test scripts/quality/biome.test.mjs",
     "env:setup": "node scripts/env-setup.mjs",
-    "test:env": "node --test scripts/env-setup.test.mjs scripts/load-env.test.mjs"
+    "test:env": "node --test scripts/env-setup.test.mjs scripts/load-env.test.mjs",
+    "test:lookup:workflow": "RUN_LOOKUP_WORKFLOW_TESTS=1 tsx --test tests/contracts/lookup-workflow.pipeline.mts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",

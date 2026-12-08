@@ -1,5 +1,5 @@
+import type { ConnectionConfig, RabbitMqBrokerConfig } from '@ban/rabbitmq/pipeline'
 import {
-  connectionConfig,
   exchangesConfig,
   publishOptions,
   queueOptions,
@@ -7,53 +7,57 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq/pipeline'
 
-const exchangeName = rabbitExchanges.pipeline;
-const queueName = rabbitQueues.service('orchestrator');
-
-export const subscriptions = {
-  balParsed: 'balParsed',
-} as const;
-
+export const subscriptions = { balParsed: 'balParsed' } as const
 export const publications = {
   fanoutEnrichments: 'fanout.enrichments',
-} as const;
-
-export const rabbitmqConfig = {
-  vhosts: {
-    '/': {
-      connection: connectionConfig,
-      exchanges: {
-        [exchangeName]: exchangesConfig.pipeline,
-      },
-      queues: {
-        [queueName]: {
-          assert: true,
-          options: queueOptions,
+  retry: 'orchestratorRetry',
+  failed: 'orchestratorFailed',
+} as const
+export const createOrchestratorRabbitConfig = (
+  connection: ConnectionConfig,
+  vhost = '/',
+  queue = rabbitQueues.service('orchestrator'),
+  delay = 30_000,
+): RabbitMqBrokerConfig => {
+  const confirmed = { confirm: true, options: { ...publishOptions, mandatory: true } }
+  return {
+    vhosts: {
+      [vhost]: {
+        connection,
+        exchanges: { [rabbitExchanges.pipeline]: exchangesConfig.pipeline },
+        queues: {
+          [queue]: { assert: true, options: queueOptions },
+          [`${queue}.retry`]: {
+            assert: true,
+            options: {
+              ...queueOptions,
+              messageTtl: delay,
+              deadLetterExchange: '',
+              deadLetterRoutingKey: queue,
+            },
+          },
+          [`${queue}.dead-letter`]: { assert: true, options: queueOptions },
         },
-      },
-      bindings: {
-        [`${exchangeName}[${routingKeys.balParsed}] -> ${queueName}`]: {
-          source: exchangeName,
-          destination: queueName,
-          bindingKey: routingKeys.balParsed,
+        bindings: {
+          parsedInput: {
+            source: rabbitExchanges.pipeline,
+            destination: queue,
+            bindingKey: routingKeys.balParsed,
+          },
         },
-      },
-      subscriptions: {
-        [subscriptions.balParsed]: {
-          queue: queueName,
-          ...subscriptionDefaults,
-        },
-      },
-      publications: {
-        [publications.fanoutEnrichments]: {
-          exchange: exchangeName,
-          routingKey: routingKeys.balEnrich,
-          options: publishOptions,
+        subscriptions: { [subscriptions.balParsed]: { queue, ...subscriptionDefaults } },
+        publications: {
+          [publications.fanoutEnrichments]: {
+            ...confirmed,
+            exchange: rabbitExchanges.pipeline,
+            routingKey: routingKeys.balEnrich,
+          },
+          [publications.retry]: { ...confirmed, queue: `${queue}.retry` },
+          [publications.failed]: { ...confirmed, queue: `${queue}.dead-letter` },
         },
       },
     },
-  },
-} satisfies RabbitMqBrokerConfig;
+  }
+}

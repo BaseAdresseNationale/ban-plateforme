@@ -415,7 +415,7 @@ d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocatio
 
 Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
 les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
-en production reste conditionnée à la coordination durable du lot 19.1**. Le merger
+en production reste conditionnée au suivi durable des enrichissements requis**. Le merger
 attend les enrichissements requis et ne publie plus après une simple attente.
 
 Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,

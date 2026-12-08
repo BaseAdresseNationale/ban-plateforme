@@ -1,37 +1,56 @@
-import rascal from 'rascal';
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js';
+import rascal from 'rascal'
 
-async function main() {
+import { readRabbitEnvironment } from '@ban/config/connection'
+import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
+
+import { createOrchestratorConsumer } from './consumer.js'
+import { createOrchestratorRabbitConfig, subscriptions } from './rabbitmq.config.js'
+
+export const startOrchestrator = async (
+  runtime: {
+    env?: Record<string, string | undefined>
+    createBroker?: typeof rascal.BrokerAsPromised.create
+  } = {},
+) => {
+  const { connection, vhost } = readRabbitEnvironment(runtime.env ?? process.env)
+  let broker: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
   try {
-    const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig);
-
-    interface EnrichedMessage {
-      [key: string]: any;
-      meta: {
-      orchestratedAt: string;
-      };
-    }
-
-    const subscription = await broker.subscribe(subscriptions.balParsed);
-    subscription.on('message', async (message: any, content: Record<string, any>, ackOrNack: () => void) => {
-      console.log('[orchestrator] Message reçu depuis bal-parser:', typeof content, content.toString(), content.id);
-
-      const enriched: EnrichedMessage = {
-        ...content,
-        meta: { orchestratedAt: new Date().toISOString() }
-      };
-
-      await broker.publish(publications.fanoutEnrichments, enriched);
-      console.log('[orchestrator] Message publié sur "bal.enrich"');
-      ackOrNack();
-    });
-
-    console.log('[orchestrator] En écoute...');
-  } catch (err) {
-    console.error('[orchestrator] Erreur:', err);
-    process.exit(1);
+    broker = await (runtime.createBroker ?? rascal.BrokerAsPromised.create)(
+      createOrchestratorRabbitConfig(connection, vhost),
+    )
+    broker.on('error', () => console.error('[orchestrator] Broker unavailable'))
+    const consumer = createOrchestratorConsumer(broker),
+      subscription = await broker.subscribe(subscriptions.balParsed)
+    subscription.on('error', () => console.error('[orchestrator] Subscription unavailable'))
+    subscription.on('message', (message, content, ack) => {
+      void consumer(content, message.properties.headers?.['orchestrator-attempts'], ack).catch(() =>
+        console.error('[orchestrator] Acknowledgement failed'),
+      )
+    })
+    const active = broker
+    return () => active.shutdown()
+  } catch (error) {
+    if (broker) await broker.shutdown()
+    else await shutdownFailedBroker(error)
+    throw new Error('Orchestrator startup failed')
   }
 }
-
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  startOrchestrator()
+    .then((stop) => {
+      const shutdown = () => {
+        void stop().catch(() => {
+          process.exitCode = 1
+        })
+      }
+      process.once('SIGINT', shutdown)
+      process.once('SIGTERM', shutdown)
+    })
+    .catch(() => {
+      console.error('[orchestrator] Startup failed')
+      process.exitCode = 1
+    })
+}
