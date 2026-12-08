@@ -7,9 +7,16 @@ automatiquement. Les tests JavaScript ordinaires restent utilisables sans Docker
 
 ## Tester la chaîne de migrations Prisma
 
-`pnpm --filter @ban/prisma-client test` vérifie les migrations, génère le client
-depuis son schéma, le construit puis le charge dans Node en mode ESM, sans connexion à une base. Ce test vérifie
-aussi la création du client Prisma à partir du code compilé.
+`pnpm --filter @ban/prisma-client test` génère d’abord le client une seule fois,
+puis lance les suites ordinaires en parallèle. Le lanceur `tests/run.mjs` attend
+la génération avant de démarrer les fichiers de tests : la commande fonctionne
+aussi sur un checkout neuf, sans dossier `generated/client` préexistant.
+
+La configuration `tests/prisma.config.ts` lit uniquement le schéma versionné ;
+elle ne charge aucun `.env`. Les tests utilisent une URL fictive sans connexion
+à PostgreSQL. Ils vérifient les migrations, la construction et le chargement ESM
+du client, ainsi que la conservation de `null`, `undefined` et des valeurs métier
+falsy dans les comparaisons de snapshots et les exports NDJSON.
 Les tests réels passent exclusivement par Prisma (`resolve`/`deploy`) et couvrent :
 
 - une base vide, avec les quatorze fichiers de migration ;

@@ -12,6 +12,39 @@ describe('shared selection validation', () => {
     expect(effective.district_ids).toBeNull();
     expect(effective.at).toBe(params.at);
   });
+  it.each([null, undefined])('treats null and undefined selectors as absent (%s)', (absent) => {
+    const raw = { ...params, address_ids: absent, common_toponym_ids: absent, district_ids: absent }
+    expect(normalizeExportSelection('full', { ...raw, from: absent, to: absent })).toEqual({
+      ...params,
+      address_ids: null,
+      common_toponym_ids: null,
+      district_ids: null,
+    })
+    expect(
+      normalizeExportSelection('diff', { ...raw, at: absent, from: params.at, to: '2026-01-02' }),
+    ).toEqual({
+      dataTypes: params.dataTypes,
+      departements: params.departements,
+      address_ids: null,
+      common_toponym_ids: null,
+      district_ids: null,
+      from: params.at,
+      to: '2026-01-02T00:00:00.000Z',
+    })
+  })
+
+  it.each([0, false, ''])('rejects a present incompatible date even when falsy (%j)', (value) => {
+    expect(() => normalizeExportSelection('full', { ...params, from: value })).toThrow(
+      'Snapshot does not accept',
+    )
+    expect(() => normalizeExportSelection('full', { ...params, to: value })).toThrow(
+      'Snapshot does not accept',
+    )
+    expect(() =>
+      normalizeExportSelection('diff', { ...params, at: value, from: params.at }),
+    ).toThrow('Diff does not accept at')
+  })
+
   it('accepts individual and combined limits exactly', () => {
     expect(normalizeExportSelection('full', { ...params, address_ids: Array(1000).fill(id), district_ids: Array(1000).fill(id) }).address_ids).toEqual([id]);
   });
