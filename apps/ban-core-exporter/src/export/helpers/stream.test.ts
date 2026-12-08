@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { banStandardFormatters } from './ban-standard-formatters.js';
 import { streamCursorData } from './stream.js';
 import { getDiffObjLine } from './ndjson-data-line.js';
 import type { DataType, RawEntity } from '../types.js';

@@ -16,7 +16,7 @@ const message = { token: 'job', exportType: 'diff', params: {
 } } satisfies DataExportRequestMessage;
 
 describe('handleExportRequest', () => {
-  beforeEach(() => { Object.values(mocks).forEach(mock => mock.mockReset()); });
+  beforeEach(() => { Object.values(mocks).forEach(mock => { mock.mockReset(); }); });
 
   it.each(['local', 's3', 'both'])('publishes success only after the %s destinations finish', async storage => {
     const broker = { publish: vi.fn().mockResolvedValue(undefined) } as any;
