@@ -1,7 +1,7 @@
-import {createServer} from 'node:http'
-import {readFile, realpath, stat} from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const root = await realpath(fileURLToPath(new URL('../../dist/schema-docs/', import.meta.url)))
 const port = Number(process.env.DOCS_PORT ?? 4178)
@@ -9,7 +9,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('DOCS_P
 const types = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.ndjson': 'application/x-ndjson', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml',}
 createServer(async (request, response) => {
   if (!['GET', 'HEAD'].includes(request.method)) {
-    response.writeHead(405, {Allow: 'GET, HEAD'}).end()
+    response.writeHead(405, { Allow: 'GET, HEAD' }).end()
     return
   }
   try {
@@ -25,7 +25,7 @@ createServer(async (request, response) => {
     response.writeHead(200, {'Content-Type': types[path.extname(filename)] ?? 'application/octet-stream', 'Content-Length': content.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',})
     response.end(request.method === 'HEAD' ? undefined : content)
   } catch {
-    response.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'}).end('Page introuvable')
+    response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Page introuvable')
   }
 }).listen(port, '127.0.0.1', () => console.log(`Documentation BAN : http://127.0.0.1:${port}\nCtrl+C pour arrêter.`),).on('error', error => {
     console.error(error.code === 'EADDRINUSE' ? `Le port ${port} est occupé. Utiliser DOCS_PORT=4179 pnpm run docs:preview.` : error.message,)

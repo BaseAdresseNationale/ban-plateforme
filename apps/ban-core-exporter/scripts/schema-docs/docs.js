@@ -13,7 +13,7 @@ function revealReference() {
   for (let element = target; element; element = element.parentElement) {
     if (element instanceof HTMLDetailsElement) element.open = true
   }
-  target.scrollIntoView({block: 'start'})
+  target.scrollIntoView({ block: 'start' })
 }
 function updateLanguageLinks() {
   for (const link of document.querySelectorAll('[data-language-switch]')) link.hash = location.hash

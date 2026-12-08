@@ -45,7 +45,7 @@ const getDebugMode = (forceValue?: number): number => {
   }
   if (parsed !== undefined) {
     if (legalValues.includes(parsed)) {
-      if(parsed > 0) {
+      if (parsed > 0) {
         console.log(`#️⃣  >> DEBUG LEVEL set to ${parsed} (${legalValuesRaw[parsed as keyof typeof legalValuesRaw]})`,)
       }
       return parsed
@@ -54,7 +54,7 @@ const getDebugMode = (forceValue?: number): number => {
     }
   }
 
-  if(NODE_ENV !== 'production') {
+  if (NODE_ENV !== 'production') {
     console.log(`#️⃣  >> DEBUG LEVEL defaulting to 1 (info) as NODE_ENV is not "production"`)
     return 1
   }

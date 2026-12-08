@@ -22,7 +22,7 @@ export const writeCommonToponymsInPgDb = async (prismaClient: PrismaClient, banO
 
   // Insert common toponyms
   logger.info('📍 Inserting common toponyms…')
-  const asyncInsertCommonToponyms = commonToponyms.map(async ({legalityDate, ...commonToponymRaw}) => {
+  const asyncInsertCommonToponyms = commonToponyms.map(async ({ legalityDate, ...commonToponymRaw }) => {
       const commonToponym = banCommonToponymToBanPgCommonToponym(commonToponymRaw)
       logger.verbose('📍 Inserting common toponym', commonToponym.id, '…')
       const newCommonToponym = await prismaClient.common_toponym.upsert({

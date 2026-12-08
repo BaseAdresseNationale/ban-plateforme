@@ -1,12 +1,12 @@
-import {cp, mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises'
-import {createHash} from 'node:crypto'
-import {createRequire} from 'node:module'
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import { fileURLToPath } from 'node:url'
 import JsonSchemaStaticDocs from 'json-schema-static-docs'
-import {registerTemplateHelpers} from './schema-template.mjs'
-import {languages, messages, t, validateAnnotations} from './locales.mjs'
-import {layout, navigation, redirect} from './site.mjs'
+import { registerTemplateHelpers } from './schema-template.mjs'
+import { languages, messages, t, validateAnnotations } from './locales.mjs'
+import { layout, navigation, redirect } from './site.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.resolve(here, '../..')
@@ -25,7 +25,7 @@ for (const key of new Set(Object.values(messages).flatMap(dictionary => Object.k
 let annotations = 0
 for (const name of schemaNames) annotations += validateAnnotations(JSON.parse(await readFile(path.join(contract, 'schemas', name), 'utf8')), name,)
 const guideSources = JSON.parse(await readFile(path.join(here, 'content/guide-sources.json'), 'utf8'),)
-for (const {source, sha256, translation} of guideSources) {
+for (const { source, sha256, translation } of guideSources) {
   const content = await readFile(path.resolve(here, source))
   if (createHash('sha256').update(content).digest('hex') !== sha256) throw new Error(`English guide requires review: ${translation} (source changed: ${source})`)
   if (!(await readFile(path.join(here, translation), 'utf8')).trim()) throw new Error(`Empty guide: ${translation}`)
@@ -42,14 +42,14 @@ async function generate(destination, native, language = 'en') {
     jsonSchemaVersion: 'https://json-schema.org/draft/2020-12/schema',
     // Valid allOf refinements need not repeat type locally. Unknown annotation
     // x-i18n is checked explicitly above, and does not affect instance validation.
-    ajvOptions: {strict: false}, resolve: {http: false},
+    ajvOptions: { strict: false }, resolve: { http: false },
   }).generate()
 }
 
 // Only this generated subtree is replaced; keep other exporter build artifacts.
-await rm(output, {recursive: true, force: true})
-await mkdir(path.join(output, 'assets'), {recursive: true})
-await cp(contract, path.join(output, 'sources'), {recursive: true})
+await rm(output, { recursive: true, force: true })
+await mkdir(path.join(output, 'assets'), { recursive: true })
+await cp(contract, path.join(output, 'sources'), { recursive: true })
 for (const name of ['dsfr.min.css', 'fonts', 'icons']) await cp(path.join(dsfrRoot, 'dist', name), path.join(output, 'assets', name), {recursive: true,})
 await cp(path.join(dsfrRoot, 'LICENSE.md'), path.join(output, 'assets/DSFR-LICENSE.md'))
 for (const name of ['docs.css', 'docs.js']) await cp(path.join(here, name), path.join(output, 'assets', name))
@@ -58,7 +58,7 @@ const nativeMarkdown = path.join(output, 'native/markdown')
 await generate(nativeMarkdown, true)
 for (const language of languages) {
   const languageRoot = path.join(output, language)
-  await mkdir(path.join(languageRoot, 'native'), {recursive: true})
+  await mkdir(path.join(languageRoot, 'native'), { recursive: true })
   const markdownRoot = path.join(languageRoot, 'markdown')
   await generate(markdownRoot, false, language)
   async function page(filename, key, markdown, options) {
@@ -68,8 +68,8 @@ for (const language of languages) {
   for (const name of schemaNames) {
     const filename = name.replace(/\.json$/, '.html')
     const key = name.includes('-full-') ? 'full' : name.includes('-diff-') ? 'diff' : 'definitions'
-    await page(filename, key, await readFile(path.join(markdownRoot, name.replace(/\.json$/, '.md')), 'utf8'), {schema: true},)
-    await page(`native/${filename}`, key, await readFile(path.join(nativeMarkdown, name.replace(/\.json$/, '.md')), 'utf8'), {native: true},)
+    await page(filename, key, await readFile(path.join(markdownRoot, name.replace(/\.json$/, '.md')), 'utf8'), { schema: true },)
+    await page(`native/${filename}`, key, await readFile(path.join(nativeMarkdown, name.replace(/\.json$/, '.md')), 'utf8'), { native: true },)
   }
   for (const [filename, key, source] of [
     ['index.html', 'home', `content/${language}/index.md`],
