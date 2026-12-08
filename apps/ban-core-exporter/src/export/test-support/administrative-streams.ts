@@ -21,7 +21,7 @@ export const buildAdministrativeStreams = async () => {
     const params = { departements: ['96'], at: plan.at, from: plan.from, to: plan.to }
     const types = ['district', 'toponym', 'address']
     const chunks: string[] = []
-    const output = { write: (line: string) => { chunks.push(line); return true }, once: () => { }, }
+    const output = { write: (line: string) => { chunks.push(line); return true }, once: () => {}, }
     output.write(getBanStandardStartLine(plan.type, params, types))
     const buffer = plan.type === 'diff' ? new DiffOrderBuffer() : null
     const counters: Record<string, Record<string, number>> = {}

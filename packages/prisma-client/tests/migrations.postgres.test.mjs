@@ -244,9 +244,9 @@ for (const [index, database] of targets.entries()) test(scenarios[index], { skip
     if (index === 2) historical = await installHistoricalChain(database)
     if (index === 3) {
       const directory = path.join(reportDirectory, 'before-diff-cache')
-      fs.mkdirSync(path.join(directory, 'migrations'), {recursive: true})
+      fs.mkdirSync(path.join(directory, 'migrations'), { recursive: true })
       const configuration = path.join(directory, 'prisma.config.ts')
-      fs.writeFileSync(configuration, `import {defineConfig,env} from 'prisma/config';\nexport default defineConfig({schema:${JSON.stringify(path.join(root, 'packages/prisma-client/prisma/schema.prisma'))},migrations:{path:'./migrations'},datasource:{url:env('PG_URL')}});\n`, {mode: 0o600},)
+      fs.writeFileSync(configuration, `import {defineConfig,env} from 'prisma/config';\nexport default defineConfig({schema:${JSON.stringify(path.join(root, 'packages/prisma-client/prisma/schema.prisma'))},migrations:{path:'./migrations'},datasource:{url:env('PG_URL')}});\n`, { mode: 0o600 },)
       for (const name of migrations.slice(0, -1)) {
         fs.mkdirSync(path.join(directory, 'migrations', name))
         fs.copyFileSync(path.join(migrationRoot, name, 'migration.sql'), path.join(directory, 'migrations', name, 'migration.sql'),)

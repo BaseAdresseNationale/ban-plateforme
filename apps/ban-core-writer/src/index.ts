@@ -2,7 +2,7 @@ import rascal from 'rascal'
 import { MongoClient } from 'mongodb'
 
 import { env } from '@ban/config'
-import {getPrismaClient, writeInMongoDb, writeInPgDb, type MongoCollections} from '@ban/api'
+import { getPrismaClient, writeInMongoDb, writeInPgDb, type MongoCollections } from '@ban/api'
 import { logger } from '@ban/tools'
 
 import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBanObjectsFromBalRows } from './helper.js'

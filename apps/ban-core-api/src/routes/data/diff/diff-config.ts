@@ -1,5 +1,5 @@
 export const diffRequestConfigs = {
-  district : {
+  district: {
     dataName: 'diff_district_ndjson',
     request: `
       SELECT

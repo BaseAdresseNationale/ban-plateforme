@@ -20,7 +20,7 @@ const port = process.env.PORT || 3000
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
-app.use(express.json({limit: '20mb'}))
+app.use(express.json({ limit: '20mb' }))
 
 const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`
 

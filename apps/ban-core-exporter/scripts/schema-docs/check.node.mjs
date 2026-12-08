@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {readFile, readdir} from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import {annotation, languages, messages, t, validateAnnotations} from './locales.mjs'
-import {render} from './site.mjs'
+import { annotation, languages, messages, t, validateAnnotations } from './locales.mjs'
+import { render } from './site.mjs'
 
 const app = fileURLToPath(new URL('../../', import.meta.url))
 const output = path.join(app, 'dist/schema-docs')
@@ -83,7 +83,7 @@ test('les deux langues couvrent les annotations, sans repli silencieux', async (
     }
   }
   assert.equal(count, 154)
-  assert.throws(() => annotation({description: 'English'}, 'description', 'fr'), /Missing fr translation/,)
+  assert.throws(() => annotation({ description: 'English' }, 'description', 'fr'), /Missing fr translation/,)
   assert.throws(() => t('en', 'unknown_key'), /Missing interface translation/)
   assert.deepEqual(Object.keys(messages.fr).sort(), Object.keys(messages.en).sort())
 })
@@ -102,7 +102,7 @@ test('les cibles du sélecteur de langue conservent toutes les ancres', async ()
 
 test('les traductions des guides préservent les champs techniques et les sections', async () => {
   const sources = JSON.parse(await readFile(new URL('./content/guide-sources.json', import.meta.url), 'utf8'),)
-  for (const {source, translation} of sources) {
+  for (const { source, translation } of sources) {
     const french = await readFile(new URL(source, import.meta.url), 'utf8')
     const english = await readFile(new URL(translation, import.meta.url), 'utf8')
     const inlineCode = markdown => new Set([...markdown.matchAll(/`([^`\n]+)`/g)].map(match => match[1]))

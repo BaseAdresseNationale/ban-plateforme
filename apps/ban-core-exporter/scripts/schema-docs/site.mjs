@@ -1,5 +1,5 @@
-import {Marked} from 'marked'
-import {languages, t} from './locales.mjs'
+import { Marked } from 'marked'
+import { languages, t } from './locales.mjs'
 
 export const navigation = [
   ['index.html', 'home'],
@@ -16,14 +16,14 @@ const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<
 export function render(markdown) {
   let heading = 0
   return new Marked({renderer: {
-      heading({tokens, depth}) {
+      heading({ tokens, depth }) {
       // Stable across languages; JSON Schema anchors additionally use pointers.
       return `<h${depth} id="heading-${++heading}">${this.parser.parseInline(tokens)}</h${depth}>\n`
       },
     },}).parse(markdown)
 }
 
-export function layout(language, title, markdown, current, {native = false, schema = false} = {},) {
+export function layout(language, title, markdown, current, { native = false, schema = false } = {},) {
   const text = key => escapeHtml(t(language, key))
   const withinLanguage = native ? '../' : ''
   const shared = native ? '../../' : '../'

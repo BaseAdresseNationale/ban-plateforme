@@ -1,5 +1,5 @@
 export const fullRequestConfigs = {
-  district : {
+  district: {
     dataName: 'snapshot_district_ndjson',
     request: `
       SELECT

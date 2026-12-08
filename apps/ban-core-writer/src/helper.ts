@@ -51,22 +51,22 @@ export const getBanObjectsFromBalRows = (rows: any[], defaultIsoCode: string, is
 
     // Utilisation des IDs-BAN stables si disponibles, sinon 
     // fallback sur des IDs instables générés à partir des données de la BAL
-    if(isWithId) {
+    if (isWithId) {
       if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune
       if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme
       if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse
     } else {
       // - District : Code INSEE
-      if(row.commune_insee)
+      if (row.commune_insee)
         rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
       // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
-      if(getterLabels('voie_nom')[0]?.value)
+      if (getterLabels('voie_nom')[0]?.value)
         rowIds.idCommonToponym =
           `no-id-toponym--${
           rowIds.idDistrict?.split('--')[1] }--${
-          standardizeLabel(getterLabels('voie_nom')[0].value) }`
+          standardizeLabel(getterLabels('voie_nom')[0].value)}`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      if(row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
+      if (row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
         rowIds.idAddress =
           `no-id-address--${
           rowIds.idDistrict?.split('--')[1]}--${

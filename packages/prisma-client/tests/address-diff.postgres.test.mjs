@@ -21,7 +21,7 @@ const periods = {
   transition: ['2026-02-28T23:59:59.999999Z', '2026-03-01T00:00:00.000001Z'],
   stable: ['2026-04-01T00:00:00Z', '2026-04-02T00:00:00Z'],
 }
-const call = (fn, period, filter) => `ban.${fn}('${period[0]}'::timestamptz,'${period[1]}'::timestamptz,${filter.slice(0,3).map(uuidArray).join(',')},${departments(filter[3])})`
+const call = (fn, period, filter) => `ban.${fn}('${period[0]}'::timestamptz,'${period[1]}'::timestamptz,${filter.slice(0, 3).map(uuidArray).join(',')},${departments(filter[3])})`
 const read = call => `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${call} r;`
 
 for (const [periodName, period] of Object.entries(periods)) for (const [filterName, filter] of Object.entries(filters)) {
