@@ -113,10 +113,18 @@ export const metaIdfixSchema = z.object({
   hash: z.string(),
 });
 
-export type PgDateString = z.infer<typeof pgDateString>;
-export type BanID = z.infer<typeof banID>;
-export type BanNumber = z.infer<typeof banNumber>;
-export type Label = z.infer<typeof label>;
+type PgDateStringType = z.infer<typeof pgDateString>
+type BanIDType = z.infer<typeof banID>
+type BanNumberType = z.infer<typeof banNumber>
+type LabelType = z.infer<typeof label>
+
+export type {
+  BanIDType as BanID,
+  BanNumberType as BanNumber,
+  LabelType as Label,
+  PgDateStringType as PgDateString,
+}
+
 type BanDistrict = z.infer<typeof banDistrictSchema>;
 
 export interface BanObjects {
@@ -129,12 +137,12 @@ export interface BanObjects {
 
 declare global {
   // Helper types
-  type PgDateString = z.infer<typeof pgDateString>;
+  type PgDateString = PgDateStringType;
 
   // BAN Generic Types
-  type BanID = z.infer<typeof banID>;
-  type BanNumber = z.infer<typeof banNumber>;
-  type Label = z.infer<typeof label>;
+  type BanID = BanIDType;
+  type BanNumber = BanNumberType;
+  type Label = LabelType;
 
   // BAN Meta Types
   type MetaBanBal = z.infer<typeof metaBalSchema>;

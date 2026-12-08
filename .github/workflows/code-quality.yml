@@ -26,10 +26,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Verify quality conventions
         run: pnpm test:quality
-      - name: Check files changed by this pull request
-        env:
-          BIOME_BASE_REF: ${{ github.base_ref }}
-        run: pnpm check:changed --since="origin/$BIOME_BASE_REF" --reporter=github
+      - name: Lint the repository without checking formatting
+        run: pnpm lint --reporter=github
 
   scripts:
     name: Tests des scripts

@@ -79,7 +79,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
       }))).then(() => callback(), callback);
     },
     final(callback) {
-      sinks.forEach(sink => sink.end());
+      sinks.forEach(sink => { sink.end(); });
       Promise.all(completions).then(() => callback(), callback);
     },
   });
@@ -88,7 +88,7 @@ export const streamExport = async <T>({ token, exportType, params }: {
     const cause = error instanceof Error ? error : new Error(String(error));
     if (!controller.signal.aborted) controller.abort(cause);
     output.destroy(cause);
-    sinks.forEach(sink => sink.destroy(cause));
+    sinks.forEach(sink => { sink.destroy(cause); });
   };
   // Observe failures even while PostgreSQL is reading or a destination is blocked.
   void outputDone.catch(fail);
