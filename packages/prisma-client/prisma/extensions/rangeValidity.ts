@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient } from '../../generated/client/client.js'
+import { Prisma, type PrismaClient } from '../../generated/client/client.js'
 
 type Order = 'asc' | 'desc'
 export type AtInput = Date | string

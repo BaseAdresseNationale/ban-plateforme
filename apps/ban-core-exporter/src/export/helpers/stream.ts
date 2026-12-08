@@ -1,4 +1,4 @@
-import Cursor from 'pg-cursor';
+import type Cursor from 'pg-cursor';
 
 import type { BanFormatter } from '../types.js';
 import { writeChunk, type WritableTarget } from './write-chunk.js';
