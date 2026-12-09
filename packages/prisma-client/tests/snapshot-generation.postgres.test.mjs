@@ -78,7 +78,7 @@ const call = (fn, at, filter) =>
   `ban.${fn}('${at}'::timestamptz,${filter.slice(0, -1).map(uuidArray)},${textArray(filter.at(-1))})`
 const read = (expression) =>
   `SELECT COALESCE(json_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),'[]'::json) FROM ${expression} r;`
-const baseline = addressBaseline + '\n' + oldSql
+const baseline = `${addressBaseline}\n${oldSql}`
 const compare = (selection, setup = '', database = target) =>
   jsonLines(
     sql(

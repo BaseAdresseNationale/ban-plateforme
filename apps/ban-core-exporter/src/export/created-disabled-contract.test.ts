@@ -19,7 +19,7 @@ function streamCheck(lines: object[]) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'ban-created-disabled-'))
   try {
     const file = path.join(directory, 'stream.ndjson')
-    writeFileSync(file, lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
+    writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
     return spawnSync(process.execPath, [validator, file], { encoding: 'utf8' })
   } finally {
     rmSync(directory, { recursive: true, force: true })

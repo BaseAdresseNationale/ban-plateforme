@@ -485,7 +485,7 @@ for (const [index, database] of targets.entries())
     assert.deepEqual(await withClient(database, verifyInstallation), evidence)
     fs.writeFileSync(
       path.join(reportDirectory, `${database}.json`),
-      JSON.stringify(
+      `${JSON.stringify(
         {
           database,
           startedAt,
@@ -502,7 +502,7 @@ for (const [index, database] of targets.entries())
         },
         null,
         2,
-      ) + '\n',
+      )}\n`,
       { mode: 0o600, flag: 'wx' },
     )
   })
