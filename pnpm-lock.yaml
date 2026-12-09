@@ -34,6 +34,11 @@ overrides:
   flatted@<=3.4.1: '>=3.4.2'
   effect@<3.20.0: '>=3.20.0'
 
+patchedDependencies:
+  '@nivalis/normadresse@2.0.1':
+    hash: 9035855fd029e890523f09822adad7b8c3de23d2e2af6c9e8c85abadd00571c8
+    path: patches/@nivalis__normadresse@2.0.1.patch
+
 importers:
 
   .:
@@ -205,7 +210,7 @@ importers:
         version: link:../../packages/tools
       '@nivalis/normadresse':
         specifier: 2.0.1
-        version: 2.0.1(typescript@5.8.3)
+        version: 2.0.1(patch_hash=9035855fd029e890523f09822adad7b8c3de23d2e2af6c9e8c85abadd00571c8)(typescript@5.8.3)
       pg-cursor:
         specifier: ^2.17.0
         version: 2.17.0(pg@8.16.3)
@@ -282,7 +287,7 @@ importers:
         version: 0.8.2
       '@nivalis/normadresse':
         specifier: ^2.0.1
-        version: 2.0.1(typescript@5.8.3)
+        version: 2.0.1(patch_hash=9035855fd029e890523f09822adad7b8c3de23d2e2af6c9e8c85abadd00571c8)(typescript@5.8.3)
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -336,7 +341,7 @@ importers:
         version: link:../../packages/rabbitmq
       '@nivalis/normadresse':
         specifier: ^2.0.1
-        version: 2.0.1(typescript@5.8.3)
+        version: 2.0.1(patch_hash=9035855fd029e890523f09822adad7b8c3de23d2e2af6c9e8c85abadd00571c8)(typescript@5.8.3)
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -3711,7 +3716,7 @@ snapshots:
       chevrotain: 10.5.0
       lilconfig: 2.1.0
 
-  '@nivalis/normadresse@2.0.1(typescript@5.8.3)':
+  '@nivalis/normadresse@2.0.1(patch_hash=9035855fd029e890523f09822adad7b8c3de23d2e2af6c9e8c85abadd00571c8)(typescript@5.8.3)':
     dependencies:
       csv-parse: 6.2.1
       es-toolkit: 1.45.1
