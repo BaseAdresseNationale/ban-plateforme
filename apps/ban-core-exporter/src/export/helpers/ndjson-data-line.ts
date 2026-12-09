@@ -1,8 +1,9 @@
 import { BAN_EXPORT_FORMAT } from '@ban/tools'
 
+import type { DataLine, FormatConfigs, NdjsonHeader, RawEntity } from '../types.js'
 import { banStandardFormatters, toBanStandardEntity } from './ban-standard-formatters.js'
 import { isUnlike } from './ndjson-data-line.helpers.js'
-import type { DataLine, FormatConfigs, NdjsonHeader, RawEntity } from '../types.js'
+import { objectMetadata } from './object-metadata.js'
 
 const presentArray = (value: unknown) =>
   Array.isArray(value) && value.length > 0 ? value : undefined
@@ -52,6 +53,7 @@ export const getSnapshotObjLine = (
     type,
     ...(nodeKey || nodekey ? { nodeKey: nodeKey ?? nodekey } : {}),
     data: formatter(header, converter(header, data)),
+    meta: objectMetadata(type, header.current === undefined ? data : header.current),
   }
 }
 
@@ -74,8 +76,11 @@ export const getDiffObjLine = (
     event === 'updated' && beforeRaw !== null && beforeRaw !== undefined
       ? formatter(header, converter(header, beforeRaw))
       : null
+  const metadataChanged =
+    event === 'updated' && isUnlike(objectMetadata(type, beforeRaw), objectMetadata(type, afterRaw))
   if (
     event === 'updated' &&
+    !metadataChanged &&
     !isUnlike(before, after, formatConfigs[type]?.excludedKeysOfCompare ?? [])
   )
     return null
@@ -84,5 +89,6 @@ export const getDiffObjLine = (
     ...(nodeKey || nodekey ? { nodeKey: nodeKey ?? nodekey } : {}),
     event,
     data: event === 'updated' ? [after, before] : [after],
+    meta: objectMetadata(type, header.current === undefined ? afterRaw : header.current),
   }
 }

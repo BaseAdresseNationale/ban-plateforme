@@ -192,7 +192,7 @@
     "districtLine": {
       "type": "object",
       "description": "District FULL line.",
-      "required": ["type", "data"],
+      "required": ["type", "data", "meta"],
       "properties": {
         "type": {
           "const": "district",
@@ -237,6 +237,15 @@
               "description": "État métier en FULL ; tableau d’états en DIFF, après puis avant pour updated. Équivalent conseillé pour un Standard-FR-CNIG : donnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
             }
           }
+        },
+        "meta": {
+          "$ref": "ban-standard-definitions-v0.4.schema.json#/$defs/commonMetadata",
+          "description": "Current object enrichment at generation time. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Enrichissement courant de l’objet lors de la génération. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
         }
       },
       "additionalProperties": false,
@@ -249,7 +258,7 @@
     "toponymLine": {
       "type": "object",
       "description": "Toponym FULL line.",
-      "required": ["type", "data"],
+      "required": ["type", "data", "meta"],
       "properties": {
         "type": {
           "const": "toponym",
@@ -294,6 +303,15 @@
               "description": "État métier en FULL ; tableau d’états en DIFF, après puis avant pour updated. Équivalent conseillé pour un Standard-FR-CNIG : donnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
             }
           }
+        },
+        "meta": {
+          "$ref": "ban-standard-definitions-v0.4.schema.json#/$defs/commonMetadata",
+          "description": "Current object enrichment at generation time. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Enrichissement courant de l’objet lors de la génération. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
         }
       },
       "additionalProperties": false,
@@ -306,7 +324,7 @@
     "addressLine": {
       "type": "object",
       "description": "Address FULL line.",
-      "required": ["type", "data"],
+      "required": ["type", "data", "meta"],
       "properties": {
         "type": {
           "const": "address",
@@ -349,6 +367,15 @@
           "x-i18n": {
             "fr": {
               "description": "État métier en FULL ; tableau d’états en DIFF, après puis avant pour updated. Équivalent conseillé pour un Standard-FR-CNIG : donnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "meta": {
+          "$ref": "ban-standard-definitions-v0.4.schema.json#/$defs/addressMetadata",
+          "description": "Current object enrichment at generation time. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Enrichissement courant de l’objet lors de la génération. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
             }
           }
         }

@@ -23,6 +23,7 @@ export type DataExportRequestMessage = {
 }
 
 export interface NdjsonHeader {
+  current?: RawEntity | null
   event?: EventType
   type: DataType
   nodeKey?: string
