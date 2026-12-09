@@ -1,0 +1,8 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,0 +1 @@
++import { fileURLToPath } from 'node:url';
+@@ -16 +17 @@
+-		const fullPath = path.join(import.meta.dir, relativePath);
++		const fullPath = path.join(path.dirname(fileURLToPath(import.meta.url)), relativePath);
