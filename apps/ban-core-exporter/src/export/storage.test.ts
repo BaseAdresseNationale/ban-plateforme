@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   badMetadata: false,
   badEtag: false,
   gate: undefined as Promise<void> | undefined,
+  onPartStarted: undefined as (() => void) | undefined,
 }))
 vi.mock('@aws-sdk/client-s3', async (importOriginal) => {
   const sdk = await importOriginal<typeof import('@aws-sdk/client-s3')>()
@@ -95,6 +96,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     mocks.badMetadata = false
     mocks.badEtag = false
     mocks.gate = undefined
+    mocks.onPartStarted = undefined
     // Real multipart Upload, fake S3 transport: no network, credentials or database.
     mocks.send.mockImplementation(async (command) => {
       mocks.commands.push(command.constructor.name)
@@ -109,6 +111,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
           mocks.metadata = i.Metadata
           return { UploadId: 'test-upload' }
         case 'UploadPartCommand':
+          mocks.onPartStarted?.()
           await mocks.gate
           if (mocks.failPart) throw new Error('S3 part failed')
           mocks.parts.set(i.PartNumber, Buffer.from(i.Body))
@@ -247,17 +250,29 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     mocks.gate = new Promise<void>((resolve) => {
       release = resolve
     })
+    const partStarted = new Promise<void>((resolve) => {
+      mocks.onPartStarted = resolve
+    })
     let written = 0
     const run = streamExport(selection, async (out, signal) => {
       for (; written < 1024; written++) await writeChunk(out, 'x'.repeat(64 * 1024), signal)
     })
-    // Attach the rejection expectation before releasing the failing upload.
-    const rejected = expect(run).rejects.toThrow('S3 part failed')
-    await vi.waitFor(() => expect(mocks.commands).toContain('UploadPartCommand'))
-    expect(written).toBeLessThan(512) // less than half of a 64 MiB producer buffered
-    mocks.failPart = true
-    release()
-    await rejected
+    try {
+      // Observe the actual command, independent of host load and polling deadlines.
+      await Promise.race([
+        partStarted,
+        run.then(() => {
+          throw new Error('Export completed before multipart upload')
+        }),
+      ])
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(mocks.commands).toContain('UploadPartCommand')
+      expect(written).toBeLessThan(512) // less than half of a 64 MiB producer buffered
+    } finally {
+      mocks.failPart = true
+      release()
+    }
+    await expect(run).rejects.toThrow('S3 part failed')
     expect(mocks.commands).toContain('AbortMultipartUploadCommand')
     expect(mocks.parts.size).toBe(0)
     expect(mocks.objects.size).toBe(0)
