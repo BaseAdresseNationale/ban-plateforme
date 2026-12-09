@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises'
 import os from 'node:os'
@@ -120,7 +121,8 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
           return { ETag: '"multipart-3"' }
         }
         case 'HeadObjectCommand': {
-          const object = mocks.objects.get(i.Key)!
+          const object = mocks.objects.get(i.Key)
+          assert.ok(object, 'Expected an uploaded object')
           return {
             ContentLength: object.body.length + (mocks.badSize ? 1 : 0),
             ETag: mocks.badEtag ? '"changed"' : object.etag,
@@ -170,7 +172,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
         if (storage !== 's3') {
           await vi.waitFor(async () =>
             expect(
-              await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name + '.partial')),
+              await readFile(path.join(path.join(directory, 'exports'), name + '.partial')),
             ).toEqual(content),
           )
         }
@@ -183,12 +185,12 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
         output: { storage, size: content.length, sha256: sha(content) },
       })
       if (storage === 's3') {
-        await expect(readdir(process.env.EXPORT_OUTPUT_DIR!)).rejects.toMatchObject({
+        await expect(readdir(path.join(directory, 'exports'))).rejects.toMatchObject({
           code: 'ENOENT',
         })
       } else {
-        expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name))).toEqual(content)
-        expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name])
+        expect(await readFile(path.join(path.join(directory, 'exports'), name))).toEqual(content)
+        expect(await readdir(path.join(directory, 'exports'))).toEqual([name])
       }
       if (storage === 'local') expect(mocks.send).not.toHaveBeenCalled()
       else {
@@ -229,7 +231,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     const { output } = await streamExport(selection, async (out, signal) => {
       for (let i = 0; i < 270; i++) await writeChunk(out, chunk, signal)
     })
-    const local = await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name))
+    const local = await readFile(path.join(path.join(directory, 'exports'), name))
     expect(mocks.objects.get('exports/2026-06/' + name)?.body.equals(local)).toBe(true)
     expect(output).toMatchObject({
       size: 270 * chunk.length,
@@ -259,7 +261,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     expect(mocks.commands).toContain('AbortMultipartUploadCommand')
     expect(mocks.parts.size).toBe(0)
     expect(mocks.objects.size).toBe(0)
-    expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name + '.partial'])
+    expect(await readdir(path.join(directory, 'exports'))).toEqual([name + '.partial'])
   })
 
   it('aborts multipart when the final S3 completion fails', async () => {
@@ -281,13 +283,13 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
         throw new Error('SQL failed')
       }),
     ).rejects.toThrow('SQL failed')
-    expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name + '.partial'])
+    expect(await readdir(path.join(directory, 'exports'))).toEqual([name + '.partial'])
     expect(mocks.objects.size).toBe(0)
   })
 
   it('interrupts a backpressured producer on a local file error', async () => {
     process.env.EXPORT_STORAGE = 'both'
-    await mkdir(path.join(process.env.EXPORT_OUTPUT_DIR!, name + '.partial'), { recursive: true })
+    await mkdir(path.join(path.join(directory, 'exports'), name + '.partial'), { recursive: true })
     await expect(
       streamExport(selection, async (out, signal) => {
         for (let i = 0; i < 100; i++) await writeChunk(out, 'x'.repeat(64 * 1024), signal)
@@ -306,7 +308,7 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
           await writeChunk(out, content.toString(), signal)
         }),
       ).rejects.toThrow('S3 export')
-      expect(await readdir(process.env.EXPORT_OUTPUT_DIR!)).toEqual([name + '.partial'])
+      expect(await readdir(path.join(directory, 'exports'))).toEqual([name + '.partial'])
     },
   )
 
@@ -316,19 +318,19 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
     await streamExport(selection, async (out, signal) => {
       await writeChunk(out, content.toString(), signal)
     })
-    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name))).toEqual(content)
+    expect(await readFile(path.join(path.join(directory, 'exports'), name))).toEqual(content)
   })
 
   it('does not overwrite an existing completed local export', async () => {
     process.env.EXPORT_STORAGE = 'local'
-    await mkdir(process.env.EXPORT_OUTPUT_DIR!, { recursive: true })
-    await writeFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'previous export')
+    await mkdir(path.join(directory, 'exports'), { recursive: true })
+    await writeFile(path.join(path.join(directory, 'exports'), name), 'previous export')
     await expect(
       streamExport(selection, async (out, signal) => {
         await writeChunk(out, content.toString(), signal)
       }),
     ).rejects.toMatchObject({ code: 'EEXIST' })
-    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, name), 'utf8')).toBe(
+    expect(await readFile(path.join(path.join(directory, 'exports'), name), 'utf8')).toBe(
       'previous export',
     )
   })
@@ -401,7 +403,8 @@ describe.skipIf(process.env.RUN_S3_STORAGE_TESTS !== '1')('local S3 streaming', 
       expect(output.size).toBe(270 * Buffer.byteLength(chunk))
       expect(output.sha256).toBe(hash.digest('hex'))
       if (output.storage !== 's3') {
-        const local = await readFile(output.path!)
+        assert.ok('path' in output, 'Expected a local S3 mirror')
+        const local = await readFile(output.path)
         expect(createHash('sha256').update(local).digest('hex')).toBe(output.sha256)
       } else {
         expect(await readdir(directory)).not.toContain(getExportFileName(token, 'full', params))
