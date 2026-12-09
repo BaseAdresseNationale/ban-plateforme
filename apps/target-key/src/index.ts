@@ -11,7 +11,7 @@ async function main() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
 
     const subscription = await broker.subscribe(subscriptions.balToTargetKey)
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
       const enriched = {
         ...content,
         rows: content.rows.map((row: any) => {
