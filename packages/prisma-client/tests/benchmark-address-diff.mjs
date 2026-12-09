@@ -80,8 +80,8 @@ for (const [periodName, [from, to]] of Object.entries(periods))
       original.slice(0, original.indexOf('params AS (')) +
       parameters.replace('NOT MATERIALIZED ', '') +
       original.slice(original.indexOf('district_filter AS ('))
-    const oldPlan = read('EXPLAIN (FORMAT JSON) ' + oldQuery)[0][0].Plan
-    const execution = read('EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ' + query)[0][0]
+    const oldPlan = read(`EXPLAIN (FORMAT JSON) ${oldQuery}`)[0][0].Plan
+    const execution = read(`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ${query}`)[0][0]
     const actual = read(
       `SELECT COALESCE(json_agg(to_jsonb(r)),'[]'::json) FROM (${query.trim().replace(/;$/, '')}) r;`,
     )[0]
@@ -133,7 +133,7 @@ assert.equal(
 if (process.argv[3])
   fs.writeFileSync(
     process.argv[3],
-    JSON.stringify(
+    `${JSON.stringify(
       {
         target: 'ban_restore_validation',
         readonly: true,
@@ -143,6 +143,6 @@ if (process.argv[3])
       },
       null,
       2,
-    ) + '\n',
+    )}\n`,
     { flag: 'wx' },
   )

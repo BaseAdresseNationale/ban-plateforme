@@ -85,5 +85,5 @@ export function seedSql() {
   }
   for (const t of ['district', 'common_toponym', 'address'])
     sql += `ALTER TABLE ban.${t} ENABLE TRIGGER test_historisation;\n`
-  return sql + 'COMMIT;\n'
+  return `${sql}COMMIT;\n`
 }

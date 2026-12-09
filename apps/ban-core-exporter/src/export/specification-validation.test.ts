@@ -40,7 +40,7 @@ const validateRows = (rows: unknown[]) => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'ban-standard-validation-'))
   try {
     const file = path.join(directory, 'stream.ndjson')
-    writeFileSync(file, rows.map((row) => JSON.stringify(row)).join('\n') + '\n')
+    writeFileSync(file, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
     return spawnSync(process.execPath, [path.join(spec, 'scripts/validate-ban-ndjson.mjs'), file], {
       encoding: 'utf8',
     })
@@ -74,7 +74,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       'step-2_full-middle',
       'step-3_diff-second',
       'step-4_full-end',
-    ].map((step) => 'administrative/' + step + '.ban-standard.ndjson'),
+    ].map((step) => `administrative/${step}.ban-standard.ndjson`),
   ])('validates each line and the complete stream of %s without the implementation', (file) => {
     const { full, diff, ajv } = validators()
     const rows = lines(file)
@@ -90,7 +90,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
     'ban-standard-full-address-mismatch.ndjson',
     'ban-standard-diff-invalid-period.ndjson',
   ])('rejects invalid stream %s', (file) =>
-    expect(streamValidator('invalid/' + file).status).not.toBe(0),
+    expect(streamValidator(`invalid/${file}`).status).not.toBe(0),
   )
 
   it.each(['district', 'toponym', 'address'])(
@@ -124,7 +124,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       ['full', full],
       ['diff', diff],
     ] as const) {
-      const start = structuredClone(lines('ban-standard-' + kind + '-v0.4.ndjson')[0])
+      const start = structuredClone(lines(`ban-standard-${kind}-v0.4.ndjson`)[0])
       start.meta.format = 'unsupported'
       expect(validate(start)).toBe(false)
     }
@@ -142,7 +142,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       for (const state of states)
         for (const number of [-1, -42, 0.5, '0', null]) {
           state.number = number
-          expect(validate(row), name + ': ' + number).toBe(false)
+          expect(validate(row), `${name}: ${number}`).toBe(false)
           state.number = 42
         }
     }
@@ -166,7 +166,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
         ]) {
           if (geometry === undefined) delete state.geometry
           else state.geometry = geometry
-          expect(validate(row), name + ': ' + JSON.stringify(geometry)).toBe(false)
+          expect(validate(row), `${name}: ${JSON.stringify(geometry)}`).toBe(false)
           state.geometry = { type: 'Point', coordinates: [-4.5, 47] }
         }
     }
@@ -250,9 +250,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
             'nodeKey',
           ].includes(key)
         ) {
-          expect(french, key).toContain(
-            'Équivalent conseillé pour un Standard-FR-CNIG : ' + key + '.',
-          )
+          expect(french, key).toContain(`Équivalent conseillé pour un Standard-FR-CNIG : ${key}.`)
         }
         if (key === 'coordinates')
           expect(french).toContain('Équivalent conseillé pour un Standard-FR-CNIG : coordonnees.')
@@ -261,7 +259,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       for (const child of Object.values(value)) if (typeof child === 'object') visit(child)
     }
     for (const kind of ['definitions', 'full', 'diff'])
-      visit(read('ban-standard-' + kind + '-v0.4.schema.json'))
+      visit(read(`ban-standard-${kind}-v0.4.schema.json`))
     expect(count).toBe(133)
   })
 })

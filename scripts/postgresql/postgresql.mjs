@@ -384,7 +384,7 @@ export async function run(options, dependencies = {}) {
   const walDisk = await disk('WAL', walPath)
   const mounts = (container.Mounts ?? []).filter((m) =>
     [info.dataDirectory, walPath, options.archive].some(
-      (p) => p && (p === m.Destination || p.startsWith(m.Destination.replace(/\/$/, '') + '/')),
+      (p) => p && (p === m.Destination || p.startsWith(`${m.Destination.replace(/\/$/, '')}/`)),
     ),
   )
   report.mounts = mounts.map((m) => ({
@@ -537,7 +537,7 @@ export async function run(options, dependencies = {}) {
         report.mounts.some(
           (m) =>
             m.writable &&
-            (parent === m.destination || parent.startsWith(m.destination.replace(/\/$/, '') + '/')),
+            (parent === m.destination || parent.startsWith(`${m.destination.replace(/\/$/, '')}/`)),
         ),
         'Archive hors montage Docker accessible en écriture : préparer un montage durable',
       )
@@ -599,7 +599,7 @@ export async function run(options, dependencies = {}) {
   fs.chmodSync(directory, 0o700)
   print(`Rapports et journal privés : ${directory}`)
   const writeReport = () =>
-    fs.writeFileSync(path.join(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n', {
+    fs.writeFileSync(path.join(directory, 'report.json'), `${JSON.stringify(report, null, 2)}\n`, {
       mode: 0o600,
     })
   writeReport()
