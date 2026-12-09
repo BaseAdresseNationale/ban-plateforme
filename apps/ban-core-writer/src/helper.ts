@@ -95,7 +95,12 @@ export const getBanObjectsFromBalRows = (
           rowIds.idDistrict?.split('--')[1]
         }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      if (row.numero && parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER)
+      // Détecter le préfixe conserve le comportement historique de parseInt sans base.
+      if (
+        row.numero &&
+        parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) !==
+          EMPTY_TOPONYM_BAL_IDENTIFIER
+      )
         rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
           rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
         }--${row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`

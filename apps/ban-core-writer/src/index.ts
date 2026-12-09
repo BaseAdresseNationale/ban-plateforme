@@ -45,9 +45,12 @@ async function main() {
           (row) =>
             row.id_ban_commune &&
             row.id_ban_toponyme &&
+            // Détecter le préfixe conserve le comportement historique de parseInt sans base.
             // Si numero, autre que EMPTY_TOPONYM_BAL_IDENTIFIER, id_ban_adresse doit être présent aussi :
             (!row.numero ||
-              (parseInt(row.numero) !== EMPTY_TOPONYM_BAL_IDENTIFIER && row.id_ban_adresse)),
+              (parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) !==
+                EMPTY_TOPONYM_BAL_IDENTIFIER &&
+                row.id_ban_adresse)),
         )
 
         // TODO : Identifier les events de la publication via une route `delta-report`
