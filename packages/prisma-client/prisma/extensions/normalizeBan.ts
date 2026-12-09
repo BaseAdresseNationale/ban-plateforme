@@ -1,8 +1,8 @@
 // normalizeBan.ts
 
-type AnyObj = Record<string, any>
+type AnyObj = Record<string, unknown>
 
-function stableOrderObject(input: any, preferredKeys: string[] = []): any {
+function stableOrderObject(input: unknown, preferredKeys: string[] = []): unknown {
   if (Array.isArray(input)) return input.map((x) => stableOrderObject(x))
   if (!input || typeof input !== 'object') return input
 
@@ -67,14 +67,14 @@ const PREF_DISTRICT = [
   'meta',
 ]
 
-export function normalizeBanAddress<T extends AnyObj>(obj: T): T {
+export function normalizeBanAddress<T extends object = AnyObj>(obj: T): T {
   return stableOrderObject(obj, PREF_ADDRESS) as T
 }
 
-export function normalizeBanCommonToponym<T extends AnyObj>(obj: T): T {
+export function normalizeBanCommonToponym<T extends object = AnyObj>(obj: T): T {
   return stableOrderObject(obj, PREF_COMMON_TOPONYM) as T
 }
 
-export function normalizeBanDistrict<T extends AnyObj>(obj: T): T {
+export function normalizeBanDistrict<T extends object = AnyObj>(obj: T): T {
   return stableOrderObject(obj, PREF_DISTRICT) as T
 }

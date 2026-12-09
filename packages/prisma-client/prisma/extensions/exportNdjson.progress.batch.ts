@@ -17,12 +17,22 @@ export type WindowGeoFilter =
   | { kind: 'commune'; cog: string }
   | { kind: 'departement'; dep: string }
 
+type DiffWindowIds = (args: {
+  from: AtInput
+  to: AtInput
+  geo?: WindowGeoFilter
+  take: number
+  skip: number
+  normalize: boolean
+  includeDiffs: false
+}) => Promise<DiffWindowResult>
+
 export type PrismaClientWithTimeline = PrismaClient & {
   timeline: {
     exportNdjson: typeof exportNdjson
-    address: { diffWindow: (args: any) => Promise<any> }
-    common_toponym: { diffWindow: (args: any) => Promise<any> }
-    district: { diffWindow: (args: any) => Promise<any> }
+    address: { diffWindow: DiffWindowIds }
+    common_toponym: { diffWindow: DiffWindowIds }
+    district: { diffWindow: DiffWindowIds }
   }
 }
 
@@ -51,8 +61,15 @@ export type NdjsonMetaLine = {
 }
 
 export type NdjsonItemLine =
-  | { v: 1; event: 'created' | 'disabled'; type: NdjsonType; id: string; data: any }
-  | { v: 1; event: 'updated'; type: NdjsonType; id: string; data: [any, any]; changes?: any[] }
+  | { v: 1; event: 'created' | 'disabled'; type: NdjsonType; id: string; data: unknown }
+  | {
+      v: 1
+      event: 'updated'
+      type: NdjsonType
+      id: string
+      data: [unknown, unknown]
+      changes?: DiffChange[]
+    }
 
 export type ExportNdjsonArgs = {
   from: AtInput
@@ -85,11 +102,11 @@ function asIso(d: Date | string) {
   return dt.toISOString()
 }
 
-function ndjson(line: any) {
+function ndjson(line: unknown) {
   return JSON.stringify(line) + '\n'
 }
 
-function classifyEvent(before: any, after: any): NdjsonEvent | null {
+function classifyEvent(before: unknown, after: unknown): NdjsonEvent | null {
   if (!before && after) return 'created'
   if (before && !after) return 'disabled' // per your spec: disabled only if after === null
   if (before && after) return 'updated'
@@ -98,9 +115,9 @@ function classifyEvent(before: any, after: any): NdjsonEvent | null {
 
 /* ------------------------ optional normalization (UI) ------------------------ */
 
-type AnyObj = Record<string, any>
+type AnyObj = Record<string, unknown>
 
-function stableOrderObject(input: any, preferredKeys: string[] = []): any {
+function stableOrderObject(input: unknown, preferredKeys: string[] = []): unknown {
   if (Array.isArray(input)) return input.map((x) => stableOrderObject(x))
   if (!input || typeof input !== 'object') return input
 
@@ -236,7 +253,7 @@ async function snapshotMapForIds(
 
 /* --------------------------- optional detailed diff -------------------------- */
 
-type DiffChange = { path: string; before: any; after: any }
+type DiffChange = { path: string; before: unknown; after: unknown }
 
 type DiffOptions = {
   ignorePaths?: (string | RegExp)[]
@@ -248,7 +265,7 @@ function shouldIgnore(path: string, ignore: DiffOptions['ignorePaths']) {
   return ignore.some((p) => (typeof p === 'string' ? p === path : p.test(path)))
 }
 
-function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] {
+function diffValues(a: unknown, b: unknown, opts: DiffOptions, path = ''): DiffChange[] {
   if (opts.maxChanges && opts.maxChanges <= 0) return []
   if (shouldIgnore(path, opts.ignorePaths)) return []
   if (a === b) return []
@@ -271,7 +288,7 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
     const keys = new Set([...Object.keys(a), ...Object.keys(b)])
     for (const k of Array.from(keys).sort()) {
       const childPath = path ? `${path}.${k}` : k
-      changes.push(...diffValues(a[k], b[k], opts, childPath))
+      changes.push(...diffValues((a as AnyObj)[k], (b as AnyObj)[k], opts, childPath))
       if (opts.maxChanges && changes.length >= opts.maxChanges) break
     }
     return changes
