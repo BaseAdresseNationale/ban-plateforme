@@ -21,18 +21,19 @@
     "@aws-sdk/lib-storage": "3.1099.0",
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "@ban/tools": "workspace:*",
-    "pg-cursor": "^2.17.0",
     "@ban/shared-lib": "workspace:*",
+    "@ban/tools": "workspace:*",
+    "@nivalis/normadresse": "2.0.1",
+    "pg-cursor": "^2.17.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@gouvfr/dsfr": "1.15.4",
+    "@types/pg": "^8.15.5",
     "ajv": "8.18.0",
     "handlebars": "4.7.9",
     "json-schema-static-docs": "0.28.1",
     "marked": "18.1.1",
-    "@types/pg": "^8.15.5",
     "pg": "^8.16.3"
   }
 }
