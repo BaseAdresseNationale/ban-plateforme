@@ -1,5 +1,9 @@
 import type { DataType, NdjsonHeader, RawEntity } from '../types.js'
 
+type StandardEntity = RawEntity & {
+  meta: { insee: { cog: unknown }; source: string; interop?: Record<string, unknown> }
+}
+
 const asRecord = (value: unknown): RawEntity =>
   value && typeof value === 'object' ? (value as RawEntity) : {}
 
@@ -14,7 +18,7 @@ const postalCodes = (value: unknown) =>
       : []
 
 /** Serializes an entity according to the FULL/DIFF v0.4 contract. */
-export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): RawEntity => {
+export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): StandardEntity => {
   const raw = asRecord(rawValue)
   const rawMeta = asRecord(raw.meta)
   const insee = asRecord(rawMeta.insee)
@@ -23,7 +27,7 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
   const interop = asRecord(rawMeta.interop)
   const bal = asRecord(rawMeta.bal)
   const ban = asRecord(rawMeta.ban)
-  const labels = Array.isArray(raw.labels)
+  const labels: unknown[] = Array.isArray(raw.labels)
     ? raw.labels.filter(
         (label) => label?.value !== null && label?.value !== undefined && label.value !== '',
       )
