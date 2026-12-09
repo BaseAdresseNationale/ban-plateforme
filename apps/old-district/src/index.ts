@@ -18,7 +18,7 @@ async function main() {
     const gazetteer = await createGazetteer(gazetteerOptions)
     const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
       const oldDistricts = await Promise.all(
         content.rows.map(async (row: any) => {
           if (!row.long || !row.lat) return null

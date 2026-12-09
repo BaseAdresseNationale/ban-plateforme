@@ -16,7 +16,7 @@ async function main() {
     const subscription = await broker.subscribe(subscriptions.balParsed)
     subscription.on(
       'message',
-      async (message: any, content: Record<string, any>, ackOrNack: () => void) => {
+      async (_message: any, content: Record<string, any>, ackOrNack: () => void) => {
         console.log(
           '[orchestrator] Message reçu depuis bal-parser:',
           typeof content,

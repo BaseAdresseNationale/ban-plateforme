@@ -29,7 +29,7 @@ const createParsedBalMessage = (rows: any[]) => ({
   rows,
 })
 
-app.get('/', (req, res) => {
+app.get('/', (_req, res) => {
   res.send('Welcome to the BAN Core API')
 })
 
@@ -40,7 +40,7 @@ app.use('/api/reports', reportRoutes)
 //-- TEST & INTERNAL ROUTES --
 //-------------------------
 
-app.get('/health', (req, res) => {
+app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' })
 })
 

@@ -13,7 +13,7 @@ const getLabelsFromRow = (row: Record<string, any>, colName: string, defaultIsoC
   const labels: Labels = row[colName]
     ? [{ isoCode: defaultIsoCode, value: beautifyUppercased(row[colName], defaultIsoCode) }]
     : []
-  Object.entries(row).forEach(([key, value]: [string, string], index: number) => {
+  Object.entries(row).forEach(([key, value]: [string, string], _index: number) => {
     if (key.startsWith(`${colName}_`)) {
       const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
       labels.push({ isoCode, value: beautifyUppercased(value, isoCode) })
@@ -27,7 +27,7 @@ async function main() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
 
     const subscription = await broker.subscribe(subscriptions.balToBeautify)
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
       const defaultIsoCode = DEFAULT_ISO_CODE // TODO: replace by district default ISO code if available
 
       const enriched = {
