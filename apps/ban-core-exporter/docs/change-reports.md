@@ -1,6 +1,6 @@
 # Exports de signalements
 
-Ce flux est distinct du contrat BAN v0.4. Il distribue les propositions sans les appliquer
+Ce flux possède ses événements propres et utilise la représentation des objets BAN. Il distribue les propositions sans les appliquer
 aux objets BAN. Les requêtes HTTP, leur authentification et le suivi figurent dans
 `apps/ban-core-api/openapi.yaml`.
 
@@ -20,7 +20,7 @@ sa taille et son empreinte SHA256 ; le client ne reconstruit pas son chemin ni s
 ## Format NDJSON
 
 La première ligne porte `meta.note = stream-start`, `format = ban-change-reports`,
-`formatVersion = 1.0`, `exportType`, `snapshotAt` et `departments`.
+`formatVersion = 0.5`, `exportType`, `snapshotAt` et `departments`.
 La dernière porte `meta.note = stream-end`, `generatedAt` et les compteurs
 `count`, `pending`, `obsolete`, `conflict`. Un export vide conserve ces deux lignes
 avec des compteurs nuls. Une erreur de lecture SQL ou de stockage reste un échec.
@@ -56,6 +56,32 @@ avec un curseur stable de 500 lignes et respecte la pression des sorties. Les no
 de fichiers commencent par `reports-full` ou `reports-diff` et ne peuvent pas écraser
 les fichiers d'une autre tentative. Une reprise après échec de mise à jour du job peut
 laisser un fichier complet non référencé ; il n'est pas annoncé comme un succès.
+
+## Représentation commune des objets
+
+La version `0.5` emploie `label` et `alternativeLabels`, ainsi que les coordonnées
+par référentiel décrites dans le contrat des exports BAN. `label` vaut `null`
+pour une adresse sans libellé propre. Une position conserve son tableau de
+coordonnées : WGS84 d'abord, puis les projections fournies, avec `system`,
+`systemName`, `x` et `y`. Les degrés sont arrondis à sept décimales, les mètres à deux.
+
+La ligne porte un seul `meta`, à côté de `data`. Il contient les enrichissements
+courants au snapshot de génération : `labelAFNOR`, les clés `interop` et, pour une
+adresse, `cadastreParcelIds` et les couples `meta.postalRouting`.
+`source` et `insee` restent dans le `meta` de chaque état métier. Les enrichissements
+ne sont jamais dupliqués dans les états avant/après. Pour une création sans objet
+courant, l'AFNOR est calculé depuis le libellé proposé ; les autres enrichissements
+absents ne sont pas inventés.
+
+Si la proposition déplace une position, les anciennes coordonnées projetées ne
+sont pas recopiées sur cette nouvelle position. Elles sont conservées dans l'état
+avant et dans les positions inchangées. Aucune reprojection n'est effectuée.
+
+`submission` reste la soumission originale réimportable, avec le contrat d'entrée
+des signalements (`labels`, `labelChanges`, géométries WGS84). Seule la projection
+publiée dans `data` prend la représentation commune de sortie. Les événements
+`toCreate`, `toUpdate`, `toDisable` gardent leur sens de proposition ; ils ne sont
+pas des événements BAN appliqués pendant une période.
 
 ## Stockage et reprise
 

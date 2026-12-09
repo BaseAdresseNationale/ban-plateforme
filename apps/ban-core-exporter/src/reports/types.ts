@@ -3,7 +3,7 @@ import type { Entity, ReportRecord } from '@ban/shared-lib'
 import type { ExportStorageOutput } from '../export/types.js'
 
 export const REPORT_EXPORT_FORMAT = 'ban-change-reports'
-export const REPORT_EXPORT_VERSION = '1.0'
+export const REPORT_EXPORT_VERSION = '0.5'
 export const REPORT_EXPORT_FETCH_SIZE = 500
 
 export interface ReportExportCommand {
@@ -33,6 +33,7 @@ export interface ReportExportRow extends Record<string, unknown> {
   submitted_changes?: Entity
   base: Entity | null
   proposal: Entity | null
+  metadata_entity?: Entity | null
   current: Entity | null
   position_mode: 'main' | 'all' | null
   sort_rank: number
