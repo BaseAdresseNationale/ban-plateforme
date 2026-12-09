@@ -7,8 +7,6 @@ import {
 } from './api/district/schema.ts'
 import { z } from 'zod'
 
-export {}
-
 // extract the inferred type and declare as global
 declare global {
   type DistrictCertificate = z.infer<typeof districtConfigSchema>['certificate']
