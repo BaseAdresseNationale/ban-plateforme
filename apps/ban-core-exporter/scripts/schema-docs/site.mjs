@@ -3,9 +3,9 @@ import { languages, t } from './locales.mjs'
 
 export const navigation = [
   ['index.html', 'home'],
-  ['ban-standard-full-v0.4.schema.html', 'full'],
-  ['ban-standard-diff-v0.4.schema.html', 'diff'],
-  ['ban-standard-definitions-v0.4.schema.html', 'definitions'],
+  ['ban-standard-full-v0.5.schema.html', 'full'],
+  ['ban-standard-diff-v0.5.schema.html', 'diff'],
+  ['ban-standard-definitions-v0.5.schema.html', 'definitions'],
   ['examples.html', 'examples'],
   ['specification.html', 'specification'],
   ['correspondances.html', 'correspondences'],

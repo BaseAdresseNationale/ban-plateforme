@@ -9,9 +9,9 @@ import { describe, expect, it } from 'vitest'
 import { banStandardFormatters } from './helpers/ban-standard-formatters.js'
 import { getDiffObjLine } from './helpers/ndjson-data-line.js'
 
-const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
+const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.5')
 const read = (name: string) => JSON.parse(readFileSync(path.join(spec, 'schemas', name), 'utf8'))
-const full = readFileSync(path.join(spec, 'fixtures/ban-standard-full-v0.4.ndjson'), 'utf8')
+const full = readFileSync(path.join(spec, 'fixtures/ban-standard-full-v0.5.ndjson'), 'utf8')
   .trim()
   .split('\n')
   .map((line) => JSON.parse(line))
@@ -57,8 +57,8 @@ describe('created with a disabled final state', () => {
           uuid: (value: string) => uuidPattern.test(value),
         },
       })
-      ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
-      const schema = ajv.compile(read(`ban-standard-diff-v0.4.schema.json`))
+      ajv.addSchema(read(`ban-standard-definitions-v0.5.schema.json`))
+      const schema = ajv.compile(read(`ban-standard-diff-v0.5.schema.json`))
       expect(schema(row), ajv.errorsText(schema.errors)).toBe(true)
       const meta = 'meta'
       const request = (from: string, to: string) => ({
@@ -70,7 +70,7 @@ describe('created with a disabled final state', () => {
       const start = (from: string, to: string) => ({
         [meta]: {
           note: 'stream-start',
-          ['formatVersion']: '0.4',
+          ['formatVersion']: '0.5',
           ['exportType']: 'diff',
           format: 'ban-standard',
           ['request']: request(from, to),
@@ -97,10 +97,10 @@ describe('created with a disabled final state', () => {
       else active.delete(after[idKey])
       expect([...active.values()]).toEqual([]) // Same active view as a FULL without this object.
       expect(traces.has(after[idKey])).toBe(true)
-      const fullSchema = ajv.compile(read(`ban-standard-full-v0.4.schema.json`))
+      const fullSchema = ajv.compile(read(`ban-standard-full-v0.5.schema.json`))
       expect(fullSchema({ type: row.type, [dataKey]: after })).toBe(false)
       const fullStream = readFileSync(
-        path.join(spec, 'fixtures', `ban-standard-full-v0.4.ndjson`),
+        path.join(spec, 'fixtures', `ban-standard-full-v0.5.ndjson`),
         'utf8',
       )
         .trim()

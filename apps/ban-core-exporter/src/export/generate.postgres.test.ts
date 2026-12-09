@@ -125,7 +125,9 @@ describe.skipIf(!enabled)('publication 0.5 on an isolated PostgreSQL instance', 
           fullConfig.request,
           fullConfig.params.map((key) => selections[key]),
         )
-        const full = getSnapshotObjLine(JSON.parse(fullResult.rows[0][fullConfig.dataName]))
+        const fullRaw = JSON.parse(fullResult.rows[0][fullConfig.dataName])
+        expect(Object.keys(fullRaw.current).sort()).toEqual(['labels', 'meta'])
+        const full = getSnapshotObjLine(fullRaw)
         const diffResult = await client.query(
           diffConfig.request,
           diffConfig.params.map((key) => selections[key]),
@@ -169,6 +171,17 @@ describe.skipIf(!enabled)('publication 0.5 on an isolated PostgreSQL instance', 
           ban.report_current_entity('address',$4),'{"number":12}',$6,now())`,
         [randomUUID(), importId, source, ids.address, ids.district, '1'.repeat(64)],
       )
+      const newDistrict = randomUUID()
+      const proposal = {
+        inseeCode: '96002',
+        labels: [{ isoCode: 'fra', value: 'Commune proposée fictive' }],
+      }
+      await client.query(
+        `INSERT INTO ban.district_s(id,import_id,source_id,target_id,district_id,
+        operation,status,changes,submitted_changes,proposal,input_hash,received_at)
+        VALUES ($1,$2,$3,$4,$4,'create','pending',$5::jsonb,$5::jsonb,$5::jsonb,$6,now())`,
+        [randomUUID(), importId, source, newDistrict, JSON.stringify(proposal), '2'.repeat(64)],
+      )
       const result = await client.query<ReportExportRow>(reportExportQuery, [
         ['96'],
         null,
@@ -176,8 +189,14 @@ describe.skipIf(!enabled)('publication 0.5 on an isolated PostgreSQL instance', 
         null,
         500,
       ])
-      expect(result.rows).toHaveLength(1)
-      const report = reportExportLine(result.rows[0], 'diff', '2026-12-09T00:00:00Z')
+      expect(result.rows).toHaveLength(2)
+      const addressRow = result.rows.find((row) => row.type === 'address')!
+      expect(Object.keys(addressRow.metadata_entity ?? {}).sort()).toEqual([
+        'labels',
+        'meta',
+        'positions',
+      ])
+      const report = reportExportLine(addressRow, 'diff', '2026-12-09T00:00:00Z')
       expect(report.meta).toMatchObject({
         interop: { banComputedKey: 'courante' },
         postalRouting: [{ postalCode: '96001', routingLabel: 'COMMUNE FICTIVE' }],
@@ -190,6 +209,15 @@ describe.skipIf(!enabled)('publication 0.5 on an isolated PostgreSQL instance', 
         ],
       })
       expect(states[1]).toMatchObject({ number: 10 })
+      const districtRow = result.rows.find((row) => row.type === 'district')!
+      const created = reportExportLine(districtRow, 'full', '2026-12-09T00:00:00Z')
+      expect(created.data).toMatchObject({
+        id: newDistrict,
+        label: { isoCode: 'fra', value: 'Commune proposée fictive' },
+        meta: { insee: { cog: '96002' } },
+        status: 'active',
+      })
+      expect(created.meta).toEqual({ labelAFNOR: 'COMMUNE PROPOSEE FICTIVE' })
     } finally {
       await client.query('ROLLBACK')
       client.release()

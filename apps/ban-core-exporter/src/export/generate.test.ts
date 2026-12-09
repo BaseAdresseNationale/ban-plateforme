@@ -282,7 +282,7 @@ describe('generateLocalExportFile', () => {
 
     expect(lines[0].meta.note).toBe('stream-start')
     expect(lines[0].meta).toMatchObject({
-      formatVersion: '0.4',
+      formatVersion: '0.5',
       exportType: 'full',
       format: 'ban-standard',
       request: { departments: ['33'] },

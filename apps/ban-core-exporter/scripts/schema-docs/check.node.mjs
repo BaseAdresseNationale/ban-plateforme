@@ -15,7 +15,7 @@ execFileSync(process.execPath, [fileURLToPath(new URL('./build.mjs', import.meta
   stdio: 'pipe',
 })
 const definitions = await readFile(
-  path.join(output, 'fr/ban-standard-definitions-v0.4.schema.html'),
+  path.join(output, 'fr/ban-standard-definitions-v0.5.schema.html'),
   'utf8',
 )
 
@@ -51,16 +51,16 @@ test('la référence conserve les contraintes sensibles du contrat BAN', async (
     block(definitions, '/$defs/address'),
     /<code>unevaluatedProperties<\/code>[\s\S]*?<code>false<\/code>/,
   )
-  const full = await readFile(path.join(output, 'fr/ban-standard-full-v0.4.schema.html'), 'utf8')
+  const full = await readFile(path.join(output, 'fr/ban-standard-full-v0.5.schema.html'), 'utf8')
   assert.match(
     block(full, '/$defs/districtLine/properties/data/allOf/1/properties/status'),
     /<code>&quot;active&quot;<\/code>/,
   )
-  const diff = await readFile(path.join(output, 'fr/ban-standard-diff-v0.4.schema.html'), 'utf8')
+  const diff = await readFile(path.join(output, 'fr/ban-standard-diff-v0.5.schema.html'), 'utf8')
   for (const index of [0, 1]) {
     assert.match(
       block(diff, `/$defs/mkUpdatedAddress/properties/data/prefixItems/${index}`),
-      /ban-standard-definitions-v0\.4\.schema\.html#/,
+      /ban-standard-definitions-v0\.5\.schema\.html#/,
     )
   }
 })
@@ -102,11 +102,11 @@ test('tous les liens et ancres du rendu adapté pointent vers une cible existant
 
 test('les deux langues couvrent les annotations, sans repli silencieux', async () => {
   let count = 0
-  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.4/schemas'))).filter(
+  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.5/schemas'))).filter(
     (name) => name.endsWith('.json'),
   )) {
     const schema = JSON.parse(
-      await readFile(path.join(app, 'specifications/ban-diff/v0.4/schemas', name), 'utf8'),
+      await readFile(path.join(app, 'specifications/ban-diff/v0.5/schemas', name), 'utf8'),
     )
     count += validateAnnotations(schema, name)
     const missing = structuredClone(schema)
@@ -132,7 +132,7 @@ test('les deux langues couvrent les annotations, sans repli silencieux', async (
       )
     }
   }
-  assert.equal(count, 216)
+  assert.equal(count, 220)
   assert.throws(
     () => annotation({ description: 'English' }, 'description', 'fr'),
     /Missing fr translation/,
@@ -174,12 +174,12 @@ test('les traductions des guides préservent les champs techniques et les sectio
 })
 
 test('les trois schémas sources publiés sont des copies exactes', async () => {
-  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.4/schemas'))).filter(
+  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.5/schemas'))).filter(
     (name) => name.endsWith('.json'),
   )) {
     assert.deepEqual(
       await readFile(path.join(output, 'sources/schemas', name)),
-      await readFile(path.join(app, 'specifications/ban-diff/v0.4/schemas', name)),
+      await readFile(path.join(app, 'specifications/ban-diff/v0.5/schemas', name)),
     )
   }
   const css = await readFile(path.join(output, 'assets/dsfr.min.css'), 'utf8')

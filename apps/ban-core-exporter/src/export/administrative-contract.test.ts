@@ -9,7 +9,7 @@ import { scenarioIds } from './test-support/administrative-scenario.js'
 import { buildAdministrativeStreams } from './test-support/administrative-streams.js'
 import type { RawEntity } from './types.js'
 
-const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
+const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.5')
 const fixtures = path.join(spec, 'fixtures/administrative')
 const readFixture = (name: string): RawEntity[] =>
   readFileSync(path.join(fixtures, `${name}.ban-standard.ndjson`), 'utf8')
@@ -80,11 +80,11 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
         /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value),
     },
   })
-  ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
+  ajv.addSchema(read(`ban-standard-definitions-v0.5.schema.json`))
   it(`reproduces all five versioned streams using the production serializer and validates their schemas and counters`, async () => {
     const produced = await buildAdministrativeStreams()
-    const validateFull = ajv.compile(read(`ban-standard-full-v0.4.schema.json`))
-    const validateDiff = ajv.compile(read(`ban-standard-diff-v0.4.schema.json`))
+    const validateFull = ajv.compile(read(`ban-standard-full-v0.5.schema.json`))
+    const validateDiff = ajv.compile(read(`ban-standard-diff-v0.5.schema.json`))
     for (const [name, rows] of Object.entries(produced)) {
       expect(rows).toEqual(readFixture(name))
       const validate = name.includes('_full-') ? validateFull : validateDiff
@@ -128,6 +128,18 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
     expect(registry.get(`address:${scenarioIds.secondAddress}`)).toEqual(
       fromFull(end).get(`address:${scenarioIds.secondAddress}`),
     )
+  })
+  it('uses the same current enrichments across historical FULL and DIFF examples', () => {
+    const start = readFixture('step-0_full-start')
+    const end = readFixture('step-4_full-end')
+    const oldToponym = body(start).find((row) => row.data.id === scenarioIds.northToponym)!
+    const currentToponym = body(end).find((row) => row.data.id === scenarioIds.northToponym)!
+    expect(oldToponym.data.label).not.toEqual(currentToponym.data.label)
+    expect(oldToponym.meta).toEqual(currentToponym.meta)
+    const first = body(start).find((row) => row.data.id === scenarioIds.secondAddress)!
+    const last = body(end).find((row) => row.data.id === scenarioIds.secondAddress)!
+    expect(first.meta.interop.banComputedKey).toBe('clé-recalculée-sans-changement-métier')
+    expect(first.meta).toEqual(last.meta)
   })
   it(`publishes a recalculated key once and retains a created-disabled trace`, () => {
     const second = readFixture('step-3_diff-second')

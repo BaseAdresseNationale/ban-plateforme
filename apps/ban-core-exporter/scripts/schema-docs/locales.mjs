@@ -13,7 +13,7 @@ export const messages = {
     skip: 'Aller au contenu',
     brand: 'Base Adresse Nationale',
     tagline: 'Documentation des exports FULL et DIFF',
-    badge: 'Contrat 0.4 · POC',
+    badge: 'Contrat 0.5 · POC',
     nav: 'Documentation',
     navTitle: 'Les exports BAN',
     sourceNote: 'Référence générée depuis les schémas versionnés.',
@@ -26,7 +26,7 @@ export const messages = {
     markdown: 'Version Markdown',
     help: 'Les références ouvrent la définition ciblée. Les contraintes des blocs allOf se cumulent ; l’obligation d’un champ est indiquée dans le bloc qui la déclare.',
     back: 'Retour en haut',
-    footer: 'Documentation du contrat v0.4',
+    footer: 'Documentation du contrat v0.5',
     credits: 'Génération Node.js · json-schema-static-docs · Styles DSFR locaux',
     language: 'Choisir la langue',
     reference: 'Référence',
@@ -44,7 +44,7 @@ export const messages = {
     anyOf: 'Au moins une alternative',
     generic: 'Contraintes',
     examplesIntro:
-      'Ces données fictives proviennent des fixtures versionnées du contrat v0.4. Les retours à la ligne à l’écran ne modifient pas les lignes du fichier.',
+      'Ces données fictives proviennent des fixtures versionnées du contrat v0.5. Les retours à la ligne à l’écran ne modifient pas les lignes du fichier.',
     download: 'Télécharger le fichier',
   },
   en: {
@@ -60,7 +60,7 @@ export const messages = {
     skip: 'Skip to content',
     brand: 'Base Adresse Nationale',
     tagline: 'FULL and DIFF export documentation',
-    badge: 'Contract 0.4 · POC',
+    badge: 'Contract 0.5 · POC',
     nav: 'Documentation',
     navTitle: 'BAN exports',
     sourceNote: 'Reference generated from the versioned schemas.',
@@ -73,7 +73,7 @@ export const messages = {
     markdown: 'Markdown version',
     help: 'References open the target definition. Constraints in allOf blocks apply together; a field’s required status is shown in the block that declares it.',
     back: 'Back to top',
-    footer: 'Contract v0.4 documentation',
+    footer: 'Contract v0.5 documentation',
     credits: 'Generated with Node.js · json-schema-static-docs · Local DSFR styles',
     language: 'Choose a language',
     reference: 'Reference',
@@ -91,7 +91,7 @@ export const messages = {
     anyOf: 'At least one alternative',
     generic: 'Constraints',
     examplesIntro:
-      'These fictional data come from the versioned v0.4 contract fixtures. Visual line wrapping does not change the lines in the file.',
+      'These fictional data come from the versioned v0.5 contract fixtures. Visual line wrapping does not change the lines in the file.',
     download: 'Download the file',
   },
 }
