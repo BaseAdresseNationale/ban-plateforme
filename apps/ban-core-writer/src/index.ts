@@ -78,4 +78,4 @@ async function main() {
   logger.log('[writer] En écoute sur bal.ready...')
 }
 
-main()
+await main()
