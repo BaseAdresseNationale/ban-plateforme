@@ -42,7 +42,7 @@ const getDebugMode = (forceValue?: number): number => {
   let parsed: any
   if (envDebugMode !== undefined && envDebugMode !== null) {
     const toParsed = Number(envDebugMode)
-    if (!isNaN(toParsed)) {
+    if (!Number.isNaN(toParsed)) {
       parsed = toParsed
     }
   }

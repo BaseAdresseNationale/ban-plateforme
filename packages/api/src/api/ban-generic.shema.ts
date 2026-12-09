@@ -4,7 +4,7 @@ import type { banDistrictSchema } from './district/schema.js'
 // export const pgDateString = z.string().refine((dateStr) => !isNaN(Date.parse(dateStr)), { message: 'Invalid date string' }); // ISO 8601 date string in Postgres format
 export const pgDateString = z
   .date()
-  .refine((dateStr) => !isNaN(dateStr.getTime()), { message: 'Invalid date string' }) // ISO 8601 date string in Postgres format
+  .refine((dateStr) => !Number.isNaN(dateStr.getTime()), { message: 'Invalid date string' }) // ISO 8601 date string in Postgres format
 
 // ----------------
 // Position types
@@ -77,7 +77,7 @@ export const banNumber = z.preprocess((val) => {
         return undefined
       }
       const parsed = parseInt(val, 10)
-      if (!isNaN(parsed)) {
+      if (!Number.isNaN(parsed)) {
         return parsed
       }
       break

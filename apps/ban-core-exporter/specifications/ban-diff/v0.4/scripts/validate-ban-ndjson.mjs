@@ -59,8 +59,7 @@ for (const [offset, row] of body.entries()) {
   const states = diff ? data : [data]
   const idKey = 'id'
   for (const state of states) {
-    if (!state || !state[idKey])
-      throw new Error(`Object does not match type ${type} at line ${line}`)
+    if (!state?.[idKey]) throw new Error(`Object does not match type ${type} at line ${line}`)
     if (!diff && state.status !== 'active')
       throw new Error(`Full state must be active at line ${line}`)
     if (type === 'address' && (!state.districtID || !state.mainToponymID))
