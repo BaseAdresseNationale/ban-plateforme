@@ -28,7 +28,8 @@ url.searchParams.set(
   'options',
   '-c default_transaction_read_only=on -c statement_timeout=30000 -c timezone=UTC',
 )
-dotenv.populate(process.env, env)
+// Node environment entries are strings; dotenv checks key presence before populating.
+dotenv.populate(process.env as Record<string, string>, env)
 process.env.PG_URL = url.toString()
 process.env.PG_DB = target
 process.env.EXPORT_OUTPUT_DIR = path.resolve(output)
@@ -40,7 +41,7 @@ const { diffRequestConfigs } = await import('../src/export/diff/diff-config.ts')
 const requireExporter = createRequire(path.join(root, 'apps/ban-core-exporter/package.json'))
 const { Ajv2020 } = requireExporter('ajv/dist/2020.js')
 const spec = path.join(root, 'apps/ban-core-exporter/specifications/ban-diff/v0.4')
-const results: any[] = []
+const results: ({ name: string; ok: boolean } & Record<string, unknown>)[] = []
 let token = 0
 const base = {
   dataTypes: ['district', 'toponym', 'address'],
@@ -49,11 +50,11 @@ const base = {
   common_toponym_ids: null,
   district_ids: null,
 }
-async function check(name: string, task: () => Promise<any>) {
+async function check(name: string, task: () => Promise<Record<string, unknown>>) {
   try {
     results.push({ name, ok: true, ...(await task()) })
-  } catch (e: any) {
-    results.push({ name, ok: false, error: e.message })
+  } catch (e) {
+    results.push({ name, ok: false, error: e instanceof Error ? e.message : String(e) })
   }
   console.log(JSON.stringify(results.at(-1)))
 }
@@ -66,7 +67,11 @@ try {
   assert.equal(identity.readonly, 'on')
   assert.equal(Number(identity.addresses), target === 'ban_fixture_validation_tmp' ? 0 : 4)
   fs.mkdirSync(output, { mode: 0o700 })
-  const scenarios =
+  type Scenario = [
+    string,
+    { departements?: string[]; dataTypes?: string[]; address_ids?: string[]; before?: boolean },
+  ]
+  const scenarios: Scenario[] =
     target === 'ban_fixture_validation_tmp'
       ? [['empty database', {}]]
       : [
@@ -78,7 +83,7 @@ try {
           ['stable period', {}],
           ['before creation', { before: true }],
         ]
-  for (const [name, extra] of scenarios as [string, any][])
+  for (const [name, extra] of scenarios)
     for (const type of ['full', 'diff'] as const) {
       if (name === 'stable period' && type === 'full') continue
       await check(`${name}/${type}`, async () => {
@@ -147,7 +152,8 @@ try {
       try {
         await assert.rejects(
           generateLocalExportFile(failedToken, type, params),
-          (error: any) => error.code === '42883',
+          (error: unknown) =>
+            !!error && typeof error === 'object' && 'code' in error && error.code === '42883',
         )
         const file = path.join(output, getExportFileName(failedToken, type, params))
         assert.ok(fs.existsSync(file), 'Missing partial file diagnostic')
