@@ -5,6 +5,22 @@ import type { RawEntity } from '../types.js'
 const record = (value: unknown): RawEntity =>
   value !== null && typeof value === 'object' ? (value as RawEntity) : {}
 
+const positionTypes: Record<string, string> = {
+  entrée: 'entrance',
+  bâtiment: 'building',
+  'cage d’escalier': 'staircase identifier',
+  logement: 'unit identifier',
+  'service technique': 'utility service',
+  'délivrance postale': 'postal delivery',
+  parcelle: 'parcel',
+  autre: 'other',
+}
+
+export const objectPositionType = (value: unknown): string => {
+  if (typeof value !== 'string' || value === '') throw new Error('Missing position type')
+  return positionTypes[value] ?? value
+}
+
 const number = (value: unknown): number => {
   if (
     (typeof value !== 'number' && typeof value !== 'string') ||
@@ -65,6 +81,6 @@ export const objectPositions = (value: unknown) =>
         const position = record(item)
         const coordinates = objectCoordinates(position.coordinates ?? position.geometry)
         if (coordinates === null) throw new Error('An address position requires coordinates')
-        return { type: position.type, coordinates }
+        return { type: objectPositionType(position.type), coordinates }
       })
     : []

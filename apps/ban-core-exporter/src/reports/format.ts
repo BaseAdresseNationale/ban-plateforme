@@ -2,6 +2,7 @@ import type { ReportSubmission } from '@ban/shared-lib'
 import { evaluateReport } from '@ban/shared-lib'
 
 import { toBanStandardEntity } from '../export/helpers/ban-standard-formatters.js'
+import { objectPositionType } from '../export/helpers/object-coordinates.js'
 import { objectMetadata } from '../export/helpers/object-metadata.js'
 import type { RawEntity } from '../export/types.js'
 import type { ReportExportRow } from './types.js'
@@ -60,11 +61,15 @@ export const reportExportLine = (
     if (state === null) return null
     const stored = record(metadataEntity)
     const positions = Array.isArray(state.positions)
-      ? state.positions.map((position: RawEntity) => {
+      ? state.positions.map((position: RawEntity, index: number) => {
+          const matches = (item: RawEntity | undefined) =>
+            item !== undefined &&
+            objectPositionType(item.type) === objectPositionType(position.type) &&
+            samePoint(record(position.geometry), record(item.geometry))
           const matching = Array.isArray(stored.positions)
-            ? stored.positions.find((item: RawEntity) =>
-                samePoint(record(position.geometry), record(item.geometry)),
-              )
+            ? matches(stored.positions[index])
+              ? stored.positions[index]
+              : stored.positions.find(matches)
             : undefined
           return { ...position, geometry: restoreProjection(position.geometry, matching?.geometry) }
         })
