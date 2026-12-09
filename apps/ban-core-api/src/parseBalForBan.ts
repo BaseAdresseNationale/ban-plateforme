@@ -24,7 +24,7 @@ export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStre
           // https://stackoverflow.com/questions/1293147/remove-bom-from-string-in-javascript
           return chunk.replace(/^\uFEFF/, '')
         },
-        step: (results, parser) => {
+        step: (results, _parser) => {
           const row = results.data as Record<string, any>
           parsedRows.push({
             __balRowIndex: rowCount, // Add row index to each row
@@ -32,7 +32,7 @@ export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStre
           })
           rowCount++ // Increment row count for each row
         },
-        complete: (result) => {
+        complete: (_result) => {
           console.log(rowCount, 'lignes parsées') // TODO: Only for debug
           if (rowCount === 0) {
             console.error('Aucune ligne parsée. Vérifiez le fichier CSV.')

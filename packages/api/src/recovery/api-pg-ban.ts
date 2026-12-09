@@ -16,6 +16,6 @@ export const writeInPgDb = async (
   await writeAddressesInPgDb(prismaClient, banObjects)
 }
 
-export const getFromPgDb = async (prismaClient: PrismaClient): Promise<void> => {
+export const getFromPgDb = async (_prismaClient: PrismaClient): Promise<void> => {
   // To be implemented
 }
