@@ -47,3 +47,5 @@ export type {
   RabbitMqServiceName,
   RabbitMqSubscriptionConfig,
 } from './types.js'
+
+export type { BalCsvRow, BalMessage, BalRow } from './bal-types.js'
