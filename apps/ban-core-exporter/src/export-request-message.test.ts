@@ -26,7 +26,7 @@ describe('handleExportRequestedMessage', () => {
   it.each(['full', 'diff'] as const)(
     'processes and acknowledges a valid %s request',
     async (exportType) => {
-      const broker = {} as any
+      const broker = { publish: vi.fn() }
       const ack = vi.fn()
       const selection = { departements: ['96'], dataTypes: ['address'] }
       const dates =
@@ -63,7 +63,7 @@ describe('handleExportRequestedMessage', () => {
   it('rejects an unknown request parameter before handling the job', async () => {
     const ack = vi.fn()
     await handleExportRequestedMessage(
-      {} as any,
+      { publish: vi.fn() },
       {
         token: 'test',
         exportType: 'full',
@@ -84,7 +84,7 @@ describe('handleExportRequestedMessage', () => {
   it('rejects oversized selections before processing and does not requeue', async () => {
     const ack = vi.fn()
     await handleExportRequestedMessage(
-      {} as any,
+      { publish: vi.fn() },
       {
         token: 'test',
         exportType: 'full',
@@ -110,7 +110,7 @@ describe('handleExportRequestedMessage', () => {
     const ackOrNack = vi.fn()
     const invalidMessage = { token: 'export-token', exportType: 'invalid' }
 
-    await handleExportRequestedMessage({} as any, invalidMessage, ackOrNack)
+    await handleExportRequestedMessage({ publish: vi.fn() }, invalidMessage, ackOrNack)
 
     expect(mocks.loggerError).toHaveBeenCalledWith(
       '[ban-core-exporter] Message invalide:',
