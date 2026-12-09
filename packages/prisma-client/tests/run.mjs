@@ -26,4 +26,5 @@ run(process.execPath, [
   'tests/diff-metadata.test.mjs',
   'tests/runtime.test.mjs',
   'tests/nullish-diff.test.mjs',
+  'tests/type-contracts.test.mjs',
 ])
