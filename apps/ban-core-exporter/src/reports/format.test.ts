@@ -8,6 +8,36 @@ import { reportExportFixture } from './test-support.js'
 const snapshot = '2026-12-01T02:00:00.000Z'
 
 describe('report export format', () => {
+  it('keeps projected coordinates attached to their position type even when WGS84 coincides', () => {
+    const geometry = { type: 'Point', coordinates: [166, -22] }
+    const positions = ['entrance', 'building'].map((type) => ({ type, geometry }))
+    const line = reportExportLine(
+      reportExportFixture({
+        current: { number: 3, status: 'active', labels: [], positions },
+        metadata_entity: {
+          positions: ['entrée', 'bâtiment'].map((type, index) => ({
+            type,
+            geometry: {
+              ...geometry,
+              legalMapProjection: {
+                system: 'EPSG:3163',
+                coordinates: [400000 + index, 200000 + index],
+              },
+            },
+          })),
+        },
+      }),
+      'full',
+      snapshot,
+    )
+    expect(line.data).toMatchObject({
+      positions: [
+        { type: 'entrance', coordinates: [{ system: 'EPSG:4326' }, { x: 400000, y: 200000 }] },
+        { type: 'building', coordinates: [{ system: 'EPSG:4326' }, { x: 400001, y: 200001 }] },
+      ],
+    })
+  })
+
   it('uses the common object format and current metadata without modifying the importable patch', () => {
     const position = { type: 'entrance', geometry: { type: 'Point', coordinates: [166, -22] } }
     const row = reportExportFixture({

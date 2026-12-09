@@ -36,6 +36,10 @@ describe('publication coordinates', () => {
     expect(published[0].coordinates[1].systemName).toBe('RGNC91-93 / Lambert NC')
     expect(published[1].coordinates).toHaveLength(1)
     expect(objectCoordinates(null)).toBeNull()
+    expect(
+      objectPositions([{ type: 'entrée', geometry: { type: 'Point', coordinates: [2, 48] } }])[0]
+        .type,
+    ).toBe('entrance')
   })
 
   it('rejects partial, out-of-range, duplicate or unidentifiable coordinates', () => {
