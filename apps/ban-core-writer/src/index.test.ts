@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { BalMessage } from '@ban/rabbitmq'
+
+type Handler = (
+  message: unknown,
+  content: BalMessage,
+  ack: (error?: Error) => void,
+) => Promise<void>
+const mocks = vi.hoisted(() => ({
+  on: vi.fn<(event: string, handler: Handler) => void>(),
+  postgres: vi.fn(),
+  mongo: vi.fn(),
+}))
+vi.mock('@ban/config', () => ({
+  env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
+}))
+vi.mock('@ban/api', () => ({
+  getPrismaClient: () => ({}),
+  writeInPgDb: mocks.postgres,
+  writeInMongoDb: mocks.mongo,
+}))
+vi.mock('@ban/tools', () => ({ logger: { info: vi.fn(), log: vi.fn(), error: vi.fn() } }))
+vi.mock('mongodb', () => ({
+  MongoClient: class {
+    async connect() {}
+    db() {
+      return { collection: () => ({}) }
+    }
+  },
+}))
+vi.mock('rascal', () => ({
+  default: {
+    BrokerAsPromised: { create: async () => ({ subscribe: async () => ({ on: mocks.on }) }) },
+  },
+}))
+vi.mock('./rabbitmq.config.js', () => ({
+  rabbitmqConfig: {},
+  subscriptions: { balReady: 'input' },
+}))
+
+const row = {
+  id_ban_commune: 'district',
+  id_ban_toponyme: 'toponym',
+  id_ban_adresse: 'address',
+  voie_nom: 'Voie fictive',
+  numero: '1',
+}
+const content = { id: 'synthetic-bal', rows: [row] }
+
+describe('writer message completion', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    mocks.on.mockReset()
+    mocks.postgres.mockReset().mockResolvedValue(undefined)
+    mocks.mongo.mockReset().mockResolvedValue(undefined)
+  })
+  async function listener() {
+    await import('./index.js')
+    const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
+    assert.ok(callback)
+    return callback
+  }
+  it('acknowledges only after both writes succeed', async () => {
+    const handle = await listener()
+    const ack = vi.fn()
+    await handle({}, content, ack)
+    expect(mocks.postgres).toHaveBeenCalledOnce()
+    expect(mocks.mongo).toHaveBeenCalledOnce()
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+  })
+  it('reports a PostgreSQL failure without acknowledging success or writing MongoDB', async () => {
+    const handle = await listener()
+    const error = new Error('Synthetic PostgreSQL failure')
+    mocks.postgres.mockRejectedValueOnce(error)
+    const ack = vi.fn()
+    await handle({}, content, ack)
+    expect(ack).toHaveBeenCalledExactlyOnceWith(error)
+    expect(mocks.mongo).not.toHaveBeenCalled()
+  })
+  it('reports a MongoDB failure after PostgreSQL succeeds', async () => {
+    const handle = await listener()
+    const error = new Error('Synthetic MongoDB failure')
+    mocks.mongo.mockRejectedValueOnce(error)
+    const ack = vi.fn()
+    await handle({}, content, ack)
+    expect(mocks.postgres).toHaveBeenCalledOnce()
+    expect(ack).toHaveBeenCalledExactlyOnceWith(error)
+  })
+  it('reports invalid labels before attempting persistence', async () => {
+    const handle = await listener()
+    const ack = vi.fn()
+    await handle({}, { ...content, rows: [{ ...row, voie_nom_bre: {} }] }, ack)
+    expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(TypeError))
+    expect(mocks.postgres).not.toHaveBeenCalled()
+    expect(mocks.mongo).not.toHaveBeenCalled()
+  })
+})
