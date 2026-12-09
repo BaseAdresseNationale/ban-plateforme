@@ -5,7 +5,7 @@ Une fixture est un petit flux de données fictives, versionné et déterministe.
 Les fixtures de base sont `ban-standard-full-v0.4.ndjson` et
 `ban-standard-diff-v0.4.ndjson`.
 
-Le FULL illustre notamment une adresse sans libellé propre (`labels: []`).
+Le FULL illustre notamment une adresse sans libellé propre (`label: null, alternativeLabels: []`).
 La fixture complémentaire `ban-standard-created-disabled-v0.4.ndjson` décrit une adresse créée puis
 désactivée dans la même fenêtre : une seule ligne `created`, état final désactivé,
 compteur `created: 1`, sans ligne `disabled` supplémentaire. Une période suivante

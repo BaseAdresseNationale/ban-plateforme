@@ -133,119 +133,144 @@ de tous ses parents dans la seule vue active.
 
 ## Champs communs
 
-| Clé BAN | Équivalent conseillé pour un Standard-FR-CNIG | Type | Obligatoire | Règle |
-| --- | --- | --- | --- | --- |
-| `labels` | `libelles` | object[] | oui | tableau ; vide autorisé pour une adresse, non vide pour commune/toponyme |
-| `labels[].value` | `libelles[].valeur` | string | oui | non vide |
-| `labels[].isoCode` | `libelles[].codeIso` | string | oui | ISO 639-3 minuscule |
-| `status` | `statut` | string | oui | `active` ou `disabled` |
-| `updatedAt` | `dateDerniereMiseAJour` | datetime | oui | date de dernière modification métier |
-| `integratedAt` | `dateIntegrationBAN` | datetime/null | oui | première intégration BAN explicitement fournie ; `null` si inconnue, aucun repli sur une date de révision BAL |
-| `meta.insee.cog` | `metadonnees.insee.code` | string | oui | code INSEE courant |
-| `meta.source` | `metadonnees.source` | string | oui | une source ; `assemblage` pour une composition |
-| `meta.interop.balProvidedKey` | `metadonnees.interop.cleFournieBAL` | string | non | clé BAL |
-| `meta.interop.banComputedKey` | `metadonnees.interop.cleCalculeeBAN` | string | non | clé calculée BAN |
-| `meta.interop.legacyCsvId` | `metadonnees.interop.idCsvHistorique` | string | non | identifiant CSV historique |
+| Clé BAN dans chaque état | Type | Règle |
+| --- | --- | --- |
+| `id` | uuid | Identifiant stable de l'objet |
+| `label` | label/null | Premier libellé renseigné ; `null` autorisé uniquement pour une adresse sans libellé propre |
+| `alternativeLabels` | label[] | Autres libellés, dans leur ordre d'origine ; `[]` si absents |
+| `label.value`, `alternativeLabels[].value` | string | Valeur non vide |
+| `label.isoCode`, `alternativeLabels[].isoCode` | string | ISO 639-3 minuscule |
+| `status` | string | `active` ou `disabled` |
+| `updatedAt` | datetime/null | Dernière modification fournie ; ne déclenche pas seule un DIFF |
+| `integratedAt` | datetime/null | Première intégration explicitement fournie ; `null` si inconnue, sans repli sur une révision BAL |
+| `meta.insee.cog` | string | Code INSEE associé à cet état métier |
+| `meta.source` | string | Provenance associée à cet état ; règles de source inchangées |
 
-Toutes les métadonnées métier sont dans l'objet, jamais dans l'enveloppe. Le recalcul isolé d'une clé calculée ne produit pas de DIFF.
+Un `label` contient `value` et `isoCode`. Les entrées dont `value` est absent,
+`null` ou vide sont omises avant de séparer le premier libellé des alternatives.
+Aucune traduction, réorganisation ni déduplication n'est effectuée. Aucun libellé
+d'adresse n'est fabriqué depuis son numéro ou le nom du toponyme. Une commune ou
+un toponyme sans libellé renseigné provoque une erreur explicite. Ces règles
+s'appliquent aux FULL, aux deux états d'un DIFF et aux projections des signalements.
 
-### Changements techniques et déclenchement d'un `updated`
+## Métadonnées courantes de ligne
 
-La comparaison des états exportés ignore la clé calculée BAN
-(`meta.interop.banComputedKey`) et la date
-de dernière modification (`updatedAt`). Un changement
-de configuration de commune n'est pas publié et ne déclenche pas, à lui seul,
-un événement métier, même s'il entraîne une nouvelle date de modification.
-Une date modifiée seule n'est donc pas une preuve de changement métier.
+Chaque ligne objet porte un unique `meta`, à côté de `data`, en FULL comme en DIFF.
+Ce bloc ne contient aucun avant/après. Seuls `source` et `insee` restent dans le
+`meta` des états métier ; `interop` et les enrichissements ci-dessous appartiennent
+au `meta` de ligne.
 
-Ces exclusions concernent uniquement la décision d'émettre un `updated`.
-Les événements `created` et `disabled` ne sont pas supprimés par cette
-comparaison. Si un vrai changement accompagne le recalcul ou la configuration,
-les deux états complets sont publiés avec leurs dates et clés respectives.
-La clé BAL fournie, l'identifiant CSV historique, la provenance, le statut,
-les libellés, les références et la géométrie ne sont pas exclus de la comparaison.
+| Métadonnée | Objets | Type et règle |
+| --- | --- | --- |
+| `meta.labelAFNOR` | Tous | Normalisation du libellé principal courant ; `null` si absent |
+| `meta.interop.balProvidedKey` | Tous | Clé BAL fournie, facultative |
+| `meta.interop.banComputedKey` | Tous | Clé BAN calculée, facultative |
+| `meta.interop.legacyCsvId` | Tous | Identifiant CSV historique, facultatif |
+| `meta.cadastreParcelIds` | Adresse | Tableau des identifiants parcellaires fournis, vide si inconnus |
+| `meta.postalRouting` | Adresse | Tableau de couples `{ postalCode, routingLabel }`, vide si inconnus |
 
-Un consommateur DIFF peut conserver une ancienne clé calculée ou date lorsqu'un
-changement purement technique a été ignoré. La cohérence avec le FULL porte alors
-sur les objets actifs et leur contenu métier, pas sur l'égalité de ces champs
-techniques ni sur une égalité octet par octet. Un FULL ou le prochain changement
-métier apporte leur valeur courante. La sélection SQL reste temporelle ; cette
-règle de non-émission s'applique après conversion, avant les compteurs de clôture.
+`routingLabel` vaut `null` si le libellé d'acheminement du code concerné n'est pas
+connu. Ne pas associer un libellé unique à plusieurs codes sans correspondance
+explicite. `postalCodes` reste une donnée de chaque état métier ; les couples
+courants peuvent donc différer des codes d'un état historique.
 
-À la sérialisation, les entrées de libellés dont `value` est absent, `null` ou
-une chaîne vide sont omises. Les autres langues et leur
-ordre sont conservés, sans traduction automatique ni remplacement par le français.
-Le libellé propre d'une adresse est facultatif : si aucun libellé renseigné ne
-subsiste, `labels` vaut `[]`. Aucun libellé n'est construit depuis
-le nom du toponyme ou le numéro. Chaque entrée présente doit avoir une valeur
-non vide et un code de langue valide. Pour une commune ou un toponyme, aucun
-libellé renseigné reste une erreur explicite ; l'objet n'est pas ignoré.
-Cette règle ne modifie pas les données en base ni les versions historiques.
-Elle s'applique aussi aux états avant/après d'un DIFF.
+Ces métadonnées sont lues dans les tables courantes, dans un snapshot de lecture
+cohérent ouvert pendant la génération. Elles ne sont pas recherchées à `at` ni à
+`to` dans les tables historiques. Un export historique régénéré peut donc fournir
+d'autres enrichissements. `labelAFNOR` peut correspondre à un libellé plus récent
+que celui de `data`. La normalisation utilise les règles verrouillées dans le
+dépôt, avec la longueur par défaut de 32 caractères et sans les tirets des clés
+de ciblage. Une ligne courante absente produit des enrichissements inconnus,
+sans reprise silencieuse de métadonnées historiques.
+
+Cette politique de publication ne change pas l'historisation en base. Sa séparation
+physique fera l'objet d'un chantier distinct ; aucune purge historique n'est incluse.
+
+### Déclenchement d'un `updated`
+
+La sélection SQL reste temporelle : les seules modifications intervenues dans
+`[from,to)` sont candidates. La comparaison ignore `updatedAt` et la configuration
+de commune, mais conserve les changements des enrichissements publiés, y compris
+une clé calculée seule. Un tel événement porte une fois les métadonnées courantes ;
+ses deux états métier peuvent être identiques. Les changements intermédiaires
+revenus à la même valeur sont consolidés comme les autres changements.
+
+Les coordonnées sont comparées après arrondi de publication pour éviter un DIFF
+sans différence visible. `created` et `disabled` ne sont pas supprimés par cette
+comparaison. Les compteurs portent seulement sur les lignes effectivement émises.
+Une modification après `to` ne crée pas d'événement dans cette fenêtre, mais sa
+valeur courante peut enrichir une ligne sélectionnée pour un autre changement.
+
+## Coordonnées et référentiels
+
+Une représentation de coordonnées est `{ system, systemName, x, y }` : identifiant
+EPSG, nom usuel lisible, abscisse et ordonnée numériques. Le tableau commence
+obligatoirement par WGS84 (`EPSG:4326`, longitude `x`, latitude `y`), puis contient
+les projections fournies. Un référentiel apparaît au plus une fois par tableau.
+
+Les degrés sont arrondis à sept décimales et les mètres à deux. Les zéros finaux
+ne sont pas imposés aux nombres JSON. La précision stockée n'est pas modifiée.
+Les coordonnées projetées proviennent des champs BAL `x` et `y` ; aucune conversion
+depuis WGS84 ni coordonnée fictive n'est produite. Une paire incomplète ou un
+référentiel non identifié reste une erreur explicite.
+
+La convention BAL métropolitaine est `EPSG:2154` / `Lambert-93` ; celle de
+Nouvelle-Calédonie est `EPSG:3163` / `RGNC91-93 / Lambert NC`. Un référentiel
+explicitement fourni via `ban_enrich_coordinate_system` prime sur ces conventions,
+notamment pour `EPSG:10314` / `RGNC15 / Lambert NC15`. Pour les autres territoires,
+l'ingestion exige ce champ explicite, car plusieurs réalisations peuvent coexister.
+Les références acceptées et leurs noms sont définis par le schéma `coordinate`.
+Une réalisation géodésique n'est jamais mise à niveau par simple réétiquetage.
+
+Les anciennes données ne disposant pas de projection stockée conservent uniquement
+WGS84 à l'export. Le correctif d'ingestion préserve les projections lors des futurs
+imports ; il ne restaure pas rétroactivement des coordonnées perdues.
 
 ## District / commune
 
-| Clé BAN | Équivalent conseillé pour un Standard-FR-CNIG | Type | Obligatoire | Règle |
-| --- | --- | --- | --- | --- |
-| `id` | `idCommune` | uuid | oui | identifiant propre du district |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | non | lien BAN historique |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | non | code INSEE historique |
-
-`config` est interdit.
+Le district porte les champs communs et, lorsqu'ils sont connus,
+`historicalDistrictID` et `historicalInseeCode`. `config` est interdit à la publication.
 
 ## Toponyme / odonyme
 
-| Clé BAN | Équivalent conseillé pour un Standard-FR-CNIG | Type | Obligatoire | Règle |
-| --- | --- | --- | --- | --- |
-| `id` | `idOdonyme` | uuid | oui | identifiant propre du toponyme |
-| `districtID` | `idCommune` | uuid | oui | référence district |
-| `geometry` | `geometrie` | Point/null | oui | `null` si la géométrie est absente |
-| `geometry.type` | `geometrie.type` | string | si géométrie non nulle | `Point` |
-| `geometry.coordinates` | `geometrie.coordonnees` | number[2] | si géométrie non nulle | WGS84 `[longitude, latitude]` |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | non | lien historique |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | non | code historique |
-
-L'absence de géométrie d'un toponyme est acceptée pour assurer la compatibilité
-avec les données historiques ; elle est représentée par `geometry: null`, sans omettre le champ. Ce n'est pas une recommandation pour
-les nouvelles données. L'export conserve l'objet sans fabriquer de coordonnées.
-Une géométrie renseignée DOIT être un `Point` WGS84 valide. Cette tolérance
-s'applique aux FULL et à tous les états d'un DIFF, mais pas aux positions d'adresse.
+Le toponyme porte les champs communs, `districtID` et `coordinates` : tableau de
+représentations ou `null` si sa position historique est inconnue. Ce champ reste
+présent même à `null`. Il peut aussi porter les références historiques de commune.
+Le champ de sortie `geometry` est remplacé par `coordinates` ; aucun objet GeoJSON
+n'est détourné pour y introduire des coordonnées projetées.
 
 ## Adresse
 
-| Clé BAN | Équivalent conseillé pour un Standard-FR-CNIG | Type | Obligatoire | Règle |
-| --- | --- | --- | --- | --- |
-| `id` | `idAdresse` | uuid | oui | identifiant propre de l'adresse |
-| `districtID` | `idCommune` | uuid | oui | référence district |
-| `mainToponymID` | `idOdonyme` | uuid | oui | référence toponyme principal |
-| `secondaryToponymIDs` | `idsOdonymesComplementaires` | uuid[] | oui | tableau, vide si aucun |
-| `number` | `numero` | integer | non | supérieur ou égal à `0` ; voir la note de compatibilité ci-dessous |
-| `suffix` | `indiceRepetition` | string | non | non vide |
-| `certified` | `certification` | boolean | oui | certification |
-| `positions` | `positions` | object[] | oui | non vide ; premier élément principal |
-| `positions[].type` | `positions[].type` | string | oui | vocabulaire BAN anglais, ex. `entrance` |
-| `positions[].geometry.type` | `positions[].geometrie.type` | string | oui | `Point` |
-| `positions[].geometry.coordinates` | `positions[].geometrie.coordonnees` | number[2] | oui | WGS84 `[longitude, latitude]` |
-| `postalCodes` | `codesPostaux` | string[] | oui | tableau, vide si inconnu |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | non | lien historique |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | non | code historique |
+| Clé | Règle |
+| --- | --- |
+| `districtID` | UUID de la commune |
+| `mainToponymID` | UUID du toponyme principal, obligatoire |
+| `secondaryToponymIDs` | Tableau d'UUID, vide si aucun |
+| `number` | Facultatif ; entier supérieur ou égal à zéro, omis si absent |
+| `suffix` | Facultatif ; non vide, omis si absent, null ou vide à la source |
+| `certified` | Booléen de certification communale |
+| `positions` | Tableau non vide ; première position principale |
+| `positions[].type` | Type de position BAN, par exemple `entrance` |
+| `positions[].coordinates` | Tableau de référentiels de cette position ; WGS84 obligatoire |
+| `postalCodes` | Tableau de chaînes, vide si inconnu ; conservé dans chaque état |
+| `historicalDistrictID`, `historicalInseeCode` | Références historiques facultatives |
 
-Le numéro d'adresse est facultatif : une adresse sans numéro omet `number`, sans lui substituer `0` ou `null`. Lorsqu'il est présent, ce champ
-DOIT être un entier supérieur ou égal à `0` ; les nombres négatifs sont interdits.
-La valeur `0` est acceptée uniquement pour la compatibilité avec les données
-historiques et ne devrait pas être fournie dans de nouvelles données. Elle
-pourra être interdite dans une version ultérieure ; aucune interdiction n'est
-en vigueur en v0.4. Ces règles s'appliquent aux FULL et à tous les états d'un DIFF.
+Les représentations d'un même point restent dans sa position ; elles ne créent
+pas de positions supplémentaires. Une position d'adresse ne peut avoir de
+coordonnées nulles. Le numéro zéro est une tolérance historique, déconseillée pour
+les nouvelles données ; les valeurs négatives et non entières sont interdites.
 
 ## Contraintes et fixtures
 
-Les références suivent les règles de vue active et de traces désactivées ci-dessus. Un FULL ne contient que `active`; un `created` porte `active` ou `disabled`, et un événement `disabled` porte `disabled`. Les clés de ciblage et les changements de configuration sont interdits. Une fusion/absorption est décomposée en événements existants.
+Les règles de vue active et de traces désactivées ci-dessus restent applicables.
+Un FULL contient uniquement des objets actifs. Une fusion conserve les événements
+existants et leur ordre de dépendances. Les clés de ciblage et la configuration
+ne sont pas publiées.
 
-La livraison v0.4 DOIT fournir et valider : un FULL fictif, les trois événements, deux DIFF consécutifs, une fusion, une commune historique, une adresse sans numéro/suffixe, un toponyme secondaire et un recalcul de clé sans événement.
-
-Le [scénario administratif versionné](../fixtures/administrative/README.md)
-illustre ces cas avec trois FULL et deux DIFF successifs.
-Les tests de contrat reconstruisent la vue active finale et vérifient références,
-ordre, états et compteurs. Il s'agit d'une qualification hors base de la
-sérialisation et de l'application du flux, pas d'une validation d'une mutation
-administrative réelle ou des fonctions SQL d'historisation.
+Les fixtures comprennent un FULL fictif, les trois événements, deux DIFF successifs,
+une fusion, une commune historique, une adresse sans numéro/suffixe, un toponyme
+secondaire et une mise à jour des seules métadonnées. Le
+[scénario administratif](../fixtures/administrative/README.md) reconstruit la vue
+active et contrôle les références, les états, l'ordre et les compteurs. Une
+qualification PostgreSQL dédiée vérifie les états historiques et les enrichissements
+courants des trois types ainsi que leur projection dans les signalements.

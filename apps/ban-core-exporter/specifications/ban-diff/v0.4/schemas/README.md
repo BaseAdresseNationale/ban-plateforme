@@ -32,14 +32,16 @@ Les deux schémas publics appliquent les règles suivantes :
   et doit être un entier ≥ 0 s'il est présent. `0` reste accepté pour les données
   historiques, mais ne devrait pas être fourni dans les nouvelles données ;
   il pourra être interdit dans une version ultérieure.
-- La géométrie d'un toponyme (`geometry`) reste un champ obligatoire,
-  mais peut valoir `null` en l'absence de géométrie historique. Une géométrie
-  renseignée doit être un `Point` WGS84 valide. Cette tolérance ne s'étend pas
-  aux positions d'adresse, dont la géométrie doit être renseignée.
+- Les coordonnées d'un toponyme (`coordinates`) sont obligatoires, avec `null`
+  autorisé pour une position historique inconnue. Les positions d'adresse exigent
+  un tableau renseigné, commençant par WGS84.
+- `label` contient le libellé principal et sa langue ; `alternativeLabels` contient
+  les autres. Une adresse sans libellé porte `label: null`.
+- `data.meta` garde uniquement `source` et `insee`. Le `meta` de ligne contient
+  une fois les enrichissements courants, dont interopérabilité et AFNOR.
 
-Ces règles concernent les FULL ainsi que chaque état avant/après d'un DIFF.
-
-Un Point renseigné exige exactement deux coordonnées, longitude puis latitude,
-avec les bornes WGS84. Un tableau vide, un seul nombre ou un troisième nombre
-ne sont pas acceptés. `integratedAt` porte la première intégration explicitement
-fournie, ou `null` si elle est inconnue.
+Une représentation de coordonnées contient `system`, `systemName`, `x` et `y`.
+Les bornes WGS84 et la correspondance identifiant/nom sont validées par les schémas.
+Le validateur de flux contrôle aussi l'unicité des référentiels et la précision :
+sept décimales en degrés, deux en mètres. Aucun arrondi ne modifie les valeurs stockées.
+`integratedAt` reste la première intégration explicitement fournie, ou `null` si inconnue.

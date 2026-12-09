@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
 import { annotation, languages, messages, t, validateAnnotations } from './locales.mjs'
 import { render } from './site.mjs'
 
@@ -27,26 +28,23 @@ function block(html, pointer) {
 }
 
 test('la référence conserve les contraintes sensibles du contrat BAN', async () => {
-  const coordinates = block(definitions, '/$defs/point/properties/coordinates')
+  const coordinates = block(definitions, '/$defs/coordinate/properties/x')
   assert.match(coordinates, /Obligatoire dans cet objet/)
-  assert.match(coordinates, /<code>items<\/code>[\s\S]*?<code>false<\/code>/)
   assert.match(
-    block(definitions, '/$defs/point/properties/coordinates/prefixItems/0'),
-    /<code>-180<\/code>/,
+    block(definitions, '/$defs/coordinate'),
+    /<code>additionalProperties<\/code>[\s\S]*?<code>false<\/code>/,
   )
-  assert.match(
-    block(definitions, '/$defs/point/properties/coordinates/prefixItems/1'),
-    /<code>90<\/code>/,
-  )
+  assert.match(block(definitions, '/$defs/coordinate/oneOf/0/properties/x'), /<code>-180<\/code>/)
+  assert.match(block(definitions, '/$defs/coordinate/oneOf/0/properties/y'), /<code>90<\/code>/)
   const number = block(definitions, '/$defs/address/allOf/1/properties/number')
   assert.match(number, /Non exigé par ce bloc/)
   assert.match(number, /<code>minimum<\/code>[\s\S]*?<code>0<\/code>/)
   assert.match(
-    block(definitions, '/$defs/toponym/allOf/1/properties/geometry'),
+    block(definitions, '/$defs/toponym/allOf/1/properties/coordinates'),
     /Obligatoire dans cet objet/,
   )
   assert.match(
-    block(definitions, '/$defs/toponym/allOf/1/properties/geometry/anyOf/1'),
+    block(definitions, '/$defs/toponym/allOf/1/properties/coordinates/anyOf/1'),
     /&quot;null&quot;/,
   )
   assert.match(
@@ -134,7 +132,7 @@ test('les deux langues couvrent les annotations, sans repli silencieux', async (
       )
     }
   }
-  assert.equal(count, 154)
+  assert.equal(count, 216)
   assert.throws(
     () => annotation({ description: 'English' }, 'description', 'fr'),
     /Missing fr translation/,

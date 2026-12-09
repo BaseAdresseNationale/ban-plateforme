@@ -11,12 +11,12 @@
   },
   {
     "source": "../../specifications/ban-diff/v0.4/specifications/SPECIFICATION_BAN_DIFF_V0.4.md",
-    "sha256": "6ac7f3cc80740b5d15ad96020e6d0256dfa11841ecc8ad9d5d2c039376f9156b",
+    "sha256": "41c1fdfe027375142f7144914e8f77bf9281cbc0e86e24b72e41da97401e4448",
     "translation": "content/en/specification.md"
   },
   {
     "source": "../../specifications/ban-diff/v0.4/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md",
-    "sha256": "df62d68ec6f542446aba554f8b1cbfcfb75eb2b3c861ab3b9cea19e1094e7bdc",
+    "sha256": "7d3b886c960d6788f8d51d192eaf26ed2f288ce214ced55e77c30565bfdffa2d",
     "translation": "content/en/correspondances.md"
   }
 ]
