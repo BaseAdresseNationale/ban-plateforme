@@ -1,19 +1,13 @@
 import type { BalRow } from '@ban/rabbitmq'
 
+import { balGeometry } from './bal-geometry.js'
+
 type Label = {
   isoCode: string
   value: string
 }
 
-type Position = {
-  type: string
-  geometry: {
-    type: string
-    system: string
-    coordinates: (number | string | undefined)[]
-    legalMapProjection: { system: string; coordinates: (number | string | undefined)[] }
-  }
-}
+type Position = { type: string; geometry: ReturnType<typeof balGeometry> }
 
 type BalEntity = Record<string, unknown> & {
   id: string
@@ -47,15 +41,7 @@ const getItemPositions = (item: { positions?: Position[] } | undefined, row: Bal
   const position = item?.positions || []
   position.push({
     type: row.position || 'unknown', // TODO : Convert position name to a standard type if needed
-    geometry: {
-      type: 'Point',
-      system: 'WGS84',
-      coordinates: [row.long, row.lat],
-      legalMapProjection: {
-        system: 'Lambert-93', // TODO: Replace with actual projection if available
-        coordinates: [row.x, row.y],
-      },
-    },
+    geometry: balGeometry(row),
   })
   return position
 }
@@ -71,7 +57,6 @@ export const getBanObjectsFromBalRows = (
 
   const standardizeLabel = (label: string) => {
     const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
-    console.log(string_norm)
 
     return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
   }
@@ -145,11 +130,8 @@ export const getBanObjectsFromBalRows = (
         districtID: rowIds.idDistrict,
         district: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('voie_nom') || [],
-        // certified: row.certification_commune !== undefined && [1, '1', 'oui', 'true', true].includes(row.certification_commune), // TODO: Add certified field if available
-        geometry: {
-          type: 'Point',
-          coordinates: [row.long, row.lat],
-        },
+        // certified: [1, '1', 'oui', 'true', true].includes(row.certification_commune), // TODO: Add certified field if available
+        geometry: balGeometry(row),
         meta: {
           ban: {
             category: row.ban_categorie || 'voie',
