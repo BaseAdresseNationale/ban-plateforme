@@ -23,5 +23,6 @@ describe('coordinate reference identification', () => {
     expect(() => balCoordinateSystem('98701')).toThrow('explicit')
     expect(() => balCoordinateSystem('97101')).toThrow('explicit')
     expect(() => coordinateSystem('Lambert84')).toThrow('Unrecognized')
+    expect(() => balCoordinateSystem('98801', 'EPSG:4326')).toThrow('projected')
   })
 })

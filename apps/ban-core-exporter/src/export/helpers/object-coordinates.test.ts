@@ -56,5 +56,12 @@ describe('publication coordinates', () => {
     ).toThrow()
     const point = { system: 'EPSG:4326', x: 2, y: 48 }
     expect(() => objectCoordinates([point, point])).toThrow('Duplicate')
+    expect(() =>
+      objectCoordinates({
+        type: 'Point',
+        coordinates: [2, 48],
+        legalMapProjection: { system: 'WGS84', coordinates: [2, 48] },
+      }),
+    ).toThrow('Duplicate')
   })
 })

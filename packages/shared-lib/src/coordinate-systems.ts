@@ -24,6 +24,7 @@ const systems: Record<string, string> = {
 
 /** Used by BAL ingestion and the two publication streams. No coordinate transformation. */
 export const coordinateSystem = (value: string): CoordinateSystem => {
+  if (typeof value !== 'string') throw new Error('Unrecognized coordinate reference system')
   const system = Object.keys(systems).find(
     (code) => code === value.toUpperCase() || systems[code] === value,
   )
@@ -33,7 +34,12 @@ export const coordinateSystem = (value: string): CoordinateSystem => {
 
 /** BAL convention when no explicit reference is supplied; never infer a datum upgrade. */
 export const balCoordinateSystem = (cog: string, declared?: string): CoordinateSystem => {
-  if (declared) return coordinateSystem(declared)
+  if (declared) {
+    const reference = coordinateSystem(declared)
+    if (reference.system === 'EPSG:4326')
+      throw new Error('Expected a projected coordinate reference')
+    return reference
+  }
   if (cog.startsWith('988')) return coordinateSystem('EPSG:3163')
   if (/^(?:[0-8][0-9]|9[0-6]|2[AB])[0-9]{3}$/.test(cog)) {
     return coordinateSystem('EPSG:2154')
