@@ -97,7 +97,26 @@ async function main() {
       else if (!existing.timeout) {
         existing.timeout = setTimeout(() => {
           console.warn(`[merger] timeout pour ${balId}, publication partielle`)
-          publishReady()
+          void publishReady().catch((error: unknown) => {
+            // Seuls les codes de transport connus sont journalisés, sans données brutes.
+            const knownCodes = [
+              'EAI_AGAIN',
+              'ECONNREFUSED',
+              'ECONNRESET',
+              'ENOTFOUND',
+              'EPIPE',
+              'ETIMEDOUT',
+            ]
+            const code =
+              error instanceof Error &&
+              'code' in error &&
+              typeof error.code === 'string' &&
+              knownCodes.includes(error.code)
+                ? error.code
+                : 'UNKNOWN'
+            console.error('[merger] Échec de publication partielle', { code })
+            process.exit(1)
+          })
         }, timeoutMs)
       }
 
@@ -111,4 +130,4 @@ async function main() {
   console.log('[merger] En écoute...')
 }
 
-main()
+await main()
