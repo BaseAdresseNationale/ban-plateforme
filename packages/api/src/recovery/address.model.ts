@@ -1,16 +1,18 @@
 import { z } from 'zod'
+
 import { getUUIDv4 } from '@ban/tools'
 
 import {
-  label,
+  banGeometrySchema,
   banID,
   banNumber,
-  pgDateString,
-  metaCadastreSchema,
+  jsonValueSchema,
+  label,
   metaBalSchema,
+  metaCadastreSchema,
   metaIdfixSchema,
+  pgDateString,
   typePositionsSchema,
-  banGeometrySchema,
 } from '../api/ban-generic.shema.js'
 import { banCommonToponymSchema } from './commonToponym.model.js'
 import { banDistrictSchema } from './district.model.js'
@@ -24,11 +26,13 @@ const positionSchema = z.object({
   geometry: banGeometrySchema,
 })
 
-const metaSchema = z.object({
-  cadastre: metaCadastreSchema.optional(),
-  bal: metaBalSchema.optional(),
-  idfix: metaIdfixSchema.optional(),
-})
+const metaSchema = z
+  .object({
+    cadastre: metaCadastreSchema.optional(),
+    bal: metaBalSchema.optional(),
+    idfix: metaIdfixSchema.optional(),
+  })
+  .catchall(jsonValueSchema)
 
 const genericAddressSchema = z.object({
   id: banID.default(getUUIDv4),
