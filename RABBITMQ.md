@@ -57,6 +57,21 @@ Dans BAN Platform, chaque microservice déclare localement ce qu’il publie et 
 
 Les microservices importent ces primitives et assemblent leur configuration Rascal locale avec des objets TypeScript explicites et de simples spreads.
 
+## Types des messages BAL
+
+Les [types partagés](packages/rabbitmq/src/bal-types.ts) décrivent les données
+consommées par le parser, les enrichisseurs, le merger et le writer :
+
+- `BalCsvRow` : cellules textuelles, avec les listes de champs supplémentaires
+  produites par Papa Parse lorsque les lignes dépassent les en-têtes ;
+- `BalRow` : champs connus d’une ligne et enrichissements supplémentaires de
+  type `unknown`, à vérifier avant de les utiliser ;
+- `BalMessage` : identifiant `id`, lignes `rows` et métadonnées facultatives `meta`.
+
+Ces types vérifient les échanges à la compilation. Ils ne valident pas à eux
+seuls un message reçu : les contrôles d’entrée et les schémas de persistance
+restent nécessaires.
+
 ## Exchanges
 
 Les exchanges partagés sont :

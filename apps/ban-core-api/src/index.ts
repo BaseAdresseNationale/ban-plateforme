@@ -5,6 +5,7 @@ import rascal, { type BrokerAsPromised } from 'rascal'
 import express from 'express'
 import multer from 'multer'
 
+import type { BalRow } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
 import { parseBalForBan } from './parseBalForBan.js'
@@ -24,7 +25,7 @@ app.use(express.json({ limit: '20mb' }))
 
 const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`
 
-const createParsedBalMessage = (rows: any[]) => ({
+const createParsedBalMessage = (rows: BalRow[]) => ({
   id: createBalId(),
   rows,
 })

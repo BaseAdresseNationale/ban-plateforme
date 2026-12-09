@@ -1,14 +1,16 @@
 import Papa from 'papaparse'
 
+import type { BalCsvRow, BalRow } from '@ban/rabbitmq'
+
 export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStream | string) {
-  const parsedRows: any[] = []
+  const parsedRows: BalRow[] = []
   let rowCount = 0
 
   try {
     // TODO : Check if fileStreamOrCsvContent is a BAN file or a CSV BAN availablecontent
 
     await new Promise<void>((resolve, reject) => {
-      Papa.parse(fileStreamOrCsvContent, {
+      Papa.parse<BalCsvRow>(fileStreamOrCsvContent, {
         worker: true,
         header: true,
         delimiter: ';',
@@ -25,7 +27,7 @@ export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStre
           return chunk.replace(/^\uFEFF/, '')
         },
         step: (results, _parser) => {
-          const row = results.data as Record<string, any>
+          const row = results.data
           parsedRows.push({
             __balRowIndex: rowCount, // Add row index to each row
             ...row,
