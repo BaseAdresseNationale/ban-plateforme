@@ -6,7 +6,7 @@ import type { DataExportRequestMessage } from './export/types.js'
 import { handleExportRequest } from './handleExportRequest.js'
 import { markExportError } from './export/status.js'
 
-type Broker = Awaited<ReturnType<typeof BrokerAsPromised.create>>
+type Broker = Pick<Awaited<ReturnType<typeof BrokerAsPromised.create>>, 'publish'>
 type AckOrNack = (error?: Error) => void
 
 const isExportRequestedMessage = (content: unknown): content is DataExportRequestMessage => {
