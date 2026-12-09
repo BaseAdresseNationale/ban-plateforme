@@ -20,6 +20,17 @@ const address = {
 const toponym = { ...address, labels: [{ isoCode: 'fra', value: 'Rue des Lilas' }], geometry: null }
 
 describe('ban-standard business serialization', () => {
+  it('does not expose object identifiers in conversion errors', () => {
+    try {
+      toBanStandardEntity({ type: 'district' }, { id, labels: [] })
+      expect.fail('Expected a missing-label error')
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toBe('No populated label for district')
+      expect((error as Error).message).not.toContain(id)
+    }
+  })
+
   it.each(['district', 'toponym', 'address'] as const)(
     'uses the envelope INSEE fallback for %s',
     (type) => {
