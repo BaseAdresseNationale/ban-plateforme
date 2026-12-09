@@ -205,22 +205,22 @@ describe('v0.4 effective request metadata', () => {
     it.each([false, true])(`${type} validates request with filters=%s`, (filters) => {
       const row = make(filters)
       expect(validate(row), ajv.errorsText(validate.errors)).toBe(true)
-      const meta = row['meta']
-      const request = meta['request']
+      const meta = row.meta
+      const request = meta.request
       expect(request[type === 'full' ? 'at' : 'from']).toBe(from)
       expect(meta).not.toHaveProperty('departments')
-      expect(request['addressIds']).toEqual(filters ? [id] : undefined)
+      expect(request.addressIds).toEqual(filters ? [id] : undefined)
     })
     it(`${type} rejects invalid UUIDs and unknown properties`, () => {
       const row = make(true)
-      const request = row['meta']['request']
-      request['addressIds'] = ['not-a-uuid']
+      const request = row.meta.request
+      request.addressIds = ['not-a-uuid']
       expect(validate(row)).toBe(false)
-      request['addressIds'] = [id]
+      request.addressIds = [id]
       request.secret = 'not-allowed'
       expect(validate(row)).toBe(false)
       delete request.secret
-      delete row['meta']['request']
+      delete row.meta.request
       expect(validate(row)).toBe(false)
     })
   }

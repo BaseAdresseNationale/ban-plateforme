@@ -123,10 +123,10 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
     const first = readFixture('step-1_diff-first'),
       second = readFixture('step-3_diff-second')
     const request = (rows: FixtureLine[]) => required(rows[0].meta).request
-    expect(request(first)['to']).toBe(request(second)['from'])
-    expect(request(first)['from']).toBe(request(start)['at'])
-    expect(request(first)['to']).toBe(request(middle)['at'])
-    expect(request(second)['to']).toBe(request(end)['at'])
+    expect(request(first).to).toBe(request(second).from)
+    expect(request(first).from).toBe(request(start).at)
+    expect(request(first).to).toBe(request(middle).at)
+    expect(request(second).to).toBe(request(end).at)
     const registry = fromFull(start)
     checkActiveReferences(registry)
     applyDiff(registry, first)
@@ -163,7 +163,7 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
       body(readFixture('step-4_full-end')).map((row) => idOf(row.type, stateOf(row))),
     ).not.toContain(scenarioIds.transientAddress)
     const counts = required(required(second.at(-1)).meta).stats
-    expect(counts['address']).toEqual({ count: 4, created: 2, updated: 1, disabled: 1 })
+    expect(counts.address).toEqual({ count: 4, created: 2, updated: 1, disabled: 1 })
   })
   it(`rejects reversed windows, a duplicate creation and mismatched before/after IDs in the test consumer`, () => {
     const first = readFixture('step-1_diff-first'),
@@ -178,7 +178,7 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
     const updated = required(
       body(invalid).find((row) => (row.event ?? row.evenement) === 'updated'),
     )
-    diffStateOf(updated)[1]['id'] = scenarioIds.transientAddress
+    diffStateOf(updated)[1].id = scenarioIds.transientAddress
     expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), invalid)).toThrow(
       'Before/after UUID mismatch',
     )
