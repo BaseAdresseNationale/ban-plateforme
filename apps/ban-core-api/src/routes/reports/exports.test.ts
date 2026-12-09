@@ -26,8 +26,8 @@ const { getExportReportRouteHandler } = await import('./exports.js')
 // -----------------------
 const createResponse = () => {
   const res = {
-    status: vi.fn(),
-    json: vi.fn(),
+    status: vi.fn<(code: number) => { json(body: unknown): unknown }>(),
+    json: vi.fn<(body: unknown) => void>(),
   }
 
   res.status.mockReturnValue(res)
@@ -67,7 +67,7 @@ describe('export report route', () => {
     }
     const res = createResponse()
 
-    await getExportReportRouteHandler(req as any, res as any)
+    await getExportReportRouteHandler(req, res)
 
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.json).toHaveBeenCalledWith(
@@ -95,7 +95,7 @@ describe('export report route', () => {
     }
     const res = createResponse()
 
-    await getExportReportRouteHandler(req as any, res as any)
+    await getExportReportRouteHandler(req, res)
 
     expect(res.status).toHaveBeenCalledWith(404)
     expect(res.json).toHaveBeenCalledWith(

@@ -1,4 +1,6 @@
-import type { Response } from 'express'
+export interface ApiResponseWriter {
+  status(code: number): { json(body: unknown): unknown }
+}
 
 interface ApiResponseBody<TResponse = unknown> {
   date: Date
@@ -8,7 +10,7 @@ interface ApiResponseBody<TResponse = unknown> {
 }
 
 export const handleApiResponse = <TResponse>(
-  res: Response,
+  res: ApiResponseWriter,
   status: number,
   message: string,
   response: TResponse,
