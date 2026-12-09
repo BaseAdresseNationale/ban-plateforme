@@ -50,9 +50,35 @@ const transformBalPositionToBanPosition = (
 export const typePositionsSchema =
   balPositionTypes.transform(transformBalPositionToBanPosition) || banPositionTypes
 
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue }
+
+export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number().finite(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonValueSchema),
+    z.record(jsonValueSchema),
+  ]),
+)
+
 export const banGeometrySchema = z.object({
   type: z.string(), // e.g. 'Point'
   coordinates: z.array(z.coerce.number()),
+  legalMapProjection: z
+    .object({
+      system: z.string().min(1),
+      systemName: z.string().min(1).optional(),
+      coordinates: z.array(z.coerce.number().finite()).length(2),
+    })
+    .optional(),
 })
 
 // -------------------------
@@ -195,3 +221,10 @@ export const balSchema = metaBalSchema
 //   hash: string().trim(),
 // }).noUnknown()
 export const idfixSchema = metaIdfixSchema
+
+export type {
+  LocalBanID as BanID,
+  LocalBanNumber as BanNumber,
+  LocalLabel as Label,
+  LocalPgDateString as PgDateString,
+}
