@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -226,11 +227,26 @@ describe('v0.4 effective request metadata', () => {
 })
 
 describe('technical-only DIFF changes', () => {
+  type ComparisonEntity = RawEntity & {
+    labels: { isoCode: string; value: string }[]
+    meta: {
+      insee: { cog: string }
+      source: string
+      interop?: Record<string, string>
+      ban?: Record<string, string>
+    }
+    positions?: { type: string; geometry: { type: string; coordinates: number[] } }[]
+  }
+  const interopOf = (value: ComparisonEntity) => {
+    assert.ok(value.meta.interop, 'Expected fixture interop metadata')
+    return value.meta.interop
+  }
+
   const id = '11111111-1111-4111-8111-111111111111'
   const oldDate = '2026-04-06T00:00:00Z'
   const newDate = '2026-04-07T00:00:00Z'
   const configs = banStandardFormatters
-  const entity = (type: DataType): RawEntity => ({
+  const entity = (type: DataType): ComparisonEntity => ({
     id,
     labels: [{ isoCode: 'fra', value: 'Libellé fictif' }],
     isActive: true,
@@ -258,7 +274,7 @@ describe('technical-only DIFF changes', () => {
     it(`${type}: excludes a computed-key-only change, with or without a timestamp change`, () => {
       const before = entity(type)
       const after = structuredClone(before)
-      after.meta.interop.banComputedKey = 'nouvelle'
+      interopOf(after).banComputedKey = 'nouvelle'
       const original = structuredClone([after, before])
       expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
       expect([after, before]).toEqual(original)
@@ -279,6 +295,7 @@ describe('technical-only DIFF changes', () => {
       delete before.meta.interop
       before.meta.ban = { cleInteropBAN: 'ancienne' }
       const after = structuredClone(before)
+      assert.ok(after.meta.ban)
       after.meta.ban.cleInteropBAN = 'nouvelle'
       after.updateDate = newDate
       expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
@@ -287,7 +304,7 @@ describe('technical-only DIFF changes', () => {
       const before = entity(type)
       const after = structuredClone(before)
       after.labels[0].value = 'Nouveau libellé'
-      after.meta.interop.banComputedKey = 'nouvelle'
+      interopOf(after).banComputedKey = 'nouvelle'
       after.updateDate = newDate
       const result = getDiffObjLine(
         { type, event: 'updated', datas: [after, before] },
@@ -300,25 +317,25 @@ describe('technical-only DIFF changes', () => {
           (data) => (getSnapshotObjLine({ type, data }, configs) as RawEntity)?.[bodyKey],
         ),
       )
-      expect(after.meta.interop.banComputedKey).toBe('nouvelle')
-      expect(before.meta.interop.banComputedKey).toBe('ancienne')
+      expect(interopOf(after).banComputedKey).toBe('nouvelle')
+      expect(interopOf(before).banComputedKey).toBe('ancienne')
     })
     it(`${type}: retains other metadata and integration-date corrections`, () => {
       const before = entity(type)
       for (const edit of [
-        (after: RawEntity) => {
+        (after: ComparisonEntity) => {
           after.meta.source = 'assemblage'
         },
-        (after: RawEntity) => {
-          after.meta.interop.balProvidedKey = 'clé fournie'
+        (after: ComparisonEntity) => {
+          interopOf(after).balProvidedKey = 'clé fournie'
         },
-        (after: RawEntity) => {
-          after.meta.interop.legacyCsvId = 'identifiant historique'
+        (after: ComparisonEntity) => {
+          interopOf(after).legacyCsvId = 'identifiant historique'
         },
-        (after: RawEntity) => {
+        (after: ComparisonEntity) => {
           after.integratedAt = newDate
         },
-        (after: RawEntity) => {
+        (after: ComparisonEntity) => {
           after.isActive = false
         },
       ]) {
@@ -335,13 +352,14 @@ describe('technical-only DIFF changes', () => {
         const after = { ...before, isActive: event !== 'disabled' }
         expect(getDiffObjLine({ type, event, datas: [after, null] }, configs)).not.toBeNull()
       }
-      const full = getSnapshotObjLine({ type, data: before }, configs) as RawEntity
-      const state = full?.['data']
-      expect(state.meta.interop.banComputedKey).toBe('ancienne')
+      const full = getSnapshotObjLine({ type, data: before }, configs)
+      assert.ok(full)
+      const state = full.data as ComparisonEntity
+      expect(interopOf(state).banComputedKey).toBe('ancienne')
     })
     it(`${type}: keeps business geometry, references and address attributes`, () => {
       const before = entity(type)
-      const edits: ((after: RawEntity) => void)[] = [
+      const edits: ((after: ComparisonEntity) => void)[] = [
         (after) => {
           after.meta.insee.cog = '96002'
         },
@@ -373,6 +391,7 @@ describe('technical-only DIFF changes', () => {
             after.postalCodes = ['96000']
           },
           (after) => {
+            assert.ok(after.positions)
             after.positions[0].geometry.coordinates = [3, 48]
           },
           (after) => {
@@ -381,7 +400,7 @@ describe('technical-only DIFF changes', () => {
         )
       for (const edit of edits) {
         const after = structuredClone(before)
-        after.meta.interop.banComputedKey = 'nouvelle'
+        interopOf(after).banComputedKey = 'nouvelle'
         after.updateDate = newDate
         edit(after)
         expect(
