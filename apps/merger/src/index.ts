@@ -97,7 +97,10 @@ async function main() {
       else if (!existing.timeout) {
         existing.timeout = setTimeout(() => {
           console.warn(`[merger] timeout pour ${balId}, publication partielle`)
-          publishReady()
+          void publishReady().catch(() => {
+            console.error('[merger] Échec de publication partielle')
+            process.exit(1)
+          })
         }, timeoutMs)
       }
 
@@ -111,4 +114,4 @@ async function main() {
   console.log('[merger] En écoute...')
 }
 
-main()
+await main()

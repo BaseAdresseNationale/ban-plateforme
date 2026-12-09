@@ -16,11 +16,11 @@ export async function bddDisconnect() {
 }
 
 export async function testBdd() {
-  return testBddConnection()
-    .catch((e) => {
-      console.error('❌ Error during Prisma test:', e)
-    })
-    .finally(async () => {
-      await bddDisconnect()
-    })
+  try {
+    await testBddConnection()
+  } catch (error) {
+    console.error('❌ Error during Prisma test:', error)
+  } finally {
+    await bddDisconnect()
+  }
 }
