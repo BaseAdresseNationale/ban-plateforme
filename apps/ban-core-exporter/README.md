@@ -246,6 +246,27 @@ le Standard Adresse sont détaillées dans
 
 `integratedAt` porte la date d'intégration explicitement fournie, sinon `null`.
 
+### Représentation des objets et enrichissements
+
+Les trois objets publient un `label` principal et `alternativeLabels`. Une adresse
+sans libellé propre porte `label: null`. Les positions regroupent les coordonnées
+WGS84 et projetées avec leur identifiant EPSG et nom usuel ; les valeurs sont
+arrondies à sept décimales en degrés et deux en mètres à la publication.
+
+`source` et `insee` restent dans le `meta` de chaque état métier. Le `meta` de ligne
+contient les enrichissements courants au snapshot de génération : AFNOR et
+interopérabilité, ainsi que parcelles et couples postaux pour une adresse. Un DIFF
+peut porter une modification des seules métadonnées avec deux états métier identiques.
+Un export historique régénéré peut avoir d'autres enrichissements courants.
+L'historisation du stockage n'est pas modifiée.
+
+Les projections BAL sont conservées lors des nouveaux imports, sans reprojection.
+Les anciennes coordonnées perdues ne sont pas reconstituées. Le champ enrichi
+`ban_enrich_coordinate_system` fournit un référentiel explicite ; voir le contrat
+pour les conventions métropolitaine et calédonienne et les territoires ambigus.
+Les couples d'acheminement sont lus dans les enrichissements `laPoste` lorsqu'ils
+existent ; ils restent inconnus avant leur alimentation par le service postal.
+
 ### POC de documentation des schémas
 
 Un aperçu bilingue français/anglais présente les contrats FULL/DIFF, les

@@ -39,7 +39,8 @@ les correspondances conceptuelles ci-dessous détaillent les adaptations BAN.
 | `data` | `donnees` |
 | `event` | `evenement` |
 | `id` | `idCommune`, `idOdonyme` ou `idAdresse` selon l'entité |
-| `labels` | `libelles` |
+| `label` | `libelle` |
+| `alternativeLabels` | `libellesAlternatifs` |
 | `value` | `valeur` |
 | `isoCode` | `codeIso` |
 | `status` | `statut` |
@@ -55,7 +56,7 @@ les correspondances conceptuelles ci-dessous détaillent les adaptations BAN.
 | `historicalDistrictID` | `idCommuneHistorique` |
 | `historicalInseeCode` | `codeINSEECommuneHistorique` |
 | `districtID` | `idCommune` |
-| `geometry` | `geometrie` |
+| `coordinates` | `coordonnees` |
 | `coordinates` | `coordonnees` |
 | `mainToponymID` | `idOdonyme` |
 | `secondaryToponymIDs` | `idsOdonymesComplementaires` |
