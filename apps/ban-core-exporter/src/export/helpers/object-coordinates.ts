@@ -69,7 +69,10 @@ export const objectCoordinates = (value: unknown) => {
   if (Array.isArray(projected.coordinates)) {
     const values = projected.coordinates
     if (values.some((item) => item !== undefined && item !== null && item !== '')) {
-      coordinates.push(coordinate(projected.system, values))
+      const projection = coordinate(projected.system, values)
+      if (projection.system === 'EPSG:4326')
+        throw new Error('Duplicate coordinate reference system')
+      coordinates.push(projection)
     }
   }
   return coordinates
