@@ -18,8 +18,8 @@ if [ ! -f "data/communes-locaux-adresses.json" ] || \
   echo "Téléchargement des jeux de données terminé."
 fi
 
-#echo "Exécution des migrations..."
-#npm run migrate:up
-#echo "Migrations terminées."
+echo "Exécution des migrations..."
+npm run migrate:up
+echo "Migrations terminées."
 echo "Lancement du worker..."
 exec node worker.js
