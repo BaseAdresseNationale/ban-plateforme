@@ -203,6 +203,9 @@ importers:
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
+      '@nivalis/normadresse':
+        specifier: 2.0.1
+        version: 2.0.1(typescript@5.8.3)
       pg-cursor:
         specifier: ^2.17.0
         version: 2.17.0(pg@8.16.3)
