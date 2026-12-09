@@ -52,6 +52,8 @@ const row = {
   id_ban_adresse: 'address',
   voie_nom: 'Voie fictive',
   numero: '1',
+  long: '2.5',
+  lat: '48.5',
 }
 const content = { id: 'synthetic-bal', rows: [row] }
 

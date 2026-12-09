@@ -221,10 +221,3 @@ export const balSchema = metaBalSchema
 //   hash: string().trim(),
 // }).noUnknown()
 export const idfixSchema = metaIdfixSchema
-
-export type {
-  LocalBanID as BanID,
-  LocalBanNumber as BanNumber,
-  LocalLabel as Label,
-  LocalPgDateString as PgDateString,
-}
