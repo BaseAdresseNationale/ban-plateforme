@@ -1,16 +1,41 @@
+import type { BalRow } from '@ban/rabbitmq'
+
 type Label = {
   isoCode: string
   value: string
 }
 
+type Position = {
+  type: string
+  geometry: {
+    type: string
+    system: string
+    coordinates: (number | string | undefined)[]
+    legalMapProjection: { system: string; coordinates: (number | string | undefined)[] }
+  }
+}
+
+type BalEntity = Record<string, unknown> & {
+  id: string
+  positions?: Position[]
+  meta: {
+    ban: Record<string, unknown> & { oldDistrict?: { labels: Label[]; code: string } | null }
+    [key: string]: unknown
+  }
+}
+
 export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
 const getLabelsFromRow =
-  (row: Record<string, any>, defaultIsoCode: string = 'fra') =>
+  (row: BalRow, defaultIsoCode: string = 'fra') =>
   (colName: string) => {
-    const labels: Label[] = row[colName] ? [{ isoCode: defaultIsoCode, value: row[colName] }] : []
+    const label = row[colName]
+    if (label && typeof label !== 'string') throw new TypeError('Expected a BAL label string')
+    const labels: Label[] =
+      typeof label === 'string' && label ? [{ isoCode: defaultIsoCode, value: label }] : []
     Object.entries(row).forEach(([key, value]) => {
       if (key.startsWith(`${colName}_`)) {
+        if (typeof value !== 'string') throw new TypeError('Expected a BAL label string')
         const isoCode = key.replace(new RegExp(`^(${colName})_`, 'i'), '')
         labels.push({ isoCode, value })
       }
@@ -18,7 +43,7 @@ const getLabelsFromRow =
     return labels
   }
 
-const getItemPositions = (item: Record<string, any> | undefined, row: Record<string, any>) => {
+const getItemPositions = (item: { positions?: Position[] } | undefined, row: BalRow) => {
   const position = item?.positions || []
   position.push({
     type: row.position || 'unknown', // TODO : Convert position name to a standard type if needed
@@ -36,13 +61,13 @@ const getItemPositions = (item: Record<string, any> | undefined, row: Record<str
 }
 
 export const getBanObjectsFromBalRows = (
-  rows: any[],
+  rows: BalRow[],
   defaultIsoCode: string,
   isWithId: boolean = true,
 ) => {
-  const addresses: Record<string, any> = {}
-  const commonToponyms: Record<string, any> = {}
-  const districts: Record<string, any> = {}
+  const addresses: Record<string, BalEntity> = {}
+  const commonToponyms: Record<string, BalEntity> = {}
+  const districts: Record<string, BalEntity> = {}
 
   const standardizeLabel = (label: string) => {
     const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
@@ -50,7 +75,7 @@ export const getBanObjectsFromBalRows = (
 
     return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
   }
-  rows.forEach((row: any) => {
+  rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
 
     const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
@@ -115,7 +140,7 @@ export const getBanObjectsFromBalRows = (
         districtID: rowIds.idDistrict,
         district: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('voie_nom') || [],
-        // certified: [1, '1', 'oui', 'true', true].includes(row.certification_commune), // TODO: Add certified field if available
+        // certified: row.certification_commune !== undefined && [1, '1', 'oui', 'true', true].includes(row.certification_commune), // TODO: Add certified field if available
         geometry: {
           type: 'Point',
           coordinates: [row.long, row.lat],
@@ -166,7 +191,9 @@ export const getBanObjectsFromBalRows = (
         labels: getterLabels('lieudit_complement_nom') || [],
         number: row.numero,
         suffix: row.suffixe,
-        certified: [1, '1', 'oui', 'true', true].includes(row.certification_commune),
+        certified:
+          row.certification_commune !== undefined &&
+          [1, '1', 'oui', 'true', true].includes(row.certification_commune),
         positions: getItemPositions(addresses[rowIds.idAddress as string], row),
         meta: {
           ban: {
