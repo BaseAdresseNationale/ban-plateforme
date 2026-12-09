@@ -244,7 +244,7 @@ try {
     }
   }
   report.finishedAt = new Date().toISOString()
-  fs.writeFileSync(path.resolve(output), JSON.stringify(report, null, 2) + '\n', {
+  fs.writeFileSync(path.resolve(output), `${JSON.stringify(report, null, 2)}\n`, {
     flag: 'wx',
     mode: 0o600,
   })

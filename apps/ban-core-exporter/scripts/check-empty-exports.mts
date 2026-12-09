@@ -23,7 +23,7 @@ if (
   decodeURIComponent(url.username) !== 'ban_user'
 )
   throw new Error('Local ban_user connection required')
-url.pathname = '/' + target
+url.pathname = `/${target}`
 url.searchParams.set(
   'options',
   '-c default_transaction_read_only=on -c statement_timeout=30000 -c timezone=UTC',
@@ -172,7 +172,7 @@ try {
   if (fs.existsSync(output))
     fs.writeFileSync(
       path.join(output, 'results.json'),
-      JSON.stringify({ target, readonly: true, results }, null, 2) + '\n',
+      `${JSON.stringify({ target, readonly: true, results }, null, 2)}\n`,
       { flag: 'wx' },
     )
 }

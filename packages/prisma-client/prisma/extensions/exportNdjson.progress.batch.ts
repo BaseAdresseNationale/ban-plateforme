@@ -103,7 +103,7 @@ function asIso(d: Date | string) {
 }
 
 function ndjson(line: unknown) {
-  return JSON.stringify(line) + '\n'
+  return `${JSON.stringify(line)}\n`
 }
 
 function classifyEvent(before: unknown, after: unknown): NdjsonEvent | null {
