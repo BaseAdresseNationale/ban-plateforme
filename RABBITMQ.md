@@ -224,6 +224,13 @@ Cette configuration locale porte :
 
 Ce découpage garde chaque service lisible tout en évitant la duplication des paramètres de connexion, des exchanges, des conventions de queues et des routing keys.
 
+Le consumer `old-district` acquitte un message seulement après son enrichissement
+et sa publication. Une erreur de coordonnées, de recherche Gazetteer ou de
+publication est transmise à Rascal par `ackOrNack(error)`, sans acquittement de
+succès. Les cellules de coordonnées absentes conservent leur traitement sans
+recherche Gazetteer. La stratégie de reprise reste celle de la subscription ;
+ce signalement ne constitue pas un flux retry/dead-letter.
+
 ## État du retry et de la dead-letter
 
 `@ban/rabbitmq` expose déjà les primitives nécessaires au retry et à la dead-letter :
