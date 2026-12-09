@@ -157,12 +157,12 @@ describe('generateLocalExportFile', () => {
         .map((line) => JSON.parse(line))
 
       expect(lines).toHaveLength(2)
-      expect(lines[0]['meta'].note).toBe('stream-start')
-      const end = lines[1]['meta']
+      expect(lines[0].meta.note).toBe('stream-start')
+      const end = lines[1].meta
       expect(end.note).toBe('stream-end')
       const counters =
         type === 'full' ? { count: 0 } : { count: 0, created: 0, updated: 0, disabled: 0 }
-      expect(end['stats']).toEqual(
+      expect(end.stats).toEqual(
         Object.fromEntries(['district', 'toponym', 'address'].map((t) => [t, counters])),
       )
       expect(result.stats.count).toBe(0)
