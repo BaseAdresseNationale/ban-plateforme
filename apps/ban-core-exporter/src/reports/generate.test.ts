@@ -47,7 +47,7 @@ describe('report export streaming', () => {
         meta: {
           note: 'stream-start',
           format: 'ban-change-reports',
-          formatVersion: '1.0',
+          formatVersion: '0.5',
           exportType: 'diff',
           snapshotAt: snapshot,
           departments: ['96'],
