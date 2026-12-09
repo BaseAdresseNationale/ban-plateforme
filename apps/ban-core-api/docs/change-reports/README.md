@@ -28,7 +28,7 @@ positions conservé, première principale par défaut, dernière valeur pour les
 répétés acceptés historiquement, positions identiques conservées. Les marqueurs `#`
 et colonnes absentes ne sont jamais interprétés comme des valeurs proposées.
 
-Les exports dédiés utilisent `ban-change-reports` version 1.0. FULL représente un état
+Les exports dédiés utilisent `ban-change-reports` version 0.5. FULL représente un état
 courant ; DIFF représente les écarts proposés face aux objets BAN actifs, pas une fenêtre
 temporelle. Les métadonnées de statut permettent de retirer les propositions obsolètes
 des vues de travail. Cadence prévue : FULL le premier lundi du mois, DIFF chaque lundi.

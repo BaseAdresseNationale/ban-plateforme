@@ -32,14 +32,14 @@ export const getBanStandardStartLine = (
           ...(presentArray(params.district_ids) ? { districtIds: params.district_ids } : {}),
         },
       },
-    },
-  })}\n`
+    }) + '\n'
+  )
 }
 
 export const getBanStandardEndLine = (stats: Record<string, Record<string, number>>) =>
-  `${JSON.stringify({
+  JSON.stringify({
     meta: { note: 'stream-end', generatedAt: new Date().toISOString(), stats },
-  })}\n`
+  }) + '\n'
 
 export const getSnapshotObjLine = (
   dataRaw: DataLine,

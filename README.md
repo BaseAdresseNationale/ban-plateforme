@@ -598,7 +598,7 @@ et l’[OpenAPI](apps/ban-core-api/openapi.yaml).
 
 ### Exports de propositions
 
-Les exports dédiés utilisent le format NDJSON `ban-change-reports` version 1.0.
+Les exports dédiés utilisent le format NDJSON `ban-change-reports` version 0.5.
 Leur FULL décrit les propositions courantes ; leur DIFF décrit les écarts proposés
 face aux objets BAN actifs. **Ce DIFF n’est pas une fenêtre temporelle** et ne
 doit pas être confondu avec le DIFF des objets BAN.

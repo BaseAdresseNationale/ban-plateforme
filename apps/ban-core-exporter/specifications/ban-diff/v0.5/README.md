@@ -7,17 +7,9 @@ Le format de publication est `ban-standard`. Les descriptions des schémas
 proposent des équivalents français inspirés du Standard Adresse CNIG.
 Voir les [correspondances du modèle](./analyse/CORRESPONDANCES_STANDARD_ADRESSE.md).
 
-<<<<<<< HEAD:apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md
 Les schémas et fixtures de ce dossier définissent le contrat et permettent de
 valider ses exemples indépendamment des services. L’implémentation du générateur
 et ses tests se trouvent dans [`src/export`](../../../src/export).
-=======
-La Step 18.G.1 met à jour ensemble le contrat, le générateur et les projections
-de signalements sur la branche `codex/export-formats-v0.5`. Les formats initiaux
-des Steps 10 et 11 ont déjà été fusionnés ; aucune branche distincte de contrat
-0.5 n'est nécessaire. Le [guide de relecture](../../../../../STACK_REVIEW.md)
-présente les composants et les contrôles de cette évolution.
->>>>>>> f80f3981 (feat(exports): Step 18.G.1 publier les contrats et exemples en version 0.5):apps/ban-core-exporter/specifications/ban-diff/v0.5/README.md
 
 La source normative est
 [`specifications/SPECIFICATION_BAN_DIFF_V0.5.md`](./specifications/SPECIFICATION_BAN_DIFF_V0.5.md).
