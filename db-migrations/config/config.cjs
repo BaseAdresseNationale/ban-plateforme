@@ -2,7 +2,7 @@
 
 require('dotenv').config()
 
-const {POSTGRES_ROOT_USER, POSTGRES_ROOT_PASSWORD, POSTGRES_DB, POSTGRES_URL, POSTGRES_PORT} = process.env
+const {POSTGRES_ROOT_USER, POSTGRES_ROOT_PASSWORD, POSTGRES_DB, POSTGRES_URL, POSTGRES_PORT, CLOUD_ENV} = process.env
 
 module.exports = {
   development: {
@@ -20,5 +20,12 @@ module.exports = {
     host: POSTGRES_URL,
     port: POSTGRES_PORT,
     dialect: 'postgres',
+    ...(CLOUD_ENV === 'true' && {
+      dialectOptions: {
+        ssl: {
+          rejectUnauthorized: false
+        }
+      }
+    })
   }
 }
