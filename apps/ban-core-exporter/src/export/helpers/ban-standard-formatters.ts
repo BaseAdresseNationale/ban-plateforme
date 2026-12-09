@@ -9,7 +9,7 @@ const asRecord = (value: unknown): RawEntity =>
 const optional = (key: string, value: unknown) =>
   value === null || value === undefined ? {} : { [key]: value }
 
-/** Serializes an entity according to the FULL/DIFF v0.4 contract. */
+/** Serializes an entity according to the FULL/DIFF v0.5 contract. */
 export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): RawEntity => {
   const raw = asRecord(rawValue)
   const rawMeta = asRecord(raw.meta)
@@ -18,7 +18,7 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
   const headerInsee = asRecord(headerMeta.insee)
   const labels = objectLabels(raw)
   if (header.type !== 'address' && labels.label === null)
-    throw new Error(`No populated label for ${header.type} ${raw.id ?? '(missing id)'}`)
+    throw new Error(`No populated label for ${header.type}`)
   const source =
     typeof rawMeta.source === 'string'
       ? rawMeta.source
