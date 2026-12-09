@@ -46,7 +46,7 @@ describe('created with a disabled final state', () => {
       expect(row[dataKey]).toHaveLength(1)
       expect(row[dataKey][0][statusKey]).toBe('disabled')
       expect(row[dataKey][0]).not.toHaveProperty('isActive')
-      if (type === 'address') expect(row[dataKey][0]['labels']).toEqual([])
+      if (type === 'address') expect(row[dataKey][0].labels).toEqual([])
       expect(state).toEqual(original)
       const ajv = new Ajv2020({
         strict: false,
@@ -68,17 +68,17 @@ describe('created with a disabled final state', () => {
       const start = (from: string, to: string) => ({
         [meta]: {
           note: 'stream-start',
-          ['formatVersion']: '0.4',
-          ['exportType']: 'diff',
+          formatVersion: '0.4',
+          exportType: 'diff',
           format: 'ban-standard',
-          ['request']: request(from, to),
+          request: request(from, to),
         },
       })
       const end = (count: number) => ({
         [meta]: {
           note: 'stream-end',
-          ['generatedAt']: '2026-10-01T00:00:00Z',
-          ['stats']: { [row.type]: { count, created: count, updated: 0, disabled: 0 } },
+          generatedAt: '2026-10-01T00:00:00Z',
+          stats: { [row.type]: { count, created: count, updated: 0, disabled: 0 } },
         },
       })
       const opening = start('2026-09-01T00:00:00Z', '2026-09-29T00:00:00Z')
@@ -120,7 +120,7 @@ describe('created with a disabled final state', () => {
       disabledActive[dataKey][0][statusKey] = 'active'
       expect(schema(disabledActive)).toBe(false)
       const disabledEnd = end(0)
-      disabledEnd[meta]['stats'][row.type] = { count: 1, created: 0, updated: 0, disabled: 1 }
+      disabledEnd[meta].stats[row.type] = { count: 1, created: 0, updated: 0, disabled: 1 }
       expect(streamCheck([opening, disabledActive, disabledEnd]).status).not.toBe(0)
       expect(streamCheck([opening, row, row, end(2)]).status).not.toBe(0)
       const duplicateState = structuredClone(row)
