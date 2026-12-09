@@ -6,7 +6,7 @@ import { banPgDistrictSchema, type BanPgDistrict } from './district.model.js'
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
-const banDistrictToBanPgDistrict = ({ ...districtRaw }: Partial<BanDistrict>): BanPgDistrict => {
+const banDistrictToBanPgDistrict = ({ ...districtRaw }: Record<string, unknown>): BanPgDistrict => {
   const parsedDistrict = banPgDistrictSchema.parse(districtRaw)
   logger.verbose('Parsed district for PG:')
   logger.dir(parsedDistrict, { depth: null })
