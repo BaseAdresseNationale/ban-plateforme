@@ -1,4 +1,9 @@
-import type { DataType, DiffLine, RawEntity, SnapshotLine } from '../types.js'
+import type { DataType, DiffLine, RawEntity as RawRecord, SnapshotLine } from '../types.js'
+
+type RawEntity = RawRecord & {
+  id: string
+  meta: { insee: { cog: string }; source: string; interop: { banComputedKey: string } }
+}
 
 // Entirely fictional. No database rows or department-96 fixture kit are required.
 export const scenarioTimes = {

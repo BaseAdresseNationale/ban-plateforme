@@ -1,7 +1,7 @@
 export {}
 
 declare global {
-  type RawEntity = Record<string, any>
+  type RawEntity = Record<string, unknown>
 
   type RawDistrict = RawEntity
 

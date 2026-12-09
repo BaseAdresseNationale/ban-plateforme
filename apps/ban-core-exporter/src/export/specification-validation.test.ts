@@ -218,9 +218,15 @@ describe('BAN Standard v0.4 specification artifacts', () => {
 
   it('documents every property occurrence, including references and identical French names', () => {
     let count = 0
-    const visit = (value: any) => {
+    type SchemaNode = {
+      properties?: Record<string, SchemaNode>
+      description?: string
+      'x-i18n'?: { fr?: { description?: string } }
+    }
+    const visit = (value: unknown) => {
       if (!value || typeof value !== 'object') return
-      for (const [key, property] of Object.entries(value.properties ?? {}) as [string, any][]) {
+      const node = value as SchemaNode
+      for (const [key, property] of Object.entries(node.properties ?? {})) {
         expect(property.description, key).toContain(
           'Recommended French equivalent for a CNIG-inspired standard:',
         )

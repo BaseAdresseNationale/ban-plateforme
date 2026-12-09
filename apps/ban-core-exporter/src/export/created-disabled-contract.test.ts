@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'
@@ -36,7 +37,7 @@ describe('created with a disabled final state', () => {
       const row = getDiffObjLine(
         { event: 'created', type, datas: [state, null] },
         banStandardFormatters,
-      ) as Record<string, any>
+      ) as { type: string; event: string; data: Record<string, unknown>[] }
       const dataKey = 'data',
         statusKey = 'status'
       const eventKey = 'event',
@@ -89,11 +90,13 @@ describe('created with a disabled final state', () => {
       const active = new Map<string, object>(),
         traces = new Map<string, object>()
       const after = row[dataKey][0]
-      traces.set(after[idKey], after)
-      if (after[statusKey] === 'active') active.set(after[idKey], after)
-      else active.delete(after[idKey])
+      assert.equal(typeof after[idKey], 'string')
+      const afterId = after[idKey] as string
+      traces.set(afterId, after)
+      if (after[statusKey] === 'active') active.set(afterId, after)
+      else active.delete(afterId)
       expect([...active.values()]).toEqual([]) // Same active view as a FULL without this object.
-      expect(traces.has(after[idKey])).toBe(true)
+      expect(traces.has(afterId)).toBe(true)
       const fullSchema = ajv.compile(read(`ban-standard-full-v0.4.schema.json`))
       expect(fullSchema({ type: row.type, [dataKey]: after })).toBe(false)
       const fullStream = readFileSync(
@@ -116,7 +119,7 @@ describe('created with a disabled final state', () => {
       disabledActive[eventKey] = 'disabled'
       disabledActive[dataKey][0][statusKey] = 'active'
       expect(schema(disabledActive)).toBe(false)
-      const disabledEnd: Record<string, any> = end(0)
+      const disabledEnd = end(0)
       disabledEnd[meta]['stats'][row.type] = { count: 1, created: 0, updated: 0, disabled: 1 }
       expect(streamCheck([opening, disabledActive, disabledEnd]).status).not.toBe(0)
       expect(streamCheck([opening, row, row, end(2)]).status).not.toBe(0)
