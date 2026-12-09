@@ -2,16 +2,12 @@ import { logger } from '@ban/tools'
 import type { getPrismaClient } from '@ban/prisma-client'
 import type { BanObjects } from '../api/ban-generic.shema.js'
 
-import {
-  banPgCommonToponymSchema,
-  type BanCommonToponym,
-  type BanPgCommonToponym,
-} from './commonToponym.model.js'
+import { banPgCommonToponymSchema, type BanPgCommonToponym } from './commonToponym.model.js'
 
 type PrismaClient = ReturnType<typeof getPrismaClient>
 
 const banCommonToponymToBanPgCommonToponym = (
-  commonToponymRaw: Partial<BanCommonToponym>,
+  commonToponymRaw: Record<string, unknown>,
 ): BanPgCommonToponym => {
   const parsedCommonToponym = banPgCommonToponymSchema.parse(commonToponymRaw)
   logger.verbose('Parsed common toponym for PG:')
