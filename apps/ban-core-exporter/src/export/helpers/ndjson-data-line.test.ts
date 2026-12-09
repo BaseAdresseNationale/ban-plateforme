@@ -158,7 +158,7 @@ describe('getDiffObjLine', () => {
     })
   })
 
-  it('emits the disabled after-state in the v0.4 data array', () => {
+  it('emits the disabled after-state in the v0.5 data array', () => {
     expect(
       getDiffObjLine(
         {
@@ -195,11 +195,11 @@ describe('getDiffObjLine', () => {
   })
 })
 
-describe('v0.4 effective request metadata', () => {
+describe('v0.5 effective request metadata', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   const from = '2026-01-01T00:00:00.123456Z'
   const to = '2026-01-01T00:00:00.123457Z'
-  const directory = path.resolve('specifications/ban-diff/v0.4/schemas')
+  const directory = path.resolve('specifications/ban-diff/v0.5/schemas')
   for (const type of ['full', 'diff']) {
     const start = getBanStandardStartLine
     const ajv = new Ajv2020({
@@ -211,8 +211,8 @@ describe('v0.4 effective request metadata', () => {
       },
     })
     const read = (name: string) => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'))
-    ajv.addSchema(read(`ban-standard-definitions-v0.4.schema.json`))
-    const validate = ajv.compile(read(`ban-standard-${type}-v0.4.schema.json`))
+    ajv.addSchema(read(`ban-standard-definitions-v0.5.schema.json`))
+    const validate = ajv.compile(read(`ban-standard-${type}-v0.5.schema.json`))
     const make = (filters = false) =>
       JSON.parse(
         start(

@@ -2,9 +2,9 @@
 
 Consultez la structure des données publiées par la Base Adresse Nationale : champs, types, contraintes et définitions communes.
 
-<div class="notice">Cette référence bilingue est générée depuis les trois JSON Schema du contrat v0.4. La spécification complète les règles qui portent sur l’ensemble du flux.</div>
+<div class="notice">Cette référence bilingue est générée depuis les trois JSON Schema du contrat v0.5. La spécification complète les règles qui portent sur l’ensemble du flux.</div>
 
-<div class="contract-cards"><a class="contract-card" href="ban-standard-full-v0.4.schema.html"><span class="card-label">FULL</span><strong>Une photographie complète</strong><span>Les objets actifs à un instant donné : communes, toponymes et adresses.</span><span class="card-link">Explorer le contrat →</span></a><a class="contract-card" href="ban-standard-diff-v0.4.schema.html"><span class="card-label">DIFF</span><strong>Les changements consolidés</strong><span>Créations, mises à jour et désactivations entre deux instants.</span><span class="card-link">Explorer le contrat →</span></a></div>
+<div class="contract-cards"><a class="contract-card" href="ban-standard-full-v0.5.schema.html"><span class="card-label">FULL</span><strong>Une photographie complète</strong><span>Les objets actifs à un instant donné : communes, toponymes et adresses.</span><span class="card-link">Explorer le contrat →</span></a><a class="contract-card" href="ban-standard-diff-v0.5.schema.html"><span class="card-label">DIFF</span><strong>Les changements consolidés</strong><span>Créations, mises à jour et désactivations entre deux instants.</span><span class="card-link">Explorer le contrat →</span></a></div>
 
 ## Lire un flux
 
@@ -20,7 +20,7 @@ Pour un événement DIFF `updated`, le tableau contient **l’état après, puis
 
 ## Pour commencer
 
-- Explorez les [définitions partagées](ban-standard-definitions-v0.4.schema.html), notamment `address`, `toponym` et `district`.
+- Explorez les [définitions partagées](ban-standard-definitions-v0.5.schema.html), notamment `address`, `toponym` et `district`.
 - Consultez les [exemples NDJSON](examples.html) issus des fixtures du dépôt.
 - Lisez la [spécification normative](specification.html) pour l’ordre des lignes, l’unicité et la cohérence des statistiques.
 - Comparez le rendu natif et le modèle BAN dans [l’évaluation du POC](evaluation.html).

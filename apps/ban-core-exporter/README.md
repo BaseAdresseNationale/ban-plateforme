@@ -218,15 +218,15 @@ Ces tests réels refusent les endpoints distants. Ils utilisent un préfixe uniq
 suppriment uniquement leurs propres objets et fichiers. Ils ne touchent pas à
 PostgreSQL ni à RabbitMQ. Ils sont désactivés dans la commande de test ordinaire.
 
-## Contrat FULL/DIFF v0.4
+## Contrat FULL/DIFF v0.5
 
-Le contrat FULL/DIFF v0.4 couvre les exports FULL (`full`) et DIFF (`diff`) des trois types de données :
+Le contrat FULL/DIFF v0.5 couvre les exports FULL (`full`) et DIFF (`diff`) des trois types de données :
 district/commune, toponym/odonyme et address/adresse.
 
 Les artefacts versionnés du contrat sont dans
-[specifications/ban-diff/v0.4](./specifications/ban-diff/v0.4/) :
+[specifications/ban-diff/v0.5](./specifications/ban-diff/v0.5/) :
 
-- la [spécification](./specifications/ban-diff/v0.4/specifications/SPECIFICATION_BAN_DIFF_V0.4.md) ;
+- la [spécification](./specifications/ban-diff/v0.5/specifications/SPECIFICATION_BAN_DIFF_V0.5.md) ;
 - les schémas JSON Schema, qui valident chaque ligne NDJSON ;
 - des fixtures valides et invalides ;
 - le validateur de flux, qui contrôle les contraintes portant sur plusieurs lignes.
@@ -242,7 +242,7 @@ Les descriptions des JSON Schema sont en anglais ; leur traduction française
 figure dans `x-i18n.fr.description`. Elles proposent un équivalent français
 inspiré du CNIG pour chaque propriété. Les correspondances conceptuelles avec
 le Standard Adresse sont détaillées dans
-[le guide du modèle](./specifications/ban-diff/v0.4/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md).
+[le guide du modèle](./specifications/ban-diff/v0.5/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md).
 
 `integratedAt` porte la date d'intégration explicitement fournie, sinon `null`.
 
@@ -263,7 +263,8 @@ L'historisation du stockage n'est pas modifiée.
 Les projections BAL sont conservées lors des nouveaux imports, sans reprojection.
 Les anciennes coordonnées perdues ne sont pas reconstituées. Le champ enrichi
 `ban_enrich_coordinate_system` fournit un référentiel explicite ; voir le contrat
-pour les conventions métropolitaine et calédonienne et les territoires ambigus.
+pour les conventions métropolitaine, calédonienne et ultramarines, ainsi que les
+territoires nécessitant une déclaration explicite.
 Les couples d'acheminement sont lus dans les enrichissements `laPoste` lorsqu'ils
 existent ; ils restent inconnus avant leur alimentation par le service postal.
 
@@ -297,7 +298,7 @@ pnpm --filter @ban/ban-core-exporter build
 Pour contrôler un fichier produit manuellement :
 
 ```bash
-node specifications/ban-diff/v0.4/scripts/validate-ban-ndjson.mjs <fichier.ndjson>
+node specifications/ban-diff/v0.5/scripts/validate-ban-ndjson.mjs <fichier.ndjson>
 ```
 
 ### Limite de volumétrie connue
@@ -309,7 +310,14 @@ ordonnancement SQL global ou un stockage temporaire.
 
 ## Commandes utiles
 
-### Contrôles PostgreSQL isolés des exports v0.4
+### Qualification des métadonnées courantes
+
+Le [guide de qualification PostgreSQL](./docs/publication-validation.md) prépare
+une instance jetable et décrit le test des requêtes FULL/DIFF et des projections
+de signalements. Il vérifie l'identité de la base avant toute écriture ; la suite
+ordinaire n'exécute pas cette intégration.
+
+### Contrôles PostgreSQL isolés des exports v0.5
 
 Les contrôles suivants s'exécutent **depuis la racine du dépôt**, avec les
 dépendances du workspace installées et ses paquets nécessaires construits.
@@ -325,7 +333,7 @@ RUN_BAN_POSTGRES_TESTS=1 node_modules/.bin/tsx apps/ban-core-exporter/scripts/ch
   ban_fixture_validation_tmp working/exports-base-vide-NOUVEAU
 RUN_BAN_POSTGRES_TESTS=1 node_modules/.bin/tsx apps/ban-core-exporter/scripts/check-empty-exports.mts \
   ban_export_validation_tmp working/exports-selection-absente-NOUVEAU
-node --test apps/ban-core-exporter/specifications/ban-diff/v0.4/scripts/validate-empty-stream.node.mjs
+node --test apps/ban-core-exporter/specifications/ban-diff/v0.5/scripts/validate-empty-stream.node.mjs
 ```
 
 Le script lit la connexion locale de `.env` en mémoire, sans modifier ce fichier,

@@ -1,7 +1,10 @@
 import { balCoordinateSystem } from '@ban/shared-lib'
 
 const numeric = (value: unknown) => {
-  if ((typeof value !== 'string' && typeof value !== 'number') || value === '') {
+  if (
+    (typeof value !== 'string' && typeof value !== 'number') ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
     throw new Error('Missing BAL coordinate')
   }
   const parsed = Number(value)
@@ -17,13 +20,14 @@ export const balGeometry = (row: Record<string, unknown>) => {
   if (declared !== undefined && typeof declared !== 'string') {
     throw new Error('Invalid BAL coordinate reference')
   }
+  const coordinates: [number, number] = [numeric(row.long), numeric(row.lat)]
   return {
     type: 'Point',
-    coordinates: [numeric(row.long), numeric(row.lat)],
+    coordinates,
     ...(projected
       ? {
           legalMapProjection: {
-            ...balCoordinateSystem(String(row.commune_insee ?? ''), declared),
+            ...balCoordinateSystem(String(row.commune_insee ?? ''), declared, coordinates),
             coordinates: [numeric(row.x), numeric(row.y)],
           },
         }

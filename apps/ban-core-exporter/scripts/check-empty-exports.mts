@@ -40,7 +40,7 @@ const { fullRequestConfigs } = await import('../src/export/full/full-config.ts')
 const { diffRequestConfigs } = await import('../src/export/diff/diff-config.ts')
 const requireExporter = createRequire(path.join(root, 'apps/ban-core-exporter/package.json'))
 const { Ajv2020 } = requireExporter('ajv/dist/2020.js')
-const spec = path.join(root, 'apps/ban-core-exporter/specifications/ban-diff/v0.4')
+const spec = path.join(root, 'apps/ban-core-exporter/specifications/ban-diff/v0.5')
 const results: ({ name: string; ok: boolean } & Record<string, unknown>)[] = []
 let token = 0
 const base = {
@@ -113,7 +113,7 @@ try {
         const read = (suffix: string) =>
           JSON.parse(
             fs.readFileSync(
-              path.join(spec, 'schemas', `ban-standard-${suffix}-v0.4.schema.json`),
+              path.join(spec, 'schemas', `ban-standard-${suffix}-v0.5.schema.json`),
               'utf8',
             ),
           )
@@ -128,7 +128,7 @@ try {
         assert.equal(semantic.status, 0, semantic.stderr)
         return {
           count: 0,
-          schema: 'v0.4',
+          schema: 'v0.5',
           semantic: 'validated',
           file: path.basename(result.filePath),
         }

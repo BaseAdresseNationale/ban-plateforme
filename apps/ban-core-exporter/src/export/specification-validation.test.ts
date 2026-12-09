@@ -6,7 +6,7 @@ import path from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
 
-const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
+const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.5')
 const fixtures = path.join(spec, 'fixtures')
 const read = (name: string) => JSON.parse(readFileSync(path.join(spec, 'schemas', name), 'utf8'))
 const lines = (file: string) =>
@@ -23,11 +23,11 @@ const validators = () => {
       uuid: (v: string) => uuidPattern.test(v),
     },
   })
-  ajv.addSchema(read('ban-standard-definitions-v0.4.schema.json'))
+  ajv.addSchema(read('ban-standard-definitions-v0.5.schema.json'))
   return {
     ajv,
-    full: ajv.compile(read('ban-standard-full-v0.4.schema.json')),
-    diff: ajv.compile(read('ban-standard-diff-v0.4.schema.json')),
+    full: ajv.compile(read('ban-standard-full-v0.5.schema.json')),
+    diff: ajv.compile(read('ban-standard-diff-v0.5.schema.json')),
   }
 }
 const streamValidator = (file: string) =>
@@ -50,7 +50,7 @@ const validateRows = (rows: unknown[]) => {
 }
 const cases = (type: 'address' | 'toponym') => {
   const { full, diff } = validators()
-  const original = lines('ban-standard-full-v0.4.ndjson').find((row) => row.type === type)
+  const original = lines('ban-standard-full-v0.5.ndjson').find((row) => row.type === type)
   const row = structuredClone(original)
   return [
     { name: 'full', row, states: [row.data], validate: full },
@@ -68,11 +68,11 @@ const cases = (type: 'address' | 'toponym') => {
   ]
 }
 
-describe('BAN Standard v0.4 specification artifacts', () => {
+describe('BAN Standard v0.5 specification artifacts', () => {
   it.each([
-    'ban-standard-full-v0.4.ndjson',
-    'ban-standard-diff-v0.4.ndjson',
-    'ban-standard-created-disabled-v0.4.ndjson',
+    'ban-standard-full-v0.5.ndjson',
+    'ban-standard-diff-v0.5.ndjson',
+    'ban-standard-created-disabled-v0.5.ndjson',
     ...[
       'step-0_full-start',
       'step-1_diff-first',
@@ -101,11 +101,11 @@ describe('BAN Standard v0.4 specification artifacts', () => {
   it.each(['district', 'toponym', 'address'])(
     'requires the same object id in both updated %s states',
     (type) => {
-      const [start, ...rest] = lines('ban-standard-diff-v0.4.ndjson')
+      const [start, ...rest] = lines('ban-standard-diff-v0.5.ndjson')
       start.meta.request.dataTypes = [type]
       const end = rest.at(-1)
       end.meta.stats = { [type]: { count: 1, created: 0, updated: 1, disabled: 0 } }
-      const after = lines('ban-standard-full-v0.4.ndjson').find((row) => row.type === type).data
+      const after = lines('ban-standard-full-v0.5.ndjson').find((row) => row.type === type).data
       const before = structuredClone(after)
       before.status = 'disabled'
       // A transfer may change the parent district while preserving the object's id.
@@ -114,7 +114,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
         type,
         event: 'updated',
         data: [after, before],
-        meta: lines('ban-standard-full-v0.4.ndjson').find((row) => row.type === type).meta,
+        meta: lines('ban-standard-full-v0.5.ndjson').find((row) => row.type === type).meta,
       }
       const valid = validateRows([start, row, end])
       expect(valid.status, valid.stderr).toBe(0)
@@ -134,7 +134,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       ['full', full],
       ['diff', diff],
     ] as const) {
-      const start = structuredClone(lines('ban-standard-' + kind + '-v0.4.ndjson')[0])
+      const start = structuredClone(lines('ban-standard-' + kind + '-v0.5.ndjson')[0])
       start.meta.format = 'unsupported'
       expect(validate(start)).toBe(false)
     }
@@ -211,7 +211,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
 
   it('allows a null address label only and rejects absent or empty main labels', () => {
     const { full, diff } = validators()
-    const rows = lines('ban-standard-full-v0.4.ndjson')
+    const rows = lines('ban-standard-full-v0.5.ndjson')
     const address = structuredClone(rows.find((row) => row.type === 'address'))
     address.data.label = null
     expect(full(address)).toBe(true)
@@ -226,7 +226,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       row.data.label = null
       expect(full(row)).toBe(false)
     }
-    for (const row of lines('ban-standard-diff-v0.4.ndjson').slice(1, -1)) {
+    for (const row of lines('ban-standard-diff-v0.5.ndjson').slice(1, -1)) {
       for (const state of row.data) {
         state.label = null
         state.alternativeLabels = []
@@ -277,7 +277,7 @@ describe('BAN Standard v0.4 specification artifacts', () => {
       for (const child of Object.values(value)) if (typeof child === 'object') visit(child)
     }
     for (const kind of ['definitions', 'full', 'diff'])
-      visit(read('ban-standard-' + kind + '-v0.4.schema.json'))
-    expect(count).toBe(196)
+      visit(read('ban-standard-' + kind + '-v0.5.schema.json'))
+    expect(count).toBe(200)
   })
 })

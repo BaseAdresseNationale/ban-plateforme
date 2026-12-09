@@ -1,4 +1,4 @@
-# FULL and DIFF v0.4 specification
+# FULL and DIFF v0.5 specification
 
 <div class="notice">English documentation translation of the <a href="../fr/specification.html" lang="fr" hreflang="fr">authoritative French specification</a>. In case of a discrepancy, the French version prevails.</div>
 
@@ -23,7 +23,7 @@ The first line is `{ "meta": { "note": "stream-start", ... } }` and the last is 
 
 | Opening | Recommended French equivalent for a CNIG-inspired standard | Type | Rule |
 | --- | --- | --- | --- |
-| `meta.formatVersion` | `metadonnees.versionFormat` | string | `0.4` |
+| `meta.formatVersion` | `metadonnees.versionFormat` | string | `0.5` |
 | `meta.exportType` | `metadonnees.typeExport` | string | `full` or `diff` |
 | `meta.format` | `metadonnees.format` | string | `ban-standard` only |
 | `meta.request.dataTypes` | `metadonnees.requete.typesDonnees` | string[] | Selected types |
@@ -117,8 +117,10 @@ label must not be assigned to several codes without an explicit correspondence.
 `postalCodes` remains part of each business state, so current routing pairs may
 differ from historical postal codes.
 
-Enrichments are read from current tables in one coherent database snapshot during
-generation. They are not retrieved from historical tables at `at` or `to`.
+Published values are read from current tables in one coherent database snapshot
+during generation, without historical selection at `at` or `to`. Detecting a
+metadata-only change still uses the existing SQL before/after states until
+storage is separated.
 Regenerating a historical export may therefore change its enrichments.
 `labelAFNOR` can describe a label newer than the one in `data`. Normalization uses
 the locked rules, the default target length of 32 characters and no targeting-key
@@ -156,8 +158,13 @@ An incomplete pair or unidentified reference is an explicit error.
 The mainland BAL convention is `EPSG:2154` / `Lambert-93`; New Caledonia uses
 `EPSG:3163` / `RGNC91-93 / Lambert NC`. An explicit
 `ban_enrich_coordinate_system` overrides these conventions, notably for
-`EPSG:10314` / `RGNC15 / Lambert NC15`. Other territories require this explicit
-field because reference realizations may coexist. Accepted identifiers and names
+`EPSG:10314` / `RGNC15 / Lambert NC15`. Existing BAL-validator conventions are
+retained for the Antilles (`EPSG:5490`), French Guiana (`EPSG:2972`), Réunion
+(`EPSG:2975`), Saint-Pierre-et-Miquelon (`EPSG:4467`) and Mayotte (`EPSG:4471`).
+WGS84 selects the known RGPF 5S, 6S, 7S or 8S zone in French Polynesia; the
+known MOP78 area is recognized in Wallis. Other cases require an explicit reference.
+These input conventions follow the [BAL validator's catalogue](https://github.com/etalab/project-legal/blob/master/projections.json);
+they do not upgrade data to the latest legal datum realization. Accepted identifiers and names
 are defined by the `coordinate` schema. A datum is never upgraded by relabeling.
 
 Older rows without stored projected coordinates publish WGS84 only. The ingestion

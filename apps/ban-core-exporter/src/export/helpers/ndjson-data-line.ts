@@ -14,21 +14,23 @@ export const getBanStandardStartLine = (
   dataTypes: string[],
 ) => {
   const period = exportType === 'diff' ? { from: params.from, to: params.to } : { at: params.at }
-  return `${JSON.stringify({
-    meta: {
-      note: 'stream-start',
-      formatVersion: '0.4',
-      exportType,
-      format: BAN_EXPORT_FORMAT,
-      request: {
-        dataTypes,
-        departments: params.departements ?? [],
-        ...period,
-        ...(presentArray(params.address_ids) ? { addressIds: params.address_ids } : {}),
-        ...(presentArray(params.common_toponym_ids)
-          ? { toponymIds: params.common_toponym_ids }
-          : {}),
-        ...(presentArray(params.district_ids) ? { districtIds: params.district_ids } : {}),
+  return (
+    JSON.stringify({
+      meta: {
+        note: 'stream-start',
+        formatVersion: '0.5',
+        exportType,
+        format: BAN_EXPORT_FORMAT,
+        request: {
+          dataTypes,
+          departments: params.departements ?? [],
+          ...period,
+          ...(presentArray(params.address_ids) ? { addressIds: params.address_ids } : {}),
+          ...(presentArray(params.common_toponym_ids)
+            ? { toponymIds: params.common_toponym_ids }
+            : {}),
+          ...(presentArray(params.district_ids) ? { districtIds: params.district_ids } : {}),
+        },
       },
     },
   })}\n`

@@ -1,0 +1,1289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ban.example/schemas/ban-standard-definitions-v0.5.schema.json",
+  "title": "BAN Standard definitions v0.5",
+  "description": "FULL/DIFF v0.5 publication contract; recommended French equivalents and conceptual mappings to the CNIG Address Standard.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Canonical BAN identifier.",
+      "x-i18n": {
+        "fr": {
+          "description": "Identifiant BAN canonique."
+        }
+      }
+    },
+    "datetime": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "RFC 3339 instant in UTC; null only when explicitly unknown.",
+      "x-i18n": {
+        "fr": {
+          "description": "Instant RFC 3339 en UTC ; null uniquement lorsque la date est explicitement inconnue."
+        }
+      }
+    },
+    "label": {
+      "type": "object",
+      "description": "A localized label.",
+      "required": ["value", "isoCode"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Non-empty label value. Recommended French equivalent for a CNIG-inspired standard: valeur. Conceptual CNIG mapping: NomLangue.nom for municipality/odonym names (pp. 28, 32).",
+          "x-i18n": {
+            "fr": {
+              "description": "Valeur renseignée du libellé. Équivalent conseillé pour un Standard-FR-CNIG : valeur. Correspondance conceptuelle CNIG : NomLangue.nom pour les noms de commune/odonyme (p. 28, 32)."
+            }
+          }
+        },
+        "isoCode": {
+          "type": "string",
+          "pattern": "^[a-z]{3}$",
+          "description": "Lowercase ISO 639-3 language code. Recommended French equivalent for a CNIG-inspired standard: codeIso. Conceptual CNIG mapping: NomLangue.langue, ISO 639-3 (pp. 21, 28, 40).",
+          "x-i18n": {
+            "fr": {
+              "description": "Code de langue ISO 639-3, en minuscules. Équivalent conseillé pour un Standard-FR-CNIG : codeIso. Correspondance conceptuelle CNIG : NomLangue.langue, ISO 639-3 (p. 21, 28, 40)."
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-i18n": {
+        "fr": {
+          "description": "Un libellé associé à une langue."
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "description": "Object business metadata.",
+      "required": ["insee", "source"],
+      "properties": {
+        "insee": {
+          "type": "object",
+          "required": ["cog"],
+          "properties": {
+            "cog": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Current INSEE code of the municipality associated with this state. Recommended French equivalent for a CNIG-inspired standard: code. Conceptual CNIG mapping: Commune.codeINSEE (p. 27).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Code INSEE courant de la commune associée à cet état. Équivalent conseillé pour un Standard-FR-CNIG : code. Correspondance conceptuelle CNIG : Commune.codeINSEE (p. 27)."
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "description": "Information from the French Official Geographic Code (Code Officiel Géographique). Recommended French equivalent for a CNIG-inspired standard: insee. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Informations du Code Officiel Géographique. Équivalent conseillé pour un Standard-FR-CNIG : insee. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "BAN data provenance, as a non-empty string; assemblage for a composition of data sources. Recommended French equivalent for a CNIG-inspired standard: source. Conceptual CNIG mapping: Data source for each address (p. 45).",
+          "x-i18n": {
+            "fr": {
+              "description": "Provenance BAN, chaîne non vide ; assemblage pour une composition de données. Équivalent conseillé pour un Standard-FR-CNIG : source. Correspondance conceptuelle CNIG : Source de la donnée par adresse (p. 45)."
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-i18n": {
+        "fr": {
+          "description": "Métadonnées métier de l’objet."
+        }
+      }
+    },
+    "base": {
+      "type": "object",
+      "description": "Fields shared by every BAN entity.",
+      "required": [
+        "id",
+        "status",
+        "updatedAt",
+        "integratedAt",
+        "meta",
+        "label",
+        "alternativeLabels"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid",
+          "description": "Stable BAN identifier of the object. Recommended French equivalent for a CNIG-inspired standard: idCommune (district), idOdonyme (toponym), idAdresse (address). Conceptual CNIG mapping: AdresseCommunale.idAdresseCommunale or Odonyme.idOdonyme depending on the object; the municipal UUID is specific to BAN (pp. 24, 31, 54–55).",
+          "x-i18n": {
+            "fr": {
+              "description": "Identifiant BAN stable de l’objet. Équivalent conseillé pour un Standard-FR-CNIG : idCommune (district), idOdonyme (toponym), idAdresse (address). Correspondance conceptuelle CNIG : AdresseCommunale.idAdresseCommunale ou Odonyme.idOdonyme selon l’objet ; UUID communal spécifique à BAN (p. 24, 31, 54-55)."
+            }
+          }
+        },
+        "status": {
+          "enum": ["active", "disabled"],
+          "description": "BAN status, active or disabled; objects in a FULL export are active. Recommended French equivalent for a CNIG-inspired standard: statut. Conceptual CNIG mapping: TypeStatut for the lifecycle (pp. 38–39); BAN values are active/disabled.",
+          "x-i18n": {
+            "fr": {
+              "description": "État BAN active ou disabled ; les objets du FULL sont actifs. Équivalent conseillé pour un Standard-FR-CNIG : statut. Correspondance conceptuelle CNIG : TypeStatut pour le cycle de vie (p. 38-39) ; valeurs BAN active/disabled."
+            }
+          }
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/datetime",
+          "description": "Last modification timestamp supplied by BAN. Recommended French equivalent for a CNIG-inspired standard: dateDerniereMiseAJour. Conceptual CNIG mapping: BAN business modification timestamp.",
+          "x-i18n": {
+            "fr": {
+              "description": "Date de dernière modification fournie par BAN. Équivalent conseillé pour un Standard-FR-CNIG : dateDerniereMiseAJour. Correspondance conceptuelle CNIG : Date métier BAN de modification."
+            }
+          }
+        },
+        "integratedAt": {
+          "$ref": "#/$defs/datetime",
+          "description": "Explicitly supplied first integration timestamp; null if unknown. Recommended French equivalent for a CNIG-inspired standard: dateIntegrationBAN. Conceptual CNIG mapping: BAN business first integration timestamp.",
+          "x-i18n": {
+            "fr": {
+              "description": "Date de première intégration explicitement fournie ; null si inconnue. Équivalent conseillé pour un Standard-FR-CNIG : dateIntegrationBAN. Correspondance conceptuelle CNIG : Date métier BAN de première intégration."
+            }
+          }
+        },
+        "meta": {
+          "$ref": "#/$defs/meta",
+          "description": "Stream or object metadata, depending on the context. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Métadonnées du flux ou de l’objet, selon le contexte. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/label"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main localized label; null only for an address without its own label. Recommended French equivalent for a CNIG-inspired standard: libelle. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Libellé principal avec sa langue ; null seulement pour une adresse sans libellé propre. Équivalent conseillé pour un Standard-FR-CNIG : libelle. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "alternativeLabels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "description": "Remaining localized labels, in original order; empty when none. Recommended French equivalent for a CNIG-inspired standard: libellesAlternatifs. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Autres libellés, dans leur ordre d’origine ; tableau vide si absents. Équivalent conseillé pour un Standard-FR-CNIG : libellesAlternatifs. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "x-i18n": {
+        "fr": {
+          "description": "Champs communs à toutes les entités BAN."
+        }
+      }
+    },
+    "district": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "historicalDistrictID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: idCommuneHistorique. Conceptual CNIG mapping: Relationship to CommuneHistorique, represented by a BAN UUID.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Lien UUID BAN vers la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : idCommuneHistorique. Correspondance conceptuelle CNIG : Relation à CommuneHistorique, représentée par un UUID BAN."
+                }
+              }
+            },
+            "historicalInseeCode": {
+              "type": "string",
+              "description": "INSEE code of the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: codeINSEECommuneHistorique. Conceptual CNIG mapping: CommuneHistorique.codeINSEE (p. 29).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Code INSEE de la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : codeINSEECommuneHistorique. Correspondance conceptuelle CNIG : CommuneHistorique.codeINSEE (p. 29)."
+                }
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/label",
+              "description": "Main localized label; null only for an address without its own label. Recommended French equivalent for a CNIG-inspired standard: libelle. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Libellé principal avec sa langue ; null seulement pour une adresse sans libellé propre. Équivalent conseillé pour un Standard-FR-CNIG : libelle. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "toponym": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": ["districtID", "coordinates"],
+          "properties": {
+            "districtID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the municipality of the object. Recommended French equivalent for a CNIG-inspired standard: idCommune. Conceptual CNIG mapping: Relationship to Commune, represented by a BAN UUID.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Référence UUID BAN de la commune de l’objet. Équivalent conseillé pour un Standard-FR-CNIG : idCommune. Correspondance conceptuelle CNIG : Relation à Commune, représentée par un UUID BAN."
+                }
+              }
+            },
+            "historicalDistrictID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: idCommuneHistorique. Conceptual CNIG mapping: Relationship to CommuneHistorique, represented by a BAN UUID.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Lien UUID BAN vers la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : idCommuneHistorique. Correspondance conceptuelle CNIG : Relation à CommuneHistorique, représentée par un UUID BAN."
+                }
+              }
+            },
+            "historicalInseeCode": {
+              "type": "string",
+              "description": "INSEE code of the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: codeINSEECommuneHistorique. Conceptual CNIG mapping: CommuneHistorique.codeINSEE (p. 29).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Code INSEE de la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : codeINSEECommuneHistorique. Correspondance conceptuelle CNIG : CommuneHistorique.codeINSEE (p. 29)."
+                }
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/label",
+              "description": "Main localized label; null only for an address without its own label. Recommended French equivalent for a CNIG-inspired standard: libelle. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Libellé principal avec sa langue ; null seulement pour une adresse sans libellé propre. Équivalent conseillé pour un Standard-FR-CNIG : libelle. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "coordinates": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/coordinates"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Supplied coordinate representations, WGS84 first; seven decimals in degrees, two in metres. Null only for an unknown toponym location. Recommended French equivalent for a CNIG-inspired standard: coordonnees. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Représentations fournies, WGS84 en premier ; sept décimales en degrés, deux en mètres. Null seulement pour un toponyme sans position connue. Équivalent conseillé pour un Standard-FR-CNIG : coordonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "address": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "type": "object",
+          "required": [
+            "districtID",
+            "mainToponymID",
+            "secondaryToponymIDs",
+            "certified",
+            "positions",
+            "postalCodes"
+          ],
+          "properties": {
+            "districtID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the municipality of the object. Recommended French equivalent for a CNIG-inspired standard: idCommune. Conceptual CNIG mapping: Relationship to Commune, represented by a BAN UUID.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Référence UUID BAN de la commune de l’objet. Équivalent conseillé pour un Standard-FR-CNIG : idCommune. Correspondance conceptuelle CNIG : Relation à Commune, représentée par un UUID BAN."
+                }
+              }
+            },
+            "mainToponymID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the main toponym, required for an address. Recommended French equivalent for a CNIG-inspired standard: idOdonyme. Conceptual CNIG mapping: Relationship to VoiePlaceLieudit/Odonyme (pp. 31–33).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Référence UUID BAN du toponyme principal, obligatoire pour l’adresse. Équivalent conseillé pour un Standard-FR-CNIG : idOdonyme. Correspondance conceptuelle CNIG : Relation à VoiePlaceLieudit/Odonyme (p. 31-33)."
+                }
+              }
+            },
+            "secondaryToponymIDs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/uuid"
+              },
+              "description": "BAN UUID references to additional toponyms; an empty array when none exist. Recommended French equivalent for a CNIG-inspired standard: idsOdonymesComplementaires. Conceptual CNIG mapping: Relationships to LieuditComplementaire/Odonyme (p. 33).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Références UUID BAN des toponymes complémentaires ; tableau vide si absents. Équivalent conseillé pour un Standard-FR-CNIG : idsOdonymesComplementaires. Correspondance conceptuelle CNIG : Relations aux LieuditComplementaire/Odonyme (p. 33)."
+                }
+              }
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Optional number, an integer ≥ 0, omitted when absent. Zero is tolerated for compatibility with historical data and discouraged for new data. Recommended French equivalent for a CNIG-inspired standard: numero. Conceptual CNIG mapping: Numero.numero; the Numero component is optional (p. 34). Zero is a historical BAN tolerance.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Numéro facultatif, entier ≥ 0, omis si absent. Zéro toléré pour compatibilité historique, déconseillé pour les nouvelles données. Équivalent conseillé pour un Standard-FR-CNIG : numero. Correspondance conceptuelle CNIG : Numero.numero ; composant Numero facultatif (p. 34). Zéro est une tolérance historique BAN."
+                }
+              }
+            },
+            "suffix": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Optional number suffix, as a non-empty string; omitted when the source value is absent, null or empty. Recommended French equivalent for a CNIG-inspired standard: indiceRepetition. Conceptual CNIG mapping: Numero.indiceRepetition (p. 34).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Indice de répétition facultatif, chaîne non vide ; absent, null ou vide à la source entraîne son omission. Équivalent conseillé pour un Standard-FR-CNIG : indiceRepetition. Correspondance conceptuelle CNIG : Numero.indiceRepetition (p. 34)."
+                }
+              }
+            },
+            "certified": {
+              "type": "boolean",
+              "description": "Municipal certification, represented as a BAN boolean. Recommended French equivalent for a CNIG-inspired standard: certification. Conceptual CNIG mapping: AdresseCommunale.certification: extensible numeric codes 0/1 (pp. 26, 40); BAN uses a boolean representation.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Certification communale, booléen BAN. Équivalent conseillé pour un Standard-FR-CNIG : certification. Correspondance conceptuelle CNIG : AdresseCommunale.certification : codes numériques extensibles 0/1 (p. 26, 40) ; représentation BAN booléenne."
+                }
+              }
+            },
+            "positions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["type", "coordinates"],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Line or geometry discriminator, or position type, depending on the context. Recommended French equivalent for a CNIG-inspired standard: type. Conceptual CNIG mapping: BAN publication extension.",
+                    "x-i18n": {
+                      "fr": {
+                        "description": "Discriminant de la ligne, de la géométrie ou type de position selon le contexte. Équivalent conseillé pour un Standard-FR-CNIG : type. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                      }
+                    }
+                  },
+                  "coordinates": {
+                    "$ref": "#/$defs/coordinates",
+                    "description": "Supplied coordinate representations, WGS84 first; seven decimals in degrees, two in metres. Null only for an unknown toponym location. Recommended French equivalent for a CNIG-inspired standard: coordonnees. Conceptual CNIG mapping: BAN publication extension.",
+                    "x-i18n": {
+                      "fr": {
+                        "description": "Représentations fournies, WGS84 en premier ; sept décimales en degrés, deux en mètres. Null seulement pour un toponyme sans position connue. Équivalent conseillé pour un Standard-FR-CNIG : coordonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                      }
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "Address positions; the first is the main position and the others are additional positions; at least one position is required. Recommended French equivalent for a CNIG-inspired standard: positions. Conceptual CNIG mapping: Main Position and positionComplementaire; BAN groups them in an ordered array (pp. 25–26).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Positions de l’adresse ; première principale, suivantes complémentaires ; au moins une position requise. Équivalent conseillé pour un Standard-FR-CNIG : positions. Correspondance conceptuelle CNIG : Position principale et positionComplementaire ; BAN les regroupe dans un tableau ordonné (p. 25-26)."
+                }
+              }
+            },
+            "postalCodes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Associated postal codes, as an array of strings; empty when unknown. Recommended French equivalent for a CNIG-inspired standard: codesPostaux. Conceptual CNIG mapping: ZonePostale.codePostal, represented here as an array (pp. 30–31).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Codes postaux associés ; tableau de chaînes, vide lorsqu’ils sont inconnus. Équivalent conseillé pour un Standard-FR-CNIG : codesPostaux. Correspondance conceptuelle CNIG : ZonePostale.codePostal, représenté ici par un tableau (p. 30-31)."
+                }
+              }
+            },
+            "historicalDistrictID": {
+              "$ref": "#/$defs/uuid",
+              "description": "BAN UUID reference to the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: idCommuneHistorique. Conceptual CNIG mapping: Relationship to CommuneHistorique, represented by a BAN UUID.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Lien UUID BAN vers la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : idCommuneHistorique. Correspondance conceptuelle CNIG : Relation à CommuneHistorique, représentée par un UUID BAN."
+                }
+              }
+            },
+            "historicalInseeCode": {
+              "type": "string",
+              "description": "INSEE code of the historical municipality, when known. Recommended French equivalent for a CNIG-inspired standard: codeINSEECommuneHistorique. Conceptual CNIG mapping: CommuneHistorique.codeINSEE (p. 29).",
+              "x-i18n": {
+                "fr": {
+                  "description": "Code INSEE de la commune historique, lorsqu’il est connu. Équivalent conseillé pour un Standard-FR-CNIG : codeINSEECommuneHistorique. Correspondance conceptuelle CNIG : CommuneHistorique.codeINSEE (p. 29)."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "record": {
+      "type": "object",
+      "description": "A full-export data line.",
+      "required": ["type", "data", "meta"],
+      "properties": {
+        "type": {
+          "enum": ["district", "toponym", "address"],
+          "description": "Line or geometry discriminator, or position type, depending on the context. Recommended French equivalent for a CNIG-inspired standard: type. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Discriminant de la ligne, de la géométrie ou type de position selon le contexte. Équivalent conseillé pour un Standard-FR-CNIG : type. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "nodeKey": {
+          "type": "string",
+          "description": "Optional technical key of the line. Recommended French equivalent for a CNIG-inspired standard: nodeKey. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Clé technique facultative de la ligne. Équivalent conseillé pour un Standard-FR-CNIG : nodeKey. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "data": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/district"
+            },
+            {
+              "$ref": "#/$defs/toponym"
+            },
+            {
+              "$ref": "#/$defs/address"
+            }
+          ],
+          "description": "Business state in FULL; an array of states in DIFF, after then before for updated. Recommended French equivalent for a CNIG-inspired standard: donnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "État métier en FULL ; tableau d’états en DIFF, après puis avant pour updated. Équivalent conseillé pour un Standard-FR-CNIG : donnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "meta": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/commonMetadata"
+            },
+            {
+              "$ref": "#/$defs/addressMetadata"
+            }
+          ],
+          "description": "Current object enrichment at generation time. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Enrichissement courant de l’objet lors de la génération. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-i18n": {
+        "fr": {
+          "description": "Une ligne de données d’un export FULL."
+        }
+      }
+    },
+    "diffRecord": {
+      "type": "object",
+      "description": "A differential event line. Updated states are after then before.",
+      "required": ["event", "type", "data", "meta"],
+      "properties": {
+        "event": {
+          "enum": ["created", "updated", "disabled"],
+          "description": "Consolidated event, created, updated or disabled, distinct from the status of the object. Recommended French equivalent for a CNIG-inspired standard: evenement. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Événement consolidé created, updated ou disabled, distinct du statut de l’objet. Équivalent conseillé pour un Standard-FR-CNIG : evenement. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "type": {
+          "enum": ["district", "toponym", "address"],
+          "description": "Line or geometry discriminator, or position type, depending on the context. Recommended French equivalent for a CNIG-inspired standard: type. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Discriminant de la ligne, de la géométrie ou type de position selon le contexte. Équivalent conseillé pour un Standard-FR-CNIG : type. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "nodeKey": {
+          "type": "string",
+          "description": "Optional technical key of the line. Recommended French equivalent for a CNIG-inspired standard: nodeKey. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Clé technique facultative de la ligne. Équivalent conseillé pour un Standard-FR-CNIG : nodeKey. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "data": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/district"
+              },
+              {
+                "$ref": "#/$defs/toponym"
+              },
+              {
+                "$ref": "#/$defs/address"
+              }
+            ]
+          },
+          "description": "Business state in FULL; an array of states in DIFF, after then before for updated. Recommended French equivalent for a CNIG-inspired standard: donnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "État métier en FULL ; tableau d’états en DIFF, après puis avant pour updated. Équivalent conseillé pour un Standard-FR-CNIG : donnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "meta": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/commonMetadata"
+            },
+            {
+              "$ref": "#/$defs/addressMetadata"
+            }
+          ],
+          "description": "Current object enrichment at generation time. Recommended French equivalent for a CNIG-inspired standard: metadonnees. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Enrichissement courant de l’objet lors de la génération. Équivalent conseillé pour un Standard-FR-CNIG : metadonnees. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-i18n": {
+        "fr": {
+          "description": "Une ligne d’événement différentiel. Pour une mise à jour, les états sont ordonnés après puis avant."
+        }
+      }
+    },
+    "coordinate": {
+      "type": "object",
+      "required": ["system", "systemName", "x", "y"],
+      "properties": {
+        "system": {
+          "enum": [
+            "EPSG:4326",
+            "EPSG:2154",
+            "EPSG:9794",
+            "EPSG:3163",
+            "EPSG:10314",
+            "EPSG:5490",
+            "EPSG:4559",
+            "EPSG:2972",
+            "EPSG:2975",
+            "EPSG:4467",
+            "EPSG:4471",
+            "EPSG:10674",
+            "EPSG:3296",
+            "EPSG:3297",
+            "EPSG:3298",
+            "EPSG:3299",
+            "EPSG:2988",
+            "EPSG:8903"
+          ],
+          "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "systemName": {
+          "type": "string",
+          "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "x": {
+          "type": "number",
+          "description": "Longitude in degrees for WGS84, easting in metres for projected coordinates. Recommended French equivalent for a CNIG-inspired standard: x. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Longitude en degrés en WGS84, abscisse en mètres pour une projection. Équivalent conseillé pour un Standard-FR-CNIG : x. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "y": {
+          "type": "number",
+          "description": "Latitude in degrees for WGS84, northing in metres for projected coordinates. Recommended French equivalent for a CNIG-inspired standard: y. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Latitude en degrés en WGS84, ordonnée en mètres pour une projection. Équivalent conseillé pour un Standard-FR-CNIG : y. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:4326",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "WGS84",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "x": {
+              "minimum": -180,
+              "maximum": 180,
+              "description": "Longitude in degrees for WGS84, easting in metres for projected coordinates. Recommended French equivalent for a CNIG-inspired standard: x. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Longitude en degrés en WGS84, abscisse en mètres pour une projection. Équivalent conseillé pour un Standard-FR-CNIG : x. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "y": {
+              "minimum": -90,
+              "maximum": 90,
+              "description": "Latitude in degrees for WGS84, northing in metres for projected coordinates. Recommended French equivalent for a CNIG-inspired standard: y. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Latitude en degrés en WGS84, ordonnée en mètres pour une projection. Équivalent conseillé pour un Standard-FR-CNIG : y. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:2154",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "Lambert-93",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:9794",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGF93 v2b / Lambert-93",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:3163",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGNC91-93 / Lambert NC",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:10314",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGNC15 / Lambert NC15",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:5490",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGAF09 / UTM 20N",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:4559",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RRAF91 / UTM 20N",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:2972",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGFG95 / UTM 22N",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:2975",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGR92 / UTM 40S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:4467",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGSPM06 / UTM 21N",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:4471",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGM04 / UTM 38S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:10674",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGM23 / UTM 38S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:3296",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGPF / UTM 5S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:3297",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGPF / UTM 6S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:3298",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGPF / UTM 7S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:3299",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGPF / UTM 8S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:2988",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "MOP78 / UTM 1S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "system": {
+              "const": "EPSG:8903",
+              "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "systemName": {
+              "const": "RGWF96 / UTM 1S",
+              "description": "Usual human-readable reference name matching the identifier. Recommended French equivalent for a CNIG-inspired standard: nomReferentiel. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Nom usuel lisible du référentiel, correspondant à son identifiant. Équivalent conseillé pour un Standard-FR-CNIG : nomReferentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "coordinates": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/coordinate"
+            },
+            {
+              "properties": {
+                "system": {
+                  "const": "EPSG:4326",
+                  "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+                  "x-i18n": {
+                    "fr": {
+                      "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/coordinate"
+          },
+          {
+            "properties": {
+              "system": {
+                "not": {
+                  "const": "EPSG:4326"
+                },
+                "description": "Unambiguous reference identifier; no implicit datum transformation. Recommended French equivalent for a CNIG-inspired standard: referentiel. Conceptual CNIG mapping: BAN publication extension.",
+                "x-i18n": {
+                  "fr": {
+                    "description": "Identifiant du référentiel ; aucune transformation implicite du datum. Équivalent conseillé pour un Standard-FR-CNIG : referentiel. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "commonMetadata": {
+      "type": "object",
+      "required": ["labelAFNOR"],
+      "properties": {
+        "labelAFNOR": {
+          "type": ["string", "null"],
+          "description": "AFNOR normalization of the current primary label at generation time, not a historical state. Recommended French equivalent for a CNIG-inspired standard: libelleAFNOR. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Normalisation AFNOR du libellé principal courant lors de la génération, sans valeur historique. Équivalent conseillé pour un Standard-FR-CNIG : libelleAFNOR. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "interop": {
+          "type": "object",
+          "properties": {
+            "balProvidedKey": {
+              "type": "string",
+              "description": "Interoperability key supplied by the BAL. Recommended French equivalent for a CNIG-inspired standard: cleFournieBAL. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Clé d’interopérabilité fournie par la BAL. Équivalent conseillé pour un Standard-FR-CNIG : cleFournieBAL. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "banComputedKey": {
+              "type": "string",
+              "description": "BAN-computed key. Recommended French equivalent for a CNIG-inspired standard: cleCalculeeBAN. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Clé calculée BAN. Équivalent conseillé pour un Standard-FR-CNIG : cleCalculeeBAN. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "legacyCsvId": {
+              "type": "string",
+              "description": "Legacy CSV export identifier. Recommended French equivalent for a CNIG-inspired standard: idCsvHistorique. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant historique d’export CSV. Équivalent conseillé pour un Standard-FR-CNIG : idCsvHistorique. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "description": "Interoperability identifiers and legacy keys. Recommended French equivalent for a CNIG-inspired standard: interop. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Identifiants d’interopérabilité et clés historiques. Équivalent conseillé pour un Standard-FR-CNIG : interop. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "addressMetadata": {
+      "type": "object",
+      "required": ["labelAFNOR", "cadastreParcelIds", "postalRouting"],
+      "properties": {
+        "labelAFNOR": {
+          "type": ["string", "null"],
+          "description": "AFNOR normalization of the current primary label at generation time, not a historical state. Recommended French equivalent for a CNIG-inspired standard: libelleAFNOR. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Normalisation AFNOR du libellé principal courant lors de la génération, sans valeur historique. Équivalent conseillé pour un Standard-FR-CNIG : libelleAFNOR. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "interop": {
+          "type": "object",
+          "properties": {
+            "balProvidedKey": {
+              "type": "string",
+              "description": "Interoperability key supplied by the BAL. Recommended French equivalent for a CNIG-inspired standard: cleFournieBAL. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Clé d’interopérabilité fournie par la BAL. Équivalent conseillé pour un Standard-FR-CNIG : cleFournieBAL. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "banComputedKey": {
+              "type": "string",
+              "description": "BAN-computed key. Recommended French equivalent for a CNIG-inspired standard: cleCalculeeBAN. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Clé calculée BAN. Équivalent conseillé pour un Standard-FR-CNIG : cleCalculeeBAN. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            },
+            "legacyCsvId": {
+              "type": "string",
+              "description": "Legacy CSV export identifier. Recommended French equivalent for a CNIG-inspired standard: idCsvHistorique. Conceptual CNIG mapping: BAN publication extension.",
+              "x-i18n": {
+                "fr": {
+                  "description": "Identifiant historique d’export CSV. Équivalent conseillé pour un Standard-FR-CNIG : idCsvHistorique. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "description": "Interoperability identifiers and legacy keys. Recommended French equivalent for a CNIG-inspired standard: interop. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Identifiants d’interopérabilité et clés historiques. Équivalent conseillé pour un Standard-FR-CNIG : interop. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "cadastreParcelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Current supplied cadastral parcel identifiers; empty if unknown. Recommended French equivalent for a CNIG-inspired standard: idsParcellesCadastrales. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Identifiants cadastraux fournis courants ; tableau vide si inconnus. Équivalent conseillé pour un Standard-FR-CNIG : idsParcellesCadastrales. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        },
+        "postalRouting": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["postalCode", "routingLabel"],
+            "properties": {
+              "postalCode": {
+                "type": "string",
+                "description": "Postal code associated with this routing label. Recommended French equivalent for a CNIG-inspired standard: codePostal. Conceptual CNIG mapping: BAN publication extension.",
+                "x-i18n": {
+                  "fr": {
+                    "description": "Code postal associé à ce libellé d’acheminement. Équivalent conseillé pour un Standard-FR-CNIG : codePostal. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                  }
+                }
+              },
+              "routingLabel": {
+                "type": ["string", "null"],
+                "description": "Routing label for this postal code; null when unknown. Recommended French equivalent for a CNIG-inspired standard: libelleAcheminement. Conceptual CNIG mapping: BAN publication extension.",
+                "x-i18n": {
+                  "fr": {
+                    "description": "Libellé d’acheminement de ce code postal ; null si inconnu. Équivalent conseillé pour un Standard-FR-CNIG : libelleAcheminement. Correspondance conceptuelle CNIG : Extension de publication BAN."
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Current postal code and routing label pairs, independent of historical postalCodes. Recommended French equivalent for a CNIG-inspired standard: acheminementPostal. Conceptual CNIG mapping: BAN publication extension.",
+          "x-i18n": {
+            "fr": {
+              "description": "Couples courants code postal et libellé d’acheminement, indépendants des postalCodes historiques. Équivalent conseillé pour un Standard-FR-CNIG : acheminementPostal. Correspondance conceptuelle CNIG : Extension de publication BAN."
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "x-i18n": {
+    "fr": {
+      "title": "BAN Standard définitions v0.5",
+      "description": "Contrat de publication FULL/DIFF v0.5 ; équivalents français conseillés et correspondances conceptuelles avec le Standard Adresse CNIG."
+    }
+  }
+}

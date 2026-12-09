@@ -32,6 +32,16 @@ export const buildAdministrativeStreams = async () => {
     },
     { name: 'step-4_full-end', type: 'full', rows: scenario.end, at: scenarioTimes.end },
   ]
+  const stateOf = (line: DataLine): RawEntity | null =>
+    'datas' in line ? (line.datas?.[0] ?? null) : ((line.data as RawEntity) ?? null)
+  // All five exports are generated together, after the complete fictional timeline.
+  const current = new Map<string, RawEntity>()
+  for (const plan of plans) {
+    for (const line of plan.rows) {
+      const state = stateOf(line)
+      if (state !== null) current.set(`${line.type}:${state.id}`, state)
+    }
+  }
   for (const plan of plans) {
     const params = { departements: ['96'], at: plan.at, from: plan.from, to: plan.to }
     const types = ['district', 'toponym', 'address']
@@ -49,7 +59,12 @@ export const buildAdministrativeStreams = async () => {
     for (const type of types) {
       const rows = plan.rows
         .filter((line: DataLine) => line.type === type)
-        .map((line) => ({ candidate: JSON.stringify(line) }))
+        .map((line) => ({
+          candidate: JSON.stringify({
+            ...line,
+            current: current.get(`${line.type}:${stateOf(line)?.id}`) ?? null,
+          }),
+        }))
       const cursor = {
         read: (_size: number, callback: (error: Error | null, batch: typeof rows) => void) => {
           callback(null, rows.splice(0))

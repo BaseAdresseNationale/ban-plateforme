@@ -11,7 +11,7 @@ import { layout, navigation, redirect } from './site.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.resolve(here, '../..')
 const output = path.join(appRoot, 'dist/schema-docs')
-const contract = path.join(appRoot, 'specifications/ban-diff/v0.4')
+const contract = path.join(appRoot, 'specifications/ban-diff/v0.5')
 const require = createRequire(import.meta.url)
 const libraryRoot = path.dirname(require.resolve('json-schema-static-docs/package.json'))
 const dsfrRoot = path.dirname(require.resolve('@gouvfr/dsfr/package.json'))
@@ -114,14 +114,14 @@ for (const language of languages) {
       'specification.html',
       'specification',
       language === 'fr'
-        ? '../../specifications/ban-diff/v0.4/specifications/SPECIFICATION_BAN_DIFF_V0.4.md'
+        ? '../../specifications/ban-diff/v0.5/specifications/SPECIFICATION_BAN_DIFF_V0.5.md'
         : 'content/en/specification.md',
     ],
     [
       'correspondances.html',
       'correspondences',
       language === 'fr'
-        ? '../../specifications/ban-diff/v0.4/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md'
+        ? '../../specifications/ban-diff/v0.5/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md'
         : 'content/en/correspondances.md',
     ],
   ]) {
@@ -135,9 +135,9 @@ for (const language of languages) {
   }
   let examples = `# ${t(language, 'examples')}\n\n${t(language, 'examplesIntro')}\n`
   for (const name of [
-    'ban-standard-full-v0.4.ndjson',
-    'ban-standard-diff-v0.4.ndjson',
-    'ban-standard-created-disabled-v0.4.ndjson',
+    'ban-standard-full-v0.5.ndjson',
+    'ban-standard-diff-v0.5.ndjson',
+    'ban-standard-created-disabled-v0.5.ndjson',
   ]) {
     examples += `\n## ${name}\n\n[${t(language, 'download')}](../sources/fixtures/${name})\n\n\`\`\`json\n${await readFile(path.join(contract, 'fixtures', name), 'utf8')}\n\`\`\`\n`
   }

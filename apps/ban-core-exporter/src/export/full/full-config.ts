@@ -5,7 +5,8 @@ export const fullRequestConfigs = {
     dataName: 'snapshot_district_ndjson',
     request: `
       SELECT (exported.payload::jsonb || jsonb_build_object(
-        'current', to_jsonb(current_entity)
+        'current', CASE WHEN current_entity.id IS NULL THEN NULL ELSE
+          jsonb_build_object('labels', current_entity.labels, 'meta', current_entity.meta) END
       ))::text AS snapshot_district_ndjson
       FROM ban.snapshot_district_ndjson(
         $1::timestamptz,    -- at
@@ -21,7 +22,8 @@ export const fullRequestConfigs = {
     dataName: 'snapshot_common_toponym_ndjson',
     request: `
       SELECT (exported.payload::jsonb || jsonb_build_object(
-        'current', to_jsonb(current_entity)
+        'current', CASE WHEN current_entity.id IS NULL THEN NULL ELSE
+          jsonb_build_object('labels', current_entity.labels, 'meta', current_entity.meta) END
       ))::text AS snapshot_common_toponym_ndjson
       FROM ban.snapshot_common_toponym_ndjson(
         $1::timestamptz,    -- at
@@ -38,7 +40,8 @@ export const fullRequestConfigs = {
     dataName: 'snapshot_address_ndjson',
     request: `
       SELECT (exported.payload::jsonb || jsonb_build_object(
-        'current', to_jsonb(current_entity)
+        'current', CASE WHEN current_entity.id IS NULL THEN NULL ELSE
+          jsonb_build_object('labels', current_entity.labels, 'meta', current_entity.meta) END
       ))::text AS snapshot_address_ndjson
       FROM ban.snapshot_address_ndjson(
         $1::timestamptz,    -- at

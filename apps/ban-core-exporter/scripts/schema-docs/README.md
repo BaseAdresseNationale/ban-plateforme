@@ -1,7 +1,7 @@
 # POC de documentation JSON Schema
 
-Le générateur de documentation ne requiert ni
-`.env`, ni PostgreSQL, ni RabbitMQ, ni S3. Il ne lance pas le microservice.
+Le POC présente le [contrat FULL/DIFF 0.5](../../specifications/ban-diff/v0.5/README.md).
+Il ne requiert ni `.env`, ni PostgreSQL, ni RabbitMQ, ni S3 et ne lance pas le microservice.
 
 Depuis la racine du dépôt, avec Node.js 24 et pnpm 10 :
 
