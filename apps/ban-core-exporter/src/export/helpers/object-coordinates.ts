@@ -6,7 +6,10 @@ const record = (value: unknown): RawEntity =>
   value !== null && typeof value === 'object' ? (value as RawEntity) : {}
 
 const number = (value: unknown): number => {
-  if ((typeof value !== 'number' && typeof value !== 'string') || value === '') {
+  if (
+    (typeof value !== 'number' && typeof value !== 'string') ||
+    (typeof value === 'string' && value.trim() === '')
+  ) {
     throw new Error('Missing coordinate value')
   }
   const parsed = Number(value)

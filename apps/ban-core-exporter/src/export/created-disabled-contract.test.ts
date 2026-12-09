@@ -1,12 +1,14 @@
-import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
-import { getDiffObjLine } from './helpers/ndjson-data-line.js'
+
 import { banStandardFormatters } from './helpers/ban-standard-formatters.js'
+import { getDiffObjLine } from './helpers/ndjson-data-line.js'
+
 const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
 const read = (name: string) => JSON.parse(readFileSync(path.join(spec, 'schemas', name), 'utf8'))
 const full = readFileSync(path.join(spec, 'fixtures/ban-standard-full-v0.4.ndjson'), 'utf8')
@@ -19,7 +21,7 @@ function streamCheck(lines: object[]) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'ban-created-disabled-'))
   try {
     const file = path.join(directory, 'stream.ndjson')
-    writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+    writeFileSync(file, lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
     return spawnSync(process.execPath, [validator, file], { encoding: 'utf8' })
   } finally {
     rmSync(directory, { recursive: true, force: true })
@@ -37,7 +39,7 @@ describe('created with a disabled final state', () => {
       const row = getDiffObjLine(
         { event: 'created', type, datas: [state, null] },
         banStandardFormatters,
-      ) as { type: string; event: string; data: Record<string, unknown>[] }
+      ) as Record<string, any>
       const dataKey = 'data',
         statusKey = 'status'
       const eventKey = 'event',
@@ -46,7 +48,7 @@ describe('created with a disabled final state', () => {
       expect(row[dataKey]).toHaveLength(1)
       expect(row[dataKey][0][statusKey]).toBe('disabled')
       expect(row[dataKey][0]).not.toHaveProperty('isActive')
-      if (type === 'address') expect(row[dataKey][0].labels).toEqual([])
+      if (type === 'address') expect(row[dataKey][0]['label']).toBeNull()
       expect(state).toEqual(original)
       const ajv = new Ajv2020({
         strict: false,
@@ -68,17 +70,17 @@ describe('created with a disabled final state', () => {
       const start = (from: string, to: string) => ({
         [meta]: {
           note: 'stream-start',
-          formatVersion: '0.4',
-          exportType: 'diff',
+          ['formatVersion']: '0.4',
+          ['exportType']: 'diff',
           format: 'ban-standard',
-          request: request(from, to),
+          ['request']: request(from, to),
         },
       })
       const end = (count: number) => ({
         [meta]: {
           note: 'stream-end',
-          generatedAt: '2026-10-01T00:00:00Z',
-          stats: { [row.type]: { count, created: count, updated: 0, disabled: 0 } },
+          ['generatedAt']: '2026-10-01T00:00:00Z',
+          ['stats']: { [row.type]: { count, created: count, updated: 0, disabled: 0 } },
         },
       })
       const opening = start('2026-09-01T00:00:00Z', '2026-09-29T00:00:00Z')
@@ -90,13 +92,11 @@ describe('created with a disabled final state', () => {
       const active = new Map<string, object>(),
         traces = new Map<string, object>()
       const after = row[dataKey][0]
-      assert.equal(typeof after[idKey], 'string')
-      const afterId = after[idKey] as string
-      traces.set(afterId, after)
-      if (after[statusKey] === 'active') active.set(afterId, after)
-      else active.delete(afterId)
+      traces.set(after[idKey], after)
+      if (after[statusKey] === 'active') active.set(after[idKey], after)
+      else active.delete(after[idKey])
       expect([...active.values()]).toEqual([]) // Same active view as a FULL without this object.
-      expect(traces.has(afterId)).toBe(true)
+      expect(traces.has(after[idKey])).toBe(true)
       const fullSchema = ajv.compile(read(`ban-standard-full-v0.4.schema.json`))
       expect(fullSchema({ type: row.type, [dataKey]: after })).toBe(false)
       const fullStream = readFileSync(
@@ -119,8 +119,8 @@ describe('created with a disabled final state', () => {
       disabledActive[eventKey] = 'disabled'
       disabledActive[dataKey][0][statusKey] = 'active'
       expect(schema(disabledActive)).toBe(false)
-      const disabledEnd = end(0)
-      disabledEnd[meta].stats[row.type] = { count: 1, created: 0, updated: 0, disabled: 1 }
+      const disabledEnd: Record<string, any> = end(0)
+      disabledEnd[meta]['stats'][row.type] = { count: 1, created: 0, updated: 0, disabled: 1 }
       expect(streamCheck([opening, disabledActive, disabledEnd]).status).not.toBe(0)
       expect(streamCheck([opening, row, row, end(2)]).status).not.toBe(0)
       const duplicateState = structuredClone(row)

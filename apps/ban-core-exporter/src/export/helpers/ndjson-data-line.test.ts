@@ -1,12 +1,12 @@
-import assert from 'node:assert/strict'
-import { Ajv2020 } from 'ajv/dist/2020.js'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it, vi } from 'vitest'
 
-import { getBanStandardStartLine, getDiffObjLine, getSnapshotObjLine } from './ndjson-data-line.js'
-import { banStandardFormatters } from './ban-standard-formatters.js'
 import type { DataType, RawEntity } from '../types.js'
+import { banStandardFormatters } from './ban-standard-formatters.js'
+import { getBanStandardStartLine, getDiffObjLine, getSnapshotObjLine } from './ndjson-data-line.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 
@@ -19,6 +19,46 @@ const district = (isActive: boolean) => ({
 })
 
 describe('getDiffObjLine', () => {
+  it('uses current enrichments once while keeping historical source and INSEE in both states', () => {
+    const before = {
+      ...district(true),
+      meta: { source: 'BAL', insee: { cog: '96001' }, interop: { banComputedKey: 'ancienne' } },
+    }
+    const after = {
+      ...before,
+      meta: { ...before.meta, interop: { banComputedKey: 'intermediaire' } },
+    }
+    const current = {
+      ...after,
+      labels: [{ isoCode: 'fra', value: 'Libellé courant fictif' }],
+      meta: {
+        source: 'assemblage',
+        insee: { cog: '96099' },
+        interop: { banComputedKey: 'courante' },
+      },
+    }
+    const line = getDiffObjLine({
+      type: 'district',
+      event: 'updated',
+      datas: [after, before],
+      current,
+    })
+    expect(line?.meta).toEqual({
+      labelAFNOR: 'LIBELLE COURANT FICTIF',
+      interop: { banComputedKey: 'courante' },
+    })
+    expect(line?.data[0]).toEqual(line?.data[1])
+    for (const state of line?.data ?? []) {
+      expect(state?.meta).toEqual({ source: 'BAL', insee: { cog: '96001' } })
+    }
+    expect(getSnapshotObjLine({ type: 'district', data: before, current })?.meta).toEqual(
+      line?.meta,
+    )
+    expect(getSnapshotObjLine({ type: 'district', data: before, current: null })?.meta).toEqual({
+      labelAFNOR: null,
+    })
+  })
+
   const toponym = {
     id,
     districtID: '22222222-2222-4222-8222-222222222222',
@@ -45,25 +85,10 @@ describe('getDiffObjLine', () => {
       ).toMatchObject({
         event: 'created',
         type: 'toponym',
-        data: [{ id, geometry: { type: 'Point', coordinates: [2.35, 48.85] } }],
+        data: [
+          { id, coordinates: [{ system: 'EPSG:4326', systemName: 'WGS84', x: 2.35, y: 48.85 }] },
+        ],
       })
-    },
-  )
-
-  it.each([null, undefined])(
-    'keeps absent updated states as null without calling converters (%s)',
-    (absent) => {
-      const converter = vi.fn((_header, raw) => raw)
-      const formater = vi.fn((_header, raw) => raw)
-      const configs = { toponym: { converter, formater } }
-      // Explicit undefined exercises the runtime boundary beyond the declared tuple type.
-      const input = (datas: unknown[]) =>
-        ({ event: 'updated', type: 'toponym', datas }) as Parameters<typeof getDiffObjLine>[0]
-      expect(getDiffObjLine(input([toponym, absent]), configs)?.data).toEqual([toponym, null])
-      expect(getDiffObjLine(input([absent, toponym]), configs)?.data).toEqual([null, toponym])
-      expect(converter).toHaveBeenCalledTimes(2)
-      expect(formater).toHaveBeenCalledTimes(2)
-      expect(converter.mock.calls.every(([, raw]) => raw === toponym)).toBe(true)
     },
   )
 
@@ -102,7 +127,7 @@ describe('getDiffObjLine', () => {
       ),
     ).toMatchObject({
       event: 'updated',
-      data: [{ labels: [{ value: 'Rue des Lilas' }] }, { labels: [{ value: 'Ancien nom' }] }],
+      data: [{ label: { value: 'Rue des Lilas' } }, { label: { value: 'Ancien nom' } }],
     })
   })
 
@@ -129,7 +154,7 @@ describe('getDiffObjLine', () => {
         banStandardFormatters,
       ),
     ).toMatchObject({
-      data: [{ labels: [{ isoCode: 'fra', value: 'Rue des Lilas' }] }],
+      data: [{ label: { isoCode: 'fra', value: 'Rue des Lilas' }, alternativeLabels: [] }],
     })
   })
 
@@ -205,48 +230,33 @@ describe('v0.4 effective request metadata', () => {
     it.each([false, true])(`${type} validates request with filters=%s`, (filters) => {
       const row = make(filters)
       expect(validate(row), ajv.errorsText(validate.errors)).toBe(true)
-      const meta = row.meta
-      const request = meta.request
+      const meta = row['meta']
+      const request = meta['request']
       expect(request[type === 'full' ? 'at' : 'from']).toBe(from)
       expect(meta).not.toHaveProperty('departments')
-      expect(request.addressIds).toEqual(filters ? [id] : undefined)
+      expect(request['addressIds']).toEqual(filters ? [id] : undefined)
     })
     it(`${type} rejects invalid UUIDs and unknown properties`, () => {
       const row = make(true)
-      const request = row.meta.request
-      request.addressIds = ['not-a-uuid']
+      const request = row['meta']['request']
+      request['addressIds'] = ['not-a-uuid']
       expect(validate(row)).toBe(false)
-      request.addressIds = [id]
+      request['addressIds'] = [id]
       request.secret = 'not-allowed'
       expect(validate(row)).toBe(false)
       delete request.secret
-      delete row.meta.request
+      delete row['meta']['request']
       expect(validate(row)).toBe(false)
     })
   }
 })
 
 describe('technical-only DIFF changes', () => {
-  type ComparisonEntity = RawEntity & {
-    labels: { isoCode: string; value: string }[]
-    meta: {
-      insee: { cog: string }
-      source: string
-      interop?: Record<string, string>
-      ban?: Record<string, string>
-    }
-    positions?: { type: string; geometry: { type: string; coordinates: number[] } }[]
-  }
-  const interopOf = (value: ComparisonEntity) => {
-    assert.ok(value.meta.interop, 'Expected fixture interop metadata')
-    return value.meta.interop
-  }
-
   const id = '11111111-1111-4111-8111-111111111111'
   const oldDate = '2026-04-06T00:00:00Z'
   const newDate = '2026-04-07T00:00:00Z'
   const configs = banStandardFormatters
-  const entity = (type: DataType): ComparisonEntity => ({
+  const entity = (type: DataType): RawEntity => ({
     id,
     labels: [{ isoCode: 'fra', value: 'Libellé fictif' }],
     isActive: true,
@@ -271,40 +281,51 @@ describe('technical-only DIFF changes', () => {
   })
 
   for (const type of ['district', 'toponym', 'address'] as const) {
-    it(`${type}: excludes a computed-key-only change, with or without a timestamp change`, () => {
+    it(`${type}: publishes a current computed-key change once, with or without a timestamp change`, () => {
       const before = entity(type)
       const after = structuredClone(before)
-      interopOf(after).banComputedKey = 'nouvelle'
+      after.meta.interop.banComputedKey = 'nouvelle'
       const original = structuredClone([after, before])
-      expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs),
+      ).toMatchObject({ meta: { interop: { banComputedKey: 'nouvelle' } } })
       expect([after, before]).toEqual(original)
       after.updateDate = newDate
-      expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs),
+      ).toMatchObject({ meta: { interop: { banComputedKey: 'nouvelle' } } })
     })
-    it(`${type}: excludes the appearance/disappearance of the computed key and empty interop container`, () => {
+    it(`${type}: publishes the appearance/disappearance of the computed key and empty interop container`, () => {
       const before = entity(type)
       const after = structuredClone(before)
       delete after.meta.interop
-      expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
-      expect(getDiffObjLine({ type, event: 'updated', datas: [before, after] }, configs)).toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs),
+      ).not.toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [before, after] }, configs),
+      ).not.toBeNull()
       after.meta.interop = {}
-      expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs),
+      ).not.toBeNull()
     })
-    it(`${type}: applies the same exclusion to the legacy input key path`, () => {
+    it(`${type}: publishes the same metadata change to the legacy input key path`, () => {
       const before = entity(type)
       delete before.meta.interop
       before.meta.ban = { cleInteropBAN: 'ancienne' }
       const after = structuredClone(before)
-      assert.ok(after.meta.ban)
       after.meta.ban.cleInteropBAN = 'nouvelle'
       after.updateDate = newDate
-      expect(getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs)).toBeNull()
+      expect(
+        getDiffObjLine({ type, event: 'updated', datas: [after, before] }, configs),
+      ).not.toBeNull()
     })
     it(`${type}: preserves a simultaneous label change and both unmodified payloads`, () => {
       const before = entity(type)
       const after = structuredClone(before)
       after.labels[0].value = 'Nouveau libellé'
-      interopOf(after).banComputedKey = 'nouvelle'
+      after.meta.interop.banComputedKey = 'nouvelle'
       after.updateDate = newDate
       const result = getDiffObjLine(
         { type, event: 'updated', datas: [after, before] },
@@ -317,25 +338,25 @@ describe('technical-only DIFF changes', () => {
           (data) => (getSnapshotObjLine({ type, data }, configs) as RawEntity)?.[bodyKey],
         ),
       )
-      expect(interopOf(after).banComputedKey).toBe('nouvelle')
-      expect(interopOf(before).banComputedKey).toBe('ancienne')
+      expect(after.meta.interop.banComputedKey).toBe('nouvelle')
+      expect(before.meta.interop.banComputedKey).toBe('ancienne')
     })
     it(`${type}: retains other metadata and integration-date corrections`, () => {
       const before = entity(type)
       for (const edit of [
-        (after: ComparisonEntity) => {
+        (after: RawEntity) => {
           after.meta.source = 'assemblage'
         },
-        (after: ComparisonEntity) => {
-          interopOf(after).balProvidedKey = 'clé fournie'
+        (after: RawEntity) => {
+          after.meta.interop.balProvidedKey = 'clé fournie'
         },
-        (after: ComparisonEntity) => {
-          interopOf(after).legacyCsvId = 'identifiant historique'
+        (after: RawEntity) => {
+          after.meta.interop.legacyCsvId = 'identifiant historique'
         },
-        (after: ComparisonEntity) => {
+        (after: RawEntity) => {
           after.integratedAt = newDate
         },
-        (after: ComparisonEntity) => {
+        (after: RawEntity) => {
           after.isActive = false
         },
       ]) {
@@ -352,14 +373,14 @@ describe('technical-only DIFF changes', () => {
         const after = { ...before, isActive: event !== 'disabled' }
         expect(getDiffObjLine({ type, event, datas: [after, null] }, configs)).not.toBeNull()
       }
-      const full = getSnapshotObjLine({ type, data: before }, configs)
-      assert.ok(full)
-      const state = full.data as ComparisonEntity
-      expect(interopOf(state).banComputedKey).toBe('ancienne')
+      const full = getSnapshotObjLine({ type, data: before }, configs) as RawEntity
+      const state = full?.['data']
+      expect(state.meta).not.toHaveProperty('interop')
+      expect(full.meta.interop.banComputedKey).toBe('ancienne')
     })
     it(`${type}: keeps business geometry, references and address attributes`, () => {
       const before = entity(type)
-      const edits: ((after: ComparisonEntity) => void)[] = [
+      const edits: ((after: RawEntity) => void)[] = [
         (after) => {
           after.meta.insee.cog = '96002'
         },
@@ -391,7 +412,6 @@ describe('technical-only DIFF changes', () => {
             after.postalCodes = ['96000']
           },
           (after) => {
-            assert.ok(after.positions)
             after.positions[0].geometry.coordinates = [3, 48]
           },
           (after) => {
@@ -400,7 +420,7 @@ describe('technical-only DIFF changes', () => {
         )
       for (const edit of edits) {
         const after = structuredClone(before)
-        interopOf(after).banComputedKey = 'nouvelle'
+        after.meta.interop.banComputedKey = 'nouvelle'
         after.updateDate = newDate
         edit(after)
         expect(

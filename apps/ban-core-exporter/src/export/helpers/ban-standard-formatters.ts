@@ -1,8 +1,7 @@
 import type { DataType, NdjsonHeader, RawEntity } from '../types.js'
-
-type StandardEntity = RawEntity & {
-  meta: { insee: { cog: unknown }; source: string; interop?: Record<string, unknown> }
-}
+import { objectCoordinates, objectPositions } from './object-coordinates.js'
+import { objectLabels } from './object-labels.js'
+import { postalCodeValues } from './object-metadata.js'
 
 const asRecord = (value: unknown): RawEntity =>
   value && typeof value === 'object' ? (value as RawEntity) : {}
@@ -10,29 +9,15 @@ const asRecord = (value: unknown): RawEntity =>
 const optional = (key: string, value: unknown) =>
   value === null || value === undefined ? {} : { [key]: value }
 
-const postalCodes = (value: unknown) =>
-  Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : typeof value === 'string'
-      ? [value]
-      : []
-
 /** Serializes an entity according to the FULL/DIFF v0.4 contract. */
-export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): StandardEntity => {
+export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): RawEntity => {
   const raw = asRecord(rawValue)
   const rawMeta = asRecord(raw.meta)
   const insee = asRecord(rawMeta.insee)
   const headerMeta = asRecord(header.meta)
   const headerInsee = asRecord(headerMeta.insee)
-  const interop = asRecord(rawMeta.interop)
-  const bal = asRecord(rawMeta.bal)
-  const ban = asRecord(rawMeta.ban)
-  const labels: unknown[] = Array.isArray(raw.labels)
-    ? raw.labels.filter(
-        (label) => label?.value !== null && label?.value !== undefined && label.value !== '',
-      )
-    : []
-  if (header.type !== 'address' && labels.length === 0)
+  const labels = objectLabels(raw)
+  if (header.type !== 'address' && labels.label === null)
     throw new Error(`No populated label for ${header.type} ${raw.id ?? '(missing id)'}`)
   const source =
     typeof rawMeta.source === 'string'
@@ -42,7 +27,7 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
         : 'assemblage'
   const base = {
     id: raw.id,
-    labels,
+    ...labels,
     // Preserve explicit activity when the input is already normalized.
     status:
       raw.isActive === false ||
@@ -54,15 +39,6 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
     meta: {
       insee: { cog: insee.cog ?? headerInsee.cog },
       source,
-      ...(Object.keys(interop).length > 0 || bal.cleInterop || ban.cleInteropBAN
-        ? {
-            interop: {
-              ...optional('balProvidedKey', interop.balProvidedKey ?? bal.cleInterop),
-              ...optional('banComputedKey', interop.banComputedKey ?? ban.cleInteropBAN),
-              ...optional('legacyCsvId', interop.legacyCsvId),
-            },
-          }
-        : {}),
     },
     ...optional('historicalDistrictID', raw.historicalDistrictID),
     ...optional('historicalInseeCode', raw.historicalInseeCode),
@@ -73,7 +49,7 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
     return {
       ...base,
       districtID: raw.districtID,
-      geometry: raw.geometry,
+      coordinates: objectCoordinates(raw.coordinates ?? raw.geometry),
     }
 
   return {
@@ -84,8 +60,8 @@ export const toBanStandardEntity = (header: NdjsonHeader, rawValue: RawEntity): 
     ...optional('number', raw.number),
     ...optional('suffix', raw.suffix === '' ? null : raw.suffix),
     certified: raw.certified === true,
-    positions: Array.isArray(raw.positions) ? raw.positions : [],
-    postalCodes: postalCodes(raw.postalCodes ?? asRecord(rawMeta.laPoste).codePostal),
+    positions: objectPositions(raw.positions),
+    postalCodes: postalCodeValues(raw.postalCodes ?? asRecord(rawMeta.laPoste).codePostal),
   }
 }
 
@@ -95,7 +71,7 @@ export const banStandardFormatters = Object.fromEntries(
     {
       converter: toBanStandardEntity,
       formater: (_header: NdjsonHeader, raw: RawEntity) => raw,
-      excludedKeysOfCompare: ['updatedAt', 'meta.interop.banComputedKey'],
+      excludedKeysOfCompare: ['updatedAt'],
     },
   ]),
 )

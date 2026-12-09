@@ -50,16 +50,44 @@ const counts = Object.fromEntries(
     diff ? { count: 0, created: 0, updated: 0, disabled: 0 } : { count: 0 },
   ]),
 )
+const checkCoordinates = (coordinates, nullable, line) => {
+  if (nullable && coordinates === null) return
+  if (!Array.isArray(coordinates) || !coordinates.length || coordinates[0].system !== 'EPSG:4326')
+    throw new Error(`Missing WGS84 coordinates at line ${line}`)
+  const systems = new Set()
+  for (const point of coordinates) {
+    if (systems.has(point.system)) throw new Error(`Duplicate coordinate system at line ${line}`)
+    systems.add(point.system)
+    const decimals = point.system === 'EPSG:4326' ? 7 : 2
+    for (const value of [point.x, point.y]) {
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        Number(value.toFixed(decimals)) !== value
+      )
+        throw new Error(`Invalid coordinate precision at line ${line}`)
+    }
+  }
+}
 for (const [offset, row] of body.entries()) {
   const line = offset + 2
   const type = row.type
   if (!Object.hasOwn(counts, type)) throw new Error(`Unrequested type at line ${line}`)
+  if (!row.meta || typeof row.meta !== 'object')
+    throw new Error(`Missing current metadata at line ${line}`)
   const data = row.data
   if (!type || data === undefined) throw new Error(`Missing type/data at line ${line}`)
   const states = diff ? data : [data]
   const idKey = 'id'
   for (const state of states) {
-    if (!state?.[idKey]) throw new Error(`Object does not match type ${type} at line ${line}`)
+    if (!state || !state[idKey])
+      throw new Error(`Object does not match type ${type} at line ${line}`)
+    if (state.meta?.interop || Object.hasOwn(state, 'labels'))
+      throw new Error(`Historical enrichments or legacy labels at line ${line}`)
+    if (type === 'toponym') checkCoordinates(state.coordinates, true, line)
+    if (type === 'address')
+      for (const position of state.positions ?? [])
+        checkCoordinates(position.coordinates, false, line)
     if (!diff && state.status !== 'active')
       throw new Error(`Full state must be active at line ${line}`)
     if (type === 'address' && (!state.districtID || !state.mainToponymID))

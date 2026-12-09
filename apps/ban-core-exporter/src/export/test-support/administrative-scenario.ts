@@ -181,7 +181,7 @@ export const getAdministrativeScenario = () => {
     event('district', 'updated', renamed, merged),
     event('toponym', 'updated', renamedToponym, movedNorthToponym),
     event('address', 'updated', changedThirdAddress, thirdAddress),
-    event('address', 'updated', technicalSecondAddress, movedSecondAddress), // Must not be emitted.
+    event('address', 'updated', technicalSecondAddress, movedSecondAddress), // Metadata-only update must be emitted.
     event(
       'address',
       'disabled',

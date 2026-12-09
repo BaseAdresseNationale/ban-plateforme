@@ -1,46 +1,30 @@
-import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
+
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
-import { buildAdministrativeStreams } from './test-support/administrative-streams.js'
-import { scenarioIds } from './test-support/administrative-scenario.js'
-type FixtureEntity = Record<string, unknown> & {
-  id: string
-  meta?: { interop?: Record<string, string> }
-  secondaryToponymIDs?: string[]
-}
-type FixtureLine = Record<string, unknown> & {
-  type: string
-  event?: string
-  evenement?: string
-  data: unknown
-  meta?: { request: Record<string, string>; stats: Record<string, unknown> }
-}
 
-function required<T>(value: T | undefined): T {
-  assert.ok(value !== undefined, 'Expected a fixture value')
-  return value
-}
+import { scenarioIds } from './test-support/administrative-scenario.js'
+import { buildAdministrativeStreams } from './test-support/administrative-streams.js'
+import type { RawEntity } from './types.js'
 
 const spec = path.resolve(process.cwd(), 'specifications/ban-diff/v0.4')
 const fixtures = path.join(spec, 'fixtures/administrative')
-const readFixture = (name: string): FixtureLine[] =>
+const readFixture = (name: string): RawEntity[] =>
   readFileSync(path.join(fixtures, `${name}.ban-standard.ndjson`), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
-const body = (rows: FixtureLine[]) => rows.slice(1, -1)
-const stateOf = (row: FixtureLine) => row.data as FixtureEntity
-const diffStateOf = (row: FixtureLine) => row.data as FixtureEntity[]
-const idOf = (_type: string, state: FixtureEntity): string => state.id
-const keyOf = (type: string, state: FixtureEntity) => `${type}:${idOf(type, state)}`
-const active = (state: FixtureEntity) => state.status === 'active'
-const fromFull = (rows: FixtureLine[]) =>
+const body = (rows: RawEntity[]) => rows.slice(1, -1)
+const stateOf = (row: RawEntity) => row.data
+const idOf = (_type: string, state: RawEntity): string => state.id
+const keyOf = (type: string, state: RawEntity) => `${type}:${idOf(type, state)}`
+const active = (state: RawEntity) => state.status === 'active'
+const fromFull = (rows: RawEntity[]) =>
   new Map(body(rows).map((row) => [keyOf(row.type, stateOf(row)), structuredClone(stateOf(row))]))
 // Test consumer is independent of the production comparison projection.
-const businessState = (state: FixtureEntity) => {
+const businessState = (state: RawEntity) => {
   const copy = structuredClone(state)
   delete copy.updatedAt
   const meta = copy.meta
@@ -50,30 +34,29 @@ const businessState = (state: FixtureEntity) => {
   }
   return copy
 }
-const activeView = (registry: Map<string, FixtureEntity>, businessOnly = false) =>
+const activeView = (registry: Map<string, RawEntity>, businessOnly = false) =>
   Object.fromEntries(
     [...registry]
       .filter(([, state]) => active(state))
       .map(([key, state]) => [key, businessOnly ? businessState(state) : state]),
   )
-const checkActiveReferences = (registry: Map<string, FixtureEntity>) => {
+const checkActiveReferences = (registry: Map<string, RawEntity>) => {
   const requireActive = (key: string) => {
-    const state = registry.get(key)
-    if (!state || !active(state)) throw new Error(`Unresolved active reference: ${key}`)
+    if (!registry.has(key) || !active(registry.get(key)!))
+      throw new Error(`Unresolved active reference: ${key}`)
   }
   for (const [key, state] of registry) {
     if (!active(state) || key.startsWith('district:')) continue
     requireActive(`district:${state.districtID}`)
     if (key.startsWith('address:')) {
       requireActive(`toponym:${state.mainToponymID}`)
-      assert.ok(state.secondaryToponymIDs)
       for (const id of state.secondaryToponymIDs) requireActive(`toponym:${id}`)
     }
   }
 }
-const applyDiff = (registry: Map<string, FixtureEntity>, rows: FixtureLine[]) => {
+const applyDiff = (registry: Map<string, RawEntity>, rows: RawEntity[]) => {
   for (const row of body(rows)) {
-    const [after, before] = diffStateOf(row)
+    const [after, before] = stateOf(row)
     const event = row.event
     const key = keyOf(row.type, after)
     if (event === 'created' && registry.has(key)) throw new Error(`Reused UUID: ${key}`)
@@ -87,6 +70,7 @@ const applyDiff = (registry: Map<string, FixtureEntity>, rows: FixtureLine[]) =>
   }
 }
 describe('fictional administrative changes and consecutive DIFFs', () => {
+  const metaKey = 'meta'
   const read = (name: string) => JSON.parse(readFileSync(path.join(spec, 'schemas', name), 'utf8'))
   const ajv = new Ajv2020({
     strict: false,
@@ -122,48 +106,44 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
       end = readFixture('step-4_full-end')
     const first = readFixture('step-1_diff-first'),
       second = readFixture('step-3_diff-second')
-    const request = (rows: FixtureLine[]) => required(rows[0].meta).request
-    expect(request(first).to).toBe(request(second).from)
-    expect(request(first).from).toBe(request(start).at)
-    expect(request(first).to).toBe(request(middle).at)
-    expect(request(second).to).toBe(request(end).at)
+    const request = (rows: RawEntity[]) => rows[0][metaKey]['request']
+    expect(request(first)['to']).toBe(request(second)['from'])
+    expect(request(first)['from']).toBe(request(start)['at'])
+    expect(request(first)['to']).toBe(request(middle)['at'])
+    expect(request(second)['to']).toBe(request(end)['at'])
     const registry = fromFull(start)
     checkActiveReferences(registry)
     applyDiff(registry, first)
     expect(activeView(registry)).toEqual(activeView(fromFull(middle)))
     for (const id of [scenarioIds.north, scenarioIds.south])
-      expect(active(required(registry.get(`district:${id}`)))).toBe(false)
+      expect(active(registry.get(`district:${id}`)!)).toBe(false)
     applyDiff(registry, second)
     expect(activeView(registry, true)).toEqual(activeView(fromFull(end), true))
     expect(Object.keys(activeView(registry))).toHaveLength(7)
-    expect(active(required(registry.get(`address:${scenarioIds.firstAddress}`)))).toBe(false)
-    expect(active(required(registry.get(`address:${scenarioIds.transientAddress}`)))).toBe(false)
+    expect(active(registry.get(`address:${scenarioIds.firstAddress}`)!)).toBe(false)
+    expect(active(registry.get(`address:${scenarioIds.transientAddress}`)!)).toBe(false)
     for (const row of body(second))
-      expect([scenarioIds.north, scenarioIds.south]).not.toContain(
-        idOf(row.type, diffStateOf(row)[0]),
-      )
-    // Technical-only values may differ without breaking the active business view.
-    expect(registry.get(`address:${scenarioIds.secondAddress}`)).not.toEqual(
+      expect([scenarioIds.north, scenarioIds.south]).not.toContain(idOf(row.type, stateOf(row)[0]))
+    // Metadata-only changes are emitted and keep the active view synchronized.
+    expect(registry.get(`address:${scenarioIds.secondAddress}`)).toEqual(
       fromFull(end).get(`address:${scenarioIds.secondAddress}`),
     )
   })
-  it(`does not publish a recalculated key alone and retains a created-disabled trace`, () => {
+  it(`publishes a recalculated key once and retains a created-disabled trace`, () => {
     const second = readFixture('step-3_diff-second')
-    const ids = body(second).map((row) => idOf(row.type, diffStateOf(row)[0]))
-    expect(ids).not.toContain(scenarioIds.secondAddress)
-    const trace = required(
-      body(second).find(
-        (row) => idOf(row.type, diffStateOf(row)[0]) === scenarioIds.transientAddress,
-      ),
-    )
+    const ids = body(second).map((row) => idOf(row.type, stateOf(row)[0]))
+    expect(ids).toContain(scenarioIds.secondAddress)
+    const trace = body(second).find(
+      (row) => idOf(row.type, stateOf(row)[0]) === scenarioIds.transientAddress,
+    )!
     expect(trace.event ?? trace.evenement).toBe('created')
-    expect(diffStateOf(trace)).toHaveLength(1)
-    expect(active(diffStateOf(trace)[0])).toBe(false)
+    expect(stateOf(trace)).toHaveLength(1)
+    expect(active(stateOf(trace)[0])).toBe(false)
     expect(
       body(readFixture('step-4_full-end')).map((row) => idOf(row.type, stateOf(row))),
     ).not.toContain(scenarioIds.transientAddress)
-    const counts = required(required(second.at(-1)).meta).stats
-    expect(counts.address).toEqual({ count: 4, created: 2, updated: 1, disabled: 1 })
+    const counts = second.at(-1)![metaKey]['stats']
+    expect(counts['address']).toEqual({ count: 5, created: 2, updated: 2, disabled: 1 })
   })
   it(`rejects reversed windows, a duplicate creation and mismatched before/after IDs in the test consumer`, () => {
     const first = readFixture('step-1_diff-first'),
@@ -175,10 +155,8 @@ describe('fictional administrative changes and consecutive DIFFs', () => {
     applyDiff(registry, first)
     expect(() => applyDiff(registry, first)).toThrow('Reused UUID')
     const invalid = structuredClone(first)
-    const updated = required(
-      body(invalid).find((row) => (row.event ?? row.evenement) === 'updated'),
-    )
-    diffStateOf(updated)[1].id = scenarioIds.transientAddress
+    const updated = body(invalid).find((row) => (row.event ?? row.evenement) === 'updated')!
+    stateOf(updated)[1]['id'] = scenarioIds.transientAddress
     expect(() => applyDiff(fromFull(readFixture('step-0_full-start')), invalid)).toThrow(
       'Before/after UUID mismatch',
     )
