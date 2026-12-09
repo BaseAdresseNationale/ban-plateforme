@@ -143,7 +143,7 @@ main {
   gap: 1.5rem;
   margin: 2rem 0;
 }
-.contract-card {
+.doc-content a.contract-card {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -151,7 +151,7 @@ main {
   border: 1px solid var(--doc-border);
   border-bottom: 3px solid var(--doc-blue);
   background-image: none;
-  color: #161616 !important;
+  color: #161616;
 }
 .contract-card:hover {
   background: var(--doc-tint);
