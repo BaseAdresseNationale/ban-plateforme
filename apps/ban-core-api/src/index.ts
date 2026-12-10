@@ -1,17 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import rascal, { type BrokerAsPromised } from 'rascal'
+
 import express from 'express'
 import multer from 'multer'
+import rascal, { type BrokerAsPromised } from 'rascal'
 
 import type { BalRow } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
 import { parseBalForBan } from './parseBalForBan.js'
-import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
-
+import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import dataRoutes from './routes/data/index.js'
 import healthRoutes from './routes/health/index.js'
 import reportRoutes from './routes/reports/index.js'
