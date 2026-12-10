@@ -236,9 +236,7 @@ export const getBanObjectsFromBalRows = (
             source: row.source || '',
             sourcePosition: row.ban_source_source_position || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            DEPRECATED_cleInterop: row.cle_interop || '',
-            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
-            targetKeys: row.ban_enrich_ban_target_keys_address || [''],
+            ...targetKeys(row.ban_enrich_ban_target_keys_address),
             oldDistrict:
               row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
                 ? {
