@@ -7,8 +7,8 @@ module.exports = {
     await queryInterface.sequelize.transaction(async transaction => {
       await queryInterface.sequelize.query(`
         ALTER TABLE ban.session
-          ADD COLUMN "acr" VARCHAR(255) NULL,
-          ADD COLUMN "amr" VARCHAR(255)[] NULL;
+          ADD COLUMN IF NOT EXISTS "acr" VARCHAR(255) NULL,
+          ADD COLUMN IF NOT EXISTS "amr" VARCHAR(255)[] NULL;
       `, {transaction})
     })
   },
@@ -17,8 +17,8 @@ module.exports = {
     await queryInterface.sequelize.transaction(async transaction => {
       await queryInterface.sequelize.query(`
         ALTER TABLE ban.session
-          DROP COLUMN "acr",
-          DROP COLUMN "amr";
+          DROP COLUMN IF EXISTS "acr",
+          DROP COLUMN IF EXISTS "amr";
       `, {transaction})
     })
   },
