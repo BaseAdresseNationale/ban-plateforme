@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 15)
+  assert.equal(names.length, 16)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -43,7 +43,11 @@ test('preparation migrations sort before the first consumers without renaming hi
     names.indexOf('0017_ban_report_events'),
     names.indexOf('0011_cache_diff_district_metadata') + 1,
   )
-  assert.equal(names.at(-1), '0017_ban_report_events')
+  assert.equal(
+    names.indexOf('0019_ban_report_delivery'),
+    names.indexOf('0017_ban_report_events') + 1,
+  )
+  assert.equal(names.at(-1), '0019_ban_report_delivery')
 })
 
 test('new index prerequisites provide UUID GiST support and the restored baseline index', () => {
@@ -92,4 +96,15 @@ test('report journal is additive and retains stable event identity', () => {
   assert.match(sql, /CREATE TABLE ban_report.event/)
   assert.match(sql, /PRIMARY KEY \(producer, event_id\)/)
   assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /\b(DROP|ALTER|UPDATE|DELETE|TRUNCATE)\b/i)
+})
+
+test('report deliveries retain one job per event and subscription without changing existing tables', () => {
+  const sql = read('0019_ban_report_delivery')
+  assert.match(sql, /UNIQUE \(event_id, subscription_id\)/)
+  assert.match(sql, /REFERENCES ban_report.event\(id\)/)
+  assert.match(sql, /REFERENCES ban.subscribers\(id\) ON DELETE CASCADE/)
+  assert.doesNotMatch(
+    sql.replace(/--[^\n]*/g, ''),
+    /\b(DROP|ALTER|UPDATE|DELETE|TRUNCATE)\b(?! CASCADE)/i,
+  )
 })

@@ -158,6 +158,10 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /api/alerts/subscribers:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscribers
+  /api/alerts/subscription/{id}:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscription~1{id}
 components:
   parameters:
     DepartmentPath:

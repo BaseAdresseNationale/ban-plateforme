@@ -12,6 +12,7 @@ import { logger } from '@ban/tools'
 import { parseBalForBan } from './parseBalForBan.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { publications, rabbitmqConfig } from './rabbitmq.config.js'
+import { loadAccounts } from './routes/alerts/accounts.js'
 import { createAlertProxy } from './routes/alerts/index.js'
 import dataRoutes from './routes/data/index.js'
 import reportRoutes from './routes/reports/index.js'
@@ -28,6 +29,12 @@ if (process.env.BAN_REPORT_URL) {
     '/api/alerts',
     createAlertProxy({
       baseUrl: process.env.BAN_REPORT_URL,
+      accounts: await loadAccounts(
+        process.env.BAN_REPORT_ACCOUNTS_FILE,
+        [process.env.BAN_REPORT_INTERNAL_TOKEN, process.env.DISTRICT_ADMIN_INTERNAL_TOKEN].filter(
+          (token): token is string => Boolean(token),
+        ),
+      ),
       internalToken: process.env.BAN_REPORT_INTERNAL_TOKEN ?? '',
       otherInternalTokens: process.env.DISTRICT_ADMIN_INTERNAL_TOKEN
         ? [process.env.DISTRICT_ADMIN_INTERNAL_TOKEN]
