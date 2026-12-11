@@ -23,6 +23,22 @@ describe('fixed administrative HTTP client', () => {
     expect(() => exceptionServiceConfiguration({ DISTRICT_ADMIN_INTERNAL_TOKEN: token })).toThrow()
   })
 
+  it('does not expose malformed configuration input or credentials through the startup error', () => {
+    let captured: unknown
+    try {
+      exceptionServiceConfiguration({
+        DISTRICT_ADMIN_INTERNAL_URL: 'https://synthetic-user:synthetic-secret@',
+        DISTRICT_ADMIN_INTERNAL_TOKEN: token,
+      })
+    } catch (error) {
+      captured = error
+    }
+    expect(captured).toBeInstanceOf(Error)
+    expect(captured).not.toHaveProperty('input')
+    expect(captured).not.toHaveProperty('cause')
+    expect(String(captured)).not.toContain('synthetic-secret')
+  })
+
   it.each([
     'file:///tmp/test',
     'https://user:password@synthetic.invalid',
@@ -109,6 +125,19 @@ describe('fixed administrative HTTP client', () => {
         headers: { authorization: `Token ${token}`, 'content-type': 'application/json' },
       }),
     )
+  })
+
+  it('forwards a removal once and preserves its counter contract', async () => {
+    const counters = { deletedCount: 1, notFound: 1, duplicatesInRequest: 1 }
+    const fetcher = vi.fn().mockResolvedValue(Response.json(envelope(counters)))
+    const result = await createExceptionServiceClient(configuration, fetcher)(undefined, {
+      method: 'DELETE',
+      body: ['96001', '96001', '96002'],
+    })
+    expect(result.code).toBe(200)
+    expect(result.body).toMatchObject({ response: counters })
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(fetcher.mock.calls[0][1].method).toBe('DELETE')
   })
 
   it.each([

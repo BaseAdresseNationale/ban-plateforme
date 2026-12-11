@@ -125,4 +125,29 @@ describe('internal exception API', () => {
     })
     expect(repository.add).toHaveBeenCalledWith(['96001'])
   })
+
+  it('preserves removal counters and the legacy response message', async () => {
+    const repository = {
+      list: vi.fn(),
+      has: vi.fn(),
+      remove: vi.fn().mockResolvedValue({ deletedCount: 1, notFound: 2, duplicatesInRequest: 1 }),
+    }
+    const handle = createExceptionApi(repository, token, now)
+    const result = await handle({
+      method: 'DELETE',
+      pathname: exceptionInternalPath,
+      authorization: `Token ${token}`,
+      body: ['96001'],
+    })
+    expect(result).toEqual({
+      code: 200,
+      body: {
+        date: now().toISOString(),
+        status: 'success',
+        message: '1 COG(s) successfully removed, 2 not found, 1 duplicates in request',
+        response: { deletedCount: 1, notFound: 2, duplicatesInRequest: 1 },
+      },
+    })
+    expect(repository.remove).toHaveBeenCalledWith(['96001'])
+  })
 })

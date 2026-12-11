@@ -16,6 +16,7 @@ Les lectures publiques restent anonymes ; le jeton interne ne doit pas parvenir 
 | `GET /api/district/authorized/cogs` | `GET /internal/district/authorized/cogs` | Liste triée des codes |
 | `GET /api/district/authorized/cogs/:cog` | `GET /internal/district/authorized/cogs/:cog` | `{cog,isAuthorized}` |
 | `POST /api/district/authorized/cogs` | `POST /internal/district/authorized/cogs` | Ajout des codes et compteurs |
+| `DELETE /api/district/authorized/cogs` | `DELETE /internal/district/authorized/cogs` | Retrait des codes et compteurs |
 
 La réponse conserve l’enveloppe `{date,status,message,response}`. Un code absent ou non officiel
 renvoie `isAuthorized:false`, sans création ni rapprochement de commune. Une erreur interne
@@ -62,6 +63,10 @@ le démarrage. Les autres routes ne sont pas réinterprétées comme un proxy li
 Le client HTTP refuse les redirections, borne chaque appel à cinq secondes et la réponse à
 2 Mio. Il ne réessaie pas automatiquement. Le pool PostgreSQL est celui de `@ban/prisma-client` ;
 sa fermeture appartient au serveur lors de l’arrêt.
+
+Une réponse perdue ou un délai dépassé laisse le résultat d’une écriture indéterminé : relire
+le registre avant une reprise. La façade n’effectue aucune répétition aveugle ; un rejeu sans
+changement ne crée pas de notification supplémentaire, mais ses compteurs peuvent différer.
 
 ## Recette humaine
 
@@ -149,6 +154,22 @@ Une liste contenant `"invalide"` donne `400` et ne change pas le registre.
 Le même POST à travers la façade nécessite le jeton client configuré, pas le secret interne.
 Cette vérification de façade requiert les prérequis complets de démarrage de `ban-core-api`
 décrits dans son README ; le serveur administratif seul ne les démarre pas.
+
+Dans ce même second terminal, retirer l’exception fictive après l’ajout précédent :
+
+```sh
+# Retrait de l’exception fictive avec un doublon et un code absent
+curl --include --request DELETE \
+  --header 'Authorization: Token test-only-internal-token-0000000000000000' \
+  --header 'Content-Type: application/json' --data '["96001","96001","96002"]' \
+  'http://127.0.0.1:PORT_AFFICHE/internal/district/authorized/cogs'
+```
+
+Attendre `200`, `deletedCount:1`, `notFound:1`, `duplicatesInRequest:1`, puis `isAuthorized:false`
+en relisant `96001`. Un rejeu ne retire aucun autre code et ne crée aucun nouvel événement.
+Le retrait utilise les mêmes validation, transaction, verrou et outbox que l’ajout ; il émet
+`district.exception.removed`, toujours sans révision BAL. La liste publique de registre n’est
+jamais une preuve que les règles de transfert sont déjà raccordées aux futures écritures BAN.
 **État :** parcours humain proposé, non exécuté ; les tests ci-dessous sont séparés.
 
 ## Vérifications automatisées

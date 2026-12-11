@@ -339,6 +339,53 @@ test('owned PostgreSQL and HTTP exception contract', { skip: !enabled }, async (
       assert.equal(rows.filter((row) => row.event.cog === '96006').length, 1)
     })
 
+    await t.test(
+      'rolls back a removal without its notification, then preserves removal counters and no-op replay',
+      async () => {
+        await verifyOwner()
+        assert.ok(owner)
+        const options = {
+          method: 'DELETE',
+          headers: { authorization: `Token ${publicToken}`, 'content-type': 'application/json' },
+          body: '["96003","96003","96088"]',
+        }
+        assert.equal(
+          (await fetch(publicUrl, { ...options, headers: { 'content-type': 'application/json' } }))
+            .status,
+          401,
+        )
+        await owner.query(
+          'REVOKE INSERT ON district_admin.exception_event_outbox FROM exception_service',
+        )
+        assert.equal((await fetch(publicUrl, options)).status, 500)
+        assert.equal((await (await fetch(`${publicUrl}/96003`)).json()).response.isAuthorized, true)
+        await owner.query(
+          'GRANT INSERT ON district_admin.exception_event_outbox TO exception_service',
+        )
+        const removed = await fetch(publicUrl, options)
+        assert.equal(removed.status, 200)
+        assert.deepEqual((await removed.json()).response, {
+          deletedCount: 1,
+          notFound: 1,
+          duplicatesInRequest: 1,
+        })
+        assert.equal(
+          (await (await fetch(`${publicUrl}/96003`)).json()).response.isAuthorized,
+          false,
+        )
+        assert.deepEqual((await (await fetch(publicUrl, options)).json()).response, {
+          deletedCount: 0,
+          notFound: 2,
+          duplicatesInRequest: 1,
+        })
+        const { rows } = await owner.query(
+          "SELECT event FROM district_admin.exception_event_outbox WHERE event->>'type' = 'district.exception.removed'",
+        )
+        assert.equal(rows.length, 1)
+        assert.equal(rows[0].event.cog, '96003')
+      },
+    )
+
     await t.test('retains failed event delivery and replays its persisted identity', async () => {
       await verifyOwner()
       assert.ok(service)
@@ -353,7 +400,7 @@ test('owned PostgreSQL and HTTP exception contract', { skip: !enabled }, async (
         /synthetic unroutable publication/,
       )
       const remaining = await owner.query('SELECT id FROM district_admin.exception_event_outbox')
-      assert.equal(remaining.rows.length, 4)
+      assert.equal(remaining.rows.length, 5)
       const ids: string[] = []
       while (
         await delivery.deliverOne(async (event) => {
@@ -362,7 +409,7 @@ test('owned PostgreSQL and HTTP exception contract', { skip: !enabled }, async (
       ) {
         /* vidage explicite du seul jeu fictif */
       }
-      assert.equal(ids.length, 4)
+      assert.equal(ids.length, 5)
       assert.equal(ids[0], failedId)
       assert.equal(
         (await owner.query('SELECT id FROM district_admin.exception_event_outbox')).rows.length,

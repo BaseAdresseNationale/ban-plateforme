@@ -12,7 +12,13 @@ export const exceptionServiceConfiguration = (
   if (!origin || !token || !/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
     throw new Error('Incomplete administrative service configuration')
   }
-  const url = new URL(origin)
+  let url: URL
+  try {
+    url = new URL(origin)
+  } catch {
+    // ERR_INVALID_URL conserverait sinon l'entrée, potentiellement munie d'identifiants.
+    throw new Error('Expected an explicit internal service origin')
+  }
   if (
     !['http:', 'https:'].includes(url.protocol) ||
     url.username ||

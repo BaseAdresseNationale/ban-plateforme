@@ -54,6 +54,15 @@ export const createDistrictExceptionsRouter = (
       response.status(result.code).json(result.body)
     },
   )
+  router.delete(
+    '/',
+    exceptionWriteAuthorization(tokens),
+    express.json({ limit: '64kb', strict: true }),
+    async (request, response) => {
+      const result = await handle(undefined, { method: 'DELETE', body: request.body })
+      response.status(result.code).json(result.body)
+    },
+  )
   const bodyError: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
     const status = error && typeof error === 'object' && 'status' in error ? error.status : 400
     const code = status === 413 ? 413 : 400
