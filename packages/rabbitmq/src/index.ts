@@ -49,3 +49,5 @@ export type {
 } from './types.js'
 
 export type { BalCsvRow, BalMessage, BalRow } from './bal-types.js'
+
+export { PublicationFailed, type PublishBroker, publishConfirmed } from './publish-confirmed.js'

@@ -15,6 +15,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
+- [Signalements](#signalements)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
 - [Tests et qualité](#tests-et-qualité)
@@ -555,6 +556,24 @@ Les noms exacts, les bindings et les configurations locales sont détaillés dan
 [RABBITMQ.md](./RABBITMQ.md). Les contrats HTTP sont dans
 [l’OpenAPI de ban-core-api](apps/ban-core-api/openapi.yaml).
 
+## Signalements
+
+Les signalements décrivent des propositions de création, de modification ou
+de désactivation d’une commune, d’un toponyme ou d’une adresse. Ils restent
+distincts des objets BAN actifs : conserver une proposition ne l’applique pas
+à la base de référence.
+
+Le contrat partagé `ReportSubmission` et la migration `0015_change_reports`
+définissent les structures et le stockage. Les tables `district_s`,
+`common_toponym_s` et `address_s` conservent les propositions, leur référence
+externe et leurs statuts `pending`, `obsolete` ou `conflict`. Les tables de suivi
+technique et de réévaluation sont séparées de ces propositions.
+
+Cette configuration fournit les contrats et le schéma de stockage ; elle ne
+constitue pas un parcours complet de dépôt HTTP et de traitement par workers.
+Le [guide des signalements](apps/ban-core-api/docs/change-reports/README.md)
+présente le modèle fonctionnel et ses limites.
+
 ## Exports asynchrones
 
 Les exports lisent **PostgreSQL** et suivent un flux séparé de l’import BAL.
@@ -751,4 +770,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
-
+| Modèle des signalements | [Présentation et contrats](apps/ban-core-api/docs/change-reports/README.md) |
