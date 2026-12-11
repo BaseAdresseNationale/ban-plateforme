@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPTPATH="$( cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P )"
+
 ### === Vérification des prérequis ===
 check_command() { if ! command -v "$1" &> /dev/null; then echo "❌ '$1' requis. Installez-le : $2"; exit 1; fi; }
 check_command gh "https://cli.github.com/"
@@ -235,6 +237,17 @@ if [ "$START_MODE" == "docker" ]; then
       mongo:
         condition: service_healthy
 EOF
+    if [ "$name" = "old-district" ]; then
+      # Interpolation Compose : l'environnement du lanceur prime sur env_file.
+      cat >> "$GEN_COMPOSE" <<'EOF'
+    environment:
+      GAZETTEER_DB_PATH: "${GAZETTEER_DB_PATH:-}"
+      GAZETTEER_DOWNLOAD_URL: "${GAZETTEER_DOWNLOAD_URL:-}"
+      GAZETTEER_DOWNLOAD_MODE: "${GAZETTEER_DOWNLOAD_MODE:-}"
+      GAZETTEER_DOWNLOAD_TIMEOUT_MS: "${GAZETTEER_DOWNLOAD_TIMEOUT_MS:-}"
+      GAZETTEER_SHA256: "${GAZETTEER_SHA256:-}"
+EOF
+    fi
   done
 
   echo "🚀 Démarrage Docker Compose (infra + services)..."
@@ -246,7 +259,29 @@ EOF
     compose_args+=(-f "$override_file")
   done < <(find "$SERVICE_DIR" -type f -name 'compose.override.yml' -print0)
 
-  docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d
+  # Préparer le volume persistant avant tout lancement des consommateurs.
+  old_district_available=true
+  if [ -f "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js" ]; then
+    declare -a preparation_args
+    preparation_args=(run --rm --no-deps)
+    if [ ! -t 0 ] || [ ! -t 2 ] || { [ -n "${CI:-}" ] && [ "${CI}" != "false" ] && [ "${CI}" != "0" ]; }; then
+      preparation_args+=(-T)
+    fi
+    if ! docker compose --env-file "$ENV_FILE" "${compose_args[@]}" "${preparation_args[@]}" old-district node dist/gazetteer-cli.js; then
+      old_district_available=false
+      echo "⚠️ old-district non démarré : Gazetteer indisponible ; résultats partiels possibles, sans rattrapage automatique."
+    fi
+  fi
+  if [ "$old_district_available" = true ]; then
+    docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d
+  else
+    declare -a available_services
+    available_services=()
+    while IFS= read -r name; do
+      [ "$name" = "old-district" ] || available_services+=("$name")
+    done < <(docker compose --env-file "$ENV_FILE" "${compose_args[@]}" config --services)
+    docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d "${available_services[@]}"
+  fi
 
 
   # echo "⏳ Health-check des services BAN..."
@@ -262,18 +297,34 @@ EOF
   # done
 
 else
+  # Le dossier .services est recréé ; les données doivent rester en dehors.
+  old_district_available=true
+  old_district_db_path="${GAZETTEER_DB_PATH:-$(pwd)/.data/old-district/gazetteer.sqlite}"
+  if [ -f "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js" ]; then
+    if ! GAZETTEER_DB_PATH="$old_district_db_path" node "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js"; then
+      old_district_available=false
+      echo "⚠️ old-district non démarré : Gazetteer indisponible ; résultats partiels possibles, sans rattrapage automatique."
+    fi
+  fi
+
   echo "🚀 Démarrage infra Docker..."
   docker compose --env-file "$ENV_FILE" -f docker-compose.infra.yml up -d
 
 
   echo "🚀 Lancement des services BAN en local..."
-  find "$SERVICE_DIR" -mindepth 2 -maxdepth 2 -type d -name dist | while read dist; do
+  find "$SERVICE_DIR/apps" -mindepth 2 -maxdepth 2 -type d -name dist | while read dist; do
     svc=$(basename "$(dirname "$dist")")
     parent=$(basename "$(dirname "$(dirname "$dist")")")
+    if [ "$svc" = "old-district" ]; then
+      [ "$old_district_available" = true ] || continue
+      echo "▶️ $parent/$svc"
+      (cd "$(dirname "$dist")" && GAZETTEER_DB_PATH="$old_district_db_path" GAZETTEER_DOWNLOAD_MODE=never node dist/index.js &)
+      continue
+    fi
     echo "▶️ $parent/$svc"
     (cd "$(dirname "$dist")" && RABBIT_URL=$RABBIT_URL PG_URI=$PG_URI MONGO_URI=$MONGO_URI node dist/index.js &)
   done
 fi
 
 echo "🐇 RabbitMQ UI : http://localhost:15672"
-echo "✅ BAN démarré en mode $([ "$START_MODE" == "docker" ] && echo Docker || echo Local) !"
+echo "✅ Lancement BAN demandé en mode $([ "$START_MODE" == "docker" ] && echo Docker || echo Local) !"

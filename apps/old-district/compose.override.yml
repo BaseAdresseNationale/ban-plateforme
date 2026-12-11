@@ -1,0 +1,7 @@
+services:
+  old-district:
+    volumes:
+      - old-district-gazetteer:/app/data
+
+volumes:
+  old-district-gazetteer:

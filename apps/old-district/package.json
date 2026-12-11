@@ -8,8 +8,11 @@
   ],
   "scripts": {
     "build": "tsc --project tsconfig.json",
-    "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run"
+    "dev": "tsx watch src/index.ts",
+    "test": "vitest run src/coordinates.test.ts && node --import tsx --test src/gazetteer*.test.ts src/index.test.ts",
+    "gazetteer:setup": "node --import tsx src/gazetteer-cli.ts",
+    "gazetteer:check": "node --import tsx src/gazetteer-cli.ts --check",
+    "test:http": "node --import tsx --test tests/gazetteer-http.integration.ts"
   },
   "dependencies": {
     "@ban-team/gazetteer": "^3.2.0",
