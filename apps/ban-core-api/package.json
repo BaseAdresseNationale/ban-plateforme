@@ -35,6 +35,7 @@
     "@types/multer": "^2.0.0",
     "@types/papaparse": "^5.3.16",
     "@types/uuid": "^10.0.0",
-    "swagger-ui-dist": "5.34.1"
+    "swagger-ui-dist": "5.34.1",
+    "yaml": "2.9.1"
   }
 }

@@ -182,6 +182,9 @@ importers:
       swagger-ui-dist:
         specifier: 5.34.1
         version: 5.34.1
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   apps/ban-core-exporter:
     dependencies:

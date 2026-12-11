@@ -79,13 +79,11 @@ paths:
           example: "2A999,2B999"
       responses:
         "200": { $ref: "#/components/responses/Statuses" }
-        "400": { description: Paramètre absent, aucun code valide ou plus de 1000 communes valides }
+        "400":
+          { description: "Paramètre absent, aucun code valide ou plus de 1000 communes valides" }
         "500":
-          {
-            description: Stockage,
-            Dépôt ou publication indisponible,
-            ambiguë ou de format incompatible,
-          }
+          description: >-
+            Stockage, Dépôt ou publication indisponible, ambiguë ou de format incompatible
     post:
       summary: Lire les mêmes statuts depuis une liste JSON
       description: |
@@ -119,14 +117,11 @@ paths:
                 value: { communes: [{ cog: "2A999" }, { cog: "2B999" }] }
       responses:
         "200": { $ref: "#/components/responses/Statuses" }
-        "400": { description: Corps invalide, aucun code valide ou plus de 1000 communes valides }
+        "400": { description: "Corps invalide, aucun code valide ou plus de 1000 communes valides" }
         "413": { description: Corps supérieur à 128 Kio }
         "500":
-          {
-            description: Stockage,
-            Dépôt ou publication indisponible,
-            ambiguë ou de format incompatible,
-          }
+          description: >-
+            Stockage, Dépôt ou publication indisponible, ambiguë ou de format incompatible
   /api/alerts/revisions:
     post:
       summary: Enregistrer un événement de révision BAL
