@@ -1,0 +1,57 @@
+import { expect, it, vi } from 'vitest'
+
+import { createEventConsumer } from './consumer.js'
+import { EventConflict } from './event.js'
+
+const event = {
+  schemaVersion: 1 as const,
+  eventId: 'fictional',
+  producer: 'test',
+  type: 'operation.changed',
+  severity: 'info' as const,
+  occurredAt: '2026-01-01T00:00:00Z',
+}
+it('acknowledges only after durable persistence', async () => {
+  const order: string[] = []
+  const append = vi.fn(async () => {
+    order.push('persisted')
+    return { id: 'x', createdAt: 'now', duplicate: false }
+  })
+  await createEventConsumer({ append }, { retry: vi.fn(), failed: vi.fn() })(event, 0, () =>
+    order.push('ack'),
+  )
+  expect(order).toEqual(['persisted', 'ack'])
+})
+it('does not acknowledge persistence failures as successes', async () => {
+  const append = vi.fn().mockRejectedValue(new Error('storage unavailable'))
+  const retry = vi.fn().mockRejectedValue(new Error('publication unavailable'))
+  const ack = vi.fn()
+  await createEventConsumer({ append }, { retry, failed: vi.fn() })(event, 0, ack)
+  expect(retry).toHaveBeenCalledWith(event, 1)
+  expect(ack).toHaveBeenCalledWith(expect.any(Error))
+})
+it('quarantines conflicts and invalid inputs without retrying writes', async () => {
+  const append = vi.fn().mockRejectedValue(new EventConflict())
+  const failed = vi.fn().mockResolvedValue(undefined),
+    retry = vi.fn(),
+    ack = vi.fn()
+  const consume = createEventConsumer({ append }, { retry, failed })
+  await consume(event, 0, ack)
+  await consume({}, 0, ack)
+  expect(failed.mock.calls).toEqual([
+    ['identity-conflict', event],
+    ['invalid-event', undefined],
+  ])
+  expect(retry).not.toHaveBeenCalled()
+})
+it('bounds retries and confirms recovery before ACK', async () => {
+  const order: string[] = []
+  const failed = vi.fn(async () => {
+    order.push('failure-durable')
+  })
+  await createEventConsumer(
+    { append: vi.fn().mockRejectedValue(new Error()) },
+    { retry: vi.fn(), failed },
+  )(event, 3, () => order.push('ack'))
+  expect(order).toEqual(['failure-durable', 'ack'])
+})
