@@ -1,6 +1,7 @@
 /** Contrat transversal : runner de migrations, privilèges, CLI et SQL réels.
  * Opt-in ; le conteneur et la base sont créés et vérifiés par ce test uniquement.
  */
+import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -47,7 +48,15 @@ const payload = {
 let containerId: string | undefined
 let port: number | undefined
 let owner: Pool | undefined
+const ownerPool = () => {
+  assert.ok(owner, 'Expected the isolated owner pool to be initialized')
+  return owner
+}
 let service: Pool | undefined
+const servicePool = () => {
+  assert.ok(service, 'Expected the isolated service pool to be initialized')
+  return service
+}
 let missingExecuteRejected = false
 const run = (...args: string[]) =>
   execFileSync('docker', args, {
@@ -83,7 +92,7 @@ async function verifyOwner() {
   inspectOwnedPort()
   const {
     rows: [identity],
-  } = await owner!.query('SELECT current_database() AS db, current_user AS role')
+  } = await ownerPool().query('SELECT current_database() AS db, current_user AS role')
   expect(identity).toEqual({ db: database, role: 'district_owner' })
 }
 
@@ -109,15 +118,17 @@ function serviceEnvironment() {
   }
 }
 
-const repository = () => createDistrictRepository(service!)
+const repository = () => createDistrictRepository(servicePool())
 const command = (number: number, apply = false) =>
   parseCommand(['refresh', '--district', id(number), ...(apply ? ['--apply'] : [])])
 const lookupState = async () => {
-  const { rows } = await owner!.query('SELECT to_jsonb(d) AS value FROM ban.district d ORDER BY id')
+  const { rows } = await ownerPool().query(
+    'SELECT to_jsonb(d) AS value FROM ban.district d ORDER BY id',
+  )
   return rows
 }
 const exportsState = async () => {
-  const { rows } = await owner!.query(`
+  const { rows } = await ownerPool().query(`
     SELECT 'full' AS mode, value FROM ban.snapshot_district_ndjson('2026-01-15') AS value
     UNION ALL
     SELECT 'diff', value FROM ban.diff_district_ndjson('2026-01-01','2026-02-01') AS value
@@ -248,22 +259,22 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     expect(missingExecuteRejected).toBe(true)
     const {
       rows: [rights],
-    } = await service!.query(`SELECT
+    } = await servicePool().query(`SELECT
       has_any_column_privilege(current_user,'ban.district','UPDATE') AS can_update,
       has_table_privilege(current_user,'ban.district','DELETE') AS can_delete`)
     expect(rights).toEqual({ can_update: false, can_delete: false })
     await expect(
-      service!.query('UPDATE ban.district SET id=id WHERE id=$1', [id(1)]),
+      servicePool().query('UPDATE ban.district SET id=id WHERE id=$1', [id(1)]),
     ).rejects.toMatchObject({ code: '42501' })
     await expect(
-      service!.query("UPDATE ban.district SET meta='{}' WHERE id=$1", [id(1)]),
+      servicePool().query("UPDATE ban.district SET meta='{}' WHERE id=$1", [id(1)]),
     ).rejects.toMatchObject({ code: '42501' })
     await expect(
-      service!.query('SELECT id FROM ban.district WHERE id=$1 FOR UPDATE', [id(1)]),
+      servicePool().query('SELECT id FROM ban.district WHERE id=$1 FOR UPDATE', [id(1)]),
     ).rejects.toMatchObject({ code: '42501' })
     const {
       rows: [definition],
-    } = await owner!.query(`SELECT p.prosecdef, p.proconfig,
+    } = await ownerPool().query(`SELECT p.prosecdef, p.proconfig,
       pg_get_functiondef(p.oid) AS body FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='district_admin' AND p.proname='lock_district'`)
     expect(definition.prosecdef).toBe(true)
@@ -278,7 +289,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     expect(
       await runCommand(command(1), { repository: repository(), load: async () => loaded }),
     ).toMatchObject({ mode: 'dry-run', status: 'updated' })
-    expect((await owner!.query('SELECT 1 FROM district_admin.context')).rowCount).toBe(0)
+    expect((await ownerPool().query('SELECT 1 FROM district_admin.context')).rowCount).toBe(0)
     expect(
       await runCommand(command(1, true), {
         repository: repository(),
@@ -317,21 +328,24 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
       repository().save(id(2), '96001', payload, true),
     ])
     expect(statuses.sort()).toEqual(['unchanged', 'updated'])
-    const beforeReplay = await owner!.query(
+    const beforeReplay = await ownerPool().query(
       'SELECT * FROM district_admin.context WHERE district_id=$1',
       [id(2)],
     )
     expect(await repository().save(id(2), '96001', payload, true)).toBe('unchanged')
     expect(
-      (await owner!.query('SELECT * FROM district_admin.context WHERE district_id=$1', [id(2)]))
-        .rows,
+      (
+        await ownerPool().query('SELECT * FROM district_admin.context WHERE district_id=$1', [
+          id(2),
+        ])
+      ).rows,
     ).toEqual(beforeReplay.rows)
     expect(await lookupState()).toEqual(before)
   })
 
   it('rechecks concurrent COG changes and detects stale stored contexts', async () => {
     await repository().save(id(3), '96001', payload, true)
-    const transaction = await owner!.connect()
+    const transaction = await ownerPool().connect()
     try {
       await transaction.query('BEGIN')
       await transaction.query('SELECT id FROM ban.district WHERE id=$1 FOR UPDATE', [id(3)])
@@ -357,9 +371,10 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     expect(result).not.toHaveProperty('context')
     expect(
       (
-        await owner!.query('SELECT source_cog FROM district_admin.context WHERE district_id=$1', [
-          id(3),
-        ])
+        await ownerPool().query(
+          'SELECT source_cog FROM district_admin.context WHERE district_id=$1',
+          [id(3)],
+        )
       ).rows[0].source_cog,
     ).toBe('96001')
   })
@@ -369,7 +384,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
       const result = await runCommand(command(number, true), {
         repository: repository(),
         load: async () => {
-          await owner!.query(
+          await ownerPool().query(
             number === 6
               ? `UPDATE ban.district SET meta=jsonb_set(meta,'{insee,cog}','"96002"') WHERE id=$1`
               : 'UPDATE ban.district SET "isActive"=false WHERE id=$1',
@@ -381,7 +396,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
       expect(result.status).toBe('stale')
       expect(
         (
-          await owner!.query('SELECT 1 FROM district_admin.context WHERE district_id=$1', [
+          await ownerPool().query('SELECT 1 FROM district_admin.context WHERE district_id=$1', [
             id(number),
           ])
         ).rowCount,
@@ -391,7 +406,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
 
   it('rolls back permission failures without reporting a successful write', async () => {
     await verifyOwner()
-    await owner!.query('REVOKE INSERT ON district_admin.context FROM district_sync')
+    await ownerPool().query('REVOKE INSERT ON district_admin.context FROM district_sync')
     try {
       const before = await lookupState()
       const result = await runCommand(command(4, true), {
@@ -400,13 +415,16 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
       })
       expect(result).toMatchObject({ status: 'failed', reason: 'storage-unavailable-or-invalid' })
       expect(
-        (await owner!.query('SELECT 1 FROM district_admin.context WHERE district_id=$1', [id(4)]))
-          .rowCount,
+        (
+          await ownerPool().query('SELECT 1 FROM district_admin.context WHERE district_id=$1', [
+            id(4),
+          ])
+        ).rowCount,
       ).toBe(0)
       expect(await lookupState()).toEqual(before)
-      expect((await service!.query('SELECT 1 AS available')).rows[0].available).toBe(1)
+      expect((await servicePool().query('SELECT 1 AS available')).rows[0].available).toBe(1)
     } finally {
-      await owner!.query('GRANT INSERT ON district_admin.context TO district_sync')
+      await ownerPool().query('GRANT INSERT ON district_admin.context TO district_sync')
     }
   })
 
@@ -414,7 +432,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await expect(repository().save(id(5), '96002', payload, true)).rejects.toThrow()
     expect(await repository().save(id(99), '96001', payload, true)).toBe('missing')
     await expect(
-      owner!.query(
+      ownerPool().query(
         `INSERT INTO district_admin.context
       (district_id,source_cog,reference,context,content_hash) VALUES
       ($1,'96001',$2::jsonb,$3::jsonb,$4)`,
