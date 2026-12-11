@@ -90,13 +90,28 @@ it('pins the authorized IP and does not follow redirects or forward authenticati
   }
 })
 
-it('preserves legacy fallback text for a revision without message or district name', () => {
-  const body = webhookPayload({
-    ...event,
-    cog: '2A999',
-    revisionId: 'fictional-revision',
-    message: null,
-  })
-  expect(body.text).toContain('- **Commune:** N/A')
-  expect(body.text).toContain('```json\nnull\n```')
+it('preserves the complete legacy text for optional values, JSON and ordinary messages', () => {
+  const cases: [string | null | undefined, string][] = [
+    [undefined, '```json\nnull\n```'],
+    [null, '```json\nnull\n```'],
+    ['{"fixture":true}', '```json\n{\n  "fixture": true\n}\n```'],
+    ['Texte fictif', '**Texte fictif**'],
+    ['', '****'],
+    ['"fictif"', '```json\n"fictif"\n```'],
+  ]
+  for (const [message, expected] of cases) {
+    for (const districtName of [undefined, null, 'Commune fictive']) {
+      const body = webhookPayload({
+        ...event,
+        cog: '2A999',
+        revisionId: 'fictional-revision',
+        occurredAt: '2026-01-01T00:00:00.000Z',
+        districtName,
+        message,
+      })
+      expect(body).toEqual({
+        text: `- **COG:** 2A999\n- **Commune:** ${districtName || 'N/A'}\n- **Status:** WARNING\n- **Revision:** fictional-revision\n- **Date:** 2026-01-01T00:00:00.000Z\n\n- **Message :**\n${expected}`,
+      })
+    }
+  }
 })
