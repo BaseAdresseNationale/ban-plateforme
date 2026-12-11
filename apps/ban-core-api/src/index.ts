@@ -29,6 +29,9 @@ if (process.env.BAN_REPORT_URL) {
     createAlertProxy({
       baseUrl: process.env.BAN_REPORT_URL,
       internalToken: process.env.BAN_REPORT_INTERNAL_TOKEN ?? '',
+      otherInternalTokens: process.env.DISTRICT_ADMIN_INTERNAL_TOKEN
+        ? [process.env.DISTRICT_ADMIN_INTERNAL_TOKEN]
+        : [],
       clientTokens:
         process.env.BAN_API_AUTHORIZED_TOKENS?.split(',').map((token) => token.trim()) ?? [],
     }),

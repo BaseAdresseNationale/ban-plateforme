@@ -16,3 +16,12 @@ it('requires explicit destinations and secret and defaults to loopback ephemeral
   ])
     expect(() => reportConfiguration({ ...environment, ...patch })).toThrow()
 })
+
+it('does not expose malformed connection inputs in configuration errors', () => {
+  try {
+    reportConfiguration({ ...environment, PG_URL: 'invalid://[fictional-credential' })
+  } catch (error) {
+    expect(JSON.stringify(error)).not.toContain('fictional-credential')
+    expect(String(error)).toBe('Error: Invalid report database configuration')
+  }
+})

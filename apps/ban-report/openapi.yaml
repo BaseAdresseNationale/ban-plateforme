@@ -5,6 +5,12 @@ info:
 security:
   - internalToken: []
 paths:
+  /internal/alerts/communes/{cog}/status:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1communes~1{cog}~1status
+  /internal/alerts/errors-summary:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1errors-summary
+  /internal/alerts/warnings-summary:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1warnings-summary
   /internal/events:
     post:
       summary: Enregistrer un événement structuré

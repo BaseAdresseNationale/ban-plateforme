@@ -1,7 +1,7 @@
 # BAN Report
 
 Microservice de collecte durable des événements de révision BAL et des événements
-opérationnels. Les interfaces internes sont protégées ; `ban-core-api` expose
+opérationnels, et de consultation des alertes de révision. Les interfaces internes sont protégées ; `ban-core-api` expose
 l'[API publique](../ban-core-api/src/routes/alerts/openapi.yaml).
 
 ## Démarrer
@@ -23,7 +23,7 @@ pnpm --filter @ban/ban-report build
 Renseigner explicitement `PG_URL` et `BAN_REPORT_INTERNAL_TOKEN` dans le terminal,
 avec les valeurs de votre environnement isolé ; ne pas réutiliser de secret réel.
 Le [modèle](.env.example) décrit les variables. Le rôle du service nécessite
-`USAGE` sur `ban`/`ban_report`, `SELECT, INSERT` sur `ban_report.event` et `INSERT`
+`USAGE` sur `ban`/`ban_report`, `SELECT, INSERT` sur `ban_report.event` et `SELECT, INSERT`
 sur `ban.revisions`. Ne pas accorder ces droits sur une base existante pour une recette.
 
 ```sh
@@ -68,6 +68,15 @@ Le contrat historique reste compatible ; les entrées sont bornées et les erreu
 techniques nettoyées. `Idempotency-Key` ajoute un rejeu HTTP explicite : sans clé,
 deux appels sont deux événements. L'instant de réception généré ne participe pas
 à l'empreinte de rejeu HTTP ; l'instant de la première réception reste conservé.
+
+Les trois lectures publiques restent sans jeton client, comme dans le code
+historique ; leur appel interne utilise toujours le secret du microservice.
+Elles lisent les révisions réelles, pas les événements opérationnels sans révision.
+Les limites maximales restent 100 par commune, 500 erreurs et 1000 avertissements.
+Défauts : 10 par commune, 50 pour les synthèses ; zéro garde le défaut historique.
+Les limites négatives, fractionnaires ou non finies sont maintenant refusées par
+`400` avant SQL. Le filtre communal historique est conservé : les codes fictifs
+`2A999`/`2B999` conviennent aux recettes, contrairement à `96001` pour ces lectures.
 
 ## Vérifier
 
@@ -128,6 +137,18 @@ Attendre `201`, l'enveloppe `date/status/message/response` et un identifiant dan
 Avec la même clé et un autre `status`, attendre `409`.
 
 ```sh
+# Lecture des événements de la commune fictive
+curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/communes/2A999/status?limit=10"
+# Lecture de la synthèse des avertissements
+curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/warnings-summary"
+# Vérification du refus d'une limite négative
+curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/errors-summary?limit=-1"
+```
+
+Attendre `200` avec `commune` et `revisions_recentes`, puis `200` avec `communes`
+et `total`. La limite négative doit répondre `400` sans détail SQL.
+
+```sh
 # Vérification du refus sans authentification
 curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/revisions" \
   --header 'Content-Type: application/json' \
@@ -146,3 +167,6 @@ services et compilation réussies ; parcours réel PostgreSQL/HTTP/RabbitMQ réu
 Recette HTTP exécutée séparément : création `201`, rejeu `201` avec le même ID,
 conflit `409`, refus sans jeton `401`, puis retrait des ressources dédiées.
 La recette utilise le montage réduit documenté, pas l'intégralité BAL/exports.
+Lectures également exécutées séparément : commune et avertissements `200`, commune
+absente `404`, limite négative `400`. Les suites ciblées comptent 39 unités du
+microservice, 28 de l'API et un contrat de topologie partagée réussis.
