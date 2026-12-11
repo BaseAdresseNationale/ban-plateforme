@@ -15,6 +15,9 @@ const fixture = () => {
   const repository = {
     findById: vi.fn().mockResolvedValue(district),
     findByCog: vi.fn().mockResolvedValue([district]),
+    findCounts: vi
+      .fn()
+      .mockResolvedValue({ districtID: id, commonToponymCount: 0, addressCount: 0 }),
   }
   return {
     repository,
@@ -107,5 +110,36 @@ describe('district read handlers', () => {
     await handlers.byCog({ params: { cog: '96001' } }, res)
     expect(res.status).toHaveBeenLastCalledWith(500)
     expect(JSON.stringify(vi.mocked(res.json).mock.calls)).not.toContain('password')
+  })
+  it('returns numeric zero counts for an existing inactive commune', async () => {
+    const { repository, handlers, res } = fixture()
+    await handlers.counts({ params: { districtID: id } }, res)
+    expect(repository.findCounts).toHaveBeenCalledWith(id)
+    expect(repository.findById).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith({
+      date,
+      status: 'success',
+      message: 'District counts successfully retrieved',
+      response: { districtID: id, commonToponymCount: 0, addressCount: 0 },
+    })
+  })
+
+  it('preserves unknown, missing and failed count responses without exposing database errors', async () => {
+    const { repository, handlers, res } = fixture()
+    repository.findCounts.mockResolvedValueOnce(undefined)
+    await handlers.counts({ params: { districtID: id } }, res)
+    expect(res.status).toHaveBeenLastCalledWith(404)
+    await handlers.counts({ params: {} }, res)
+    expect(res.status).toHaveBeenLastCalledWith(400)
+    repository.findCounts.mockRejectedValueOnce(new Error('SQL private password'))
+    await handlers.counts({ params: { districtID: 'invalid-uuid' } }, res)
+    expect(res.status).toHaveBeenLastCalledWith(500)
+    expect(res.json).toHaveBeenLastCalledWith({
+      date,
+      status: 'error',
+      message: 'Internal server error',
+      response: {},
+    })
   })
 })

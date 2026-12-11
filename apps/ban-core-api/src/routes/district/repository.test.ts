@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createDistrictReadRepository,
   districtByIdQuery,
+  districtCountsQuery,
   districtsByCogQuery,
 } from './repository.js'
 
@@ -77,5 +78,23 @@ describe('district read repository', () => {
     })
     await expect(repository.findById(id)).rejects.toThrow('SQL private')
     await expect(repository.findByCog('96001')).rejects.toThrow('SQL private')
+  })
+  it('counts only active children and keeps numeric zero values', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValue({ rows: [{ districtID: id, commonToponymCount: '0', addressCount: '2' }] })
+    const result = await createDistrictReadRepository({ query }).findCounts(id)
+    expect(query).toHaveBeenCalledWith(districtCountsQuery, [id])
+    expect(result).toEqual({ districtID: id, commonToponymCount: 0, addressCount: 2 })
+    expect(districtCountsQuery).toContain('t."isActive" = true')
+    expect(districtCountsQuery).toContain('a."isActive" = true')
+    expect(districtCountsQuery).not.toContain('d."isActive" = true')
+  })
+
+  it('returns no counts when the district does not exist', async () => {
+    const repository = createDistrictReadRepository({
+      query: vi.fn().mockResolvedValue({ rows: [] }),
+    })
+    expect(await repository.findCounts(id)).toBeUndefined()
   })
 })

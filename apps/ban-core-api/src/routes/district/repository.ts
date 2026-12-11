@@ -11,9 +11,16 @@ export interface PublicDistrict {
   lastRecordDate?: Date | string | null
 }
 
+export interface DistrictCounts {
+  districtID: string
+  commonToponymCount: number
+  addressCount: number
+}
+
 export interface DistrictReadRepository {
   findById(id: string): Promise<PublicDistrict | undefined>
   findByCog(cog: string): Promise<PublicDistrict[]>
+  findCounts(id: string): Promise<DistrictCounts | undefined>
 }
 
 const projection = `d.id, d.labels, d."updateDate", d.meta, d."isActive",
@@ -28,6 +35,13 @@ FROM ban.district d
 WHERE d.meta #>> '{insee,cog}' = $1 OR d.meta #>> '{insee,mainCog}' = $1
 ORDER BY d."isActive" DESC, (d.meta #>> '{insee,isMain}')::boolean DESC,
   d.labels[1] #>> '{value}' ASC`
+
+export const districtCountsQuery = `SELECT d.id AS "districtID",
+  (SELECT count(*) FROM ban.common_toponym t
+    WHERE t."districtID" = d.id AND t."isActive" = true) AS "commonToponymCount",
+  (SELECT count(*) FROM ban.address a
+    WHERE a."districtID" = d.id AND a."isActive" = true) AS "addressCount"
+FROM ban.district d WHERE d.id = $1::uuid`
 
 const publicDistrict = (row: Record<string, unknown>): PublicDistrict => {
   const district: PublicDistrict = {
@@ -52,6 +66,17 @@ export function createDistrictReadRepository(sql: DistrictSql): DistrictReadRepo
     async findByCog(cog) {
       const { rows } = await sql.query(districtsByCogQuery, [cog])
       return rows.map(publicDistrict)
+    },
+    async findCounts(id) {
+      const { rows } = await sql.query(districtCountsQuery, [id])
+      const row = rows[0]
+      return row
+        ? {
+            districtID: row.districtID as string,
+            commonToponymCount: Number(row.commonToponymCount),
+            addressCount: Number(row.addressCount),
+          }
+        : undefined
     },
   }
 }

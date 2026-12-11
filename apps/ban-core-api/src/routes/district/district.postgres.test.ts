@@ -101,6 +101,10 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
         id uuid PRIMARY KEY, labels jsonb[] NOT NULL, "updateDate" timestamptz NOT NULL,
         config jsonb, meta jsonb, range_validity tstzrange, "isActive" boolean NOT NULL
       )`)
+    await pool.query(`
+      CREATE TABLE ban.common_toponym (id uuid PRIMARY KEY, "districtID" uuid REFERENCES ban.district(id), "isActive" boolean);
+      CREATE TABLE ban.address (id uuid PRIMARY KEY, "districtID" uuid REFERENCES ban.district(id), "isActive" boolean)
+    `)
     const seeds = [
       [id(96001), 'Principale fictive', '96001', true, true, '[2026-01-03T10:00:00Z,)'],
       [id(96002), 'Fictive B', '96002', false, true, '(,)'],
@@ -120,6 +124,20 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
           active,
         ],
       )
+    }
+    for (const [table, parent, flags] of [
+      ['common_toponym', id(96001), [true, false]],
+      ['address', id(96001), [true, true, false]],
+      ['address', id(96004), [true]],
+    ] as const) {
+      for (let index = 0; index < flags.length; index++) {
+        // Le nom de table provient exclusivement de cette liste statique de fixtures.
+        await pool.query(`INSERT INTO ban.${table} VALUES ($1, $2, $3)`, [
+          id(Number(parent.slice(-5)) * 10 + index),
+          parent,
+          flags[index],
+        ])
+      }
     }
   }, 30_000)
 
@@ -175,5 +193,23 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
     expect(await repository().findByCog("96001' OR true --")).toEqual([])
     expect(await repository().findById(id(96999))).toBeUndefined()
     expect(await repository().findByCog('96001')).toHaveLength(4)
+  })
+  it('counts active children, including for an inactive parent, and distinguishes an empty/unknown district', async () => {
+    expect(await repository().findCounts(id(96001))).toEqual({
+      districtID: id(96001),
+      commonToponymCount: 1,
+      addressCount: 2,
+    })
+    expect(await repository().findCounts(id(96004))).toEqual({
+      districtID: id(96004),
+      commonToponymCount: 0,
+      addressCount: 1,
+    })
+    expect(await repository().findCounts(id(96003))).toEqual({
+      districtID: id(96003),
+      commonToponymCount: 0,
+      addressCount: 0,
+    })
+    expect(await repository().findCounts(id(96999))).toBeUndefined()
   })
 })
