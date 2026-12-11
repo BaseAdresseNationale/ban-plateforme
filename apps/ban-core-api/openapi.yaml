@@ -23,6 +23,9 @@ paths:
   /api/reports/exports/{token}:
     $ref: "./src/routes/data/exports/openapi.yaml#/paths/~1api~1reports~1exports~1{token}"
 components:
+  securitySchemes:
+    LegacyMachineToken:
+      $ref: "./docs/district-exceptions/openapi.yaml#/components/securitySchemes/LegacyMachineToken"
   parameters:
     DepartmentPath:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/parameters/DepartmentPath"

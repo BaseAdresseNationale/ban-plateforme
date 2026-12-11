@@ -15,4 +15,15 @@ describe('exception route construction', () => {
       districtExceptionsRouterFromEnvironment({ DISTRICT_ADMIN_INTERNAL_TOKEN: 'short' }),
     ).toThrow()
   })
+
+  it('refuses reuse of a public client credential as an internal service credential', () => {
+    const token = '00000000-0000-4000-8000-000000000001'
+    expect(() =>
+      districtExceptionsRouterFromEnvironment({
+        DISTRICT_ADMIN_INTERNAL_URL: 'http://synthetic.invalid',
+        DISTRICT_ADMIN_INTERNAL_TOKEN: token,
+        BAN_API_AUTHORIZED_TOKENS: token,
+      }),
+    ).toThrow('must be distinct')
+  })
 })

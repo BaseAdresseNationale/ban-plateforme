@@ -15,6 +15,7 @@ Les lectures publiques restent anonymes ; le jeton interne ne doit pas parvenir 
 |---|---|---|
 | `GET /api/district/authorized/cogs` | `GET /internal/district/authorized/cogs` | Liste triée des codes |
 | `GET /api/district/authorized/cogs/:cog` | `GET /internal/district/authorized/cogs/:cog` | `{cog,isAuthorized}` |
+| `POST /api/district/authorized/cogs` | `POST /internal/district/authorized/cogs` | Ajout des codes et compteurs |
 
 La réponse conserve l’enveloppe `{date,status,message,response}`. Un code absent ou non officiel
 renvoie `isAuthorized:false`, sans création ni rapprochement de commune. Une erreur interne
@@ -38,8 +39,10 @@ modèle fictif, pas une configuration opérationnelle.
 
 La migration additive `0018_district_transfer_exceptions` doit être appliquée par le runner
 Prisma sur une base dédiée vérifiée. Le serveur ne migre pas au démarrage. Le rôle de service
-requiert `USAGE` sur `district_admin`, `SELECT` sur `authorized_cog` ; les droits d’écriture seront
-nécessaires pour l’administration. Aucun droit de modification des objets BAN n’est nécessaire.
+requiert `USAGE` sur `district_admin`, `SELECT/INSERT/DELETE` sur `authorized_cog`, puis
+`SELECT/INSERT/UPDATE/DELETE` sur `exception_event_outbox`. PostgreSQL exige `UPDATE` pour
+verrouiller ses lignes avec `FOR UPDATE`, même lorsque le relais ne modifie pas leur contenu.
+Aucun droit de modification des objets BAN n’est nécessaire.
 
 ```sh
 # Compilation des dépendances internes préparées et du composant
@@ -82,3 +85,89 @@ sans jeton client. Un code fictif absent `96001` donne `isAuthorized:false`.
 Pour terminer, arrêter les seuls processus lancés pour la recette ; retirer uniquement les
 ressources de base de test identifiées par leur propre procédure de création. Aucun script
 de nettoyage global ne doit être utilisé.
+
+## Administrer et notifier
+
+L’ajout reçoit une liste JSON non vide de codes. La façade exige le jeton client historique
+de 36 caractères dans `Authorization: Token <jeton>`, configuré par `BAN_API_AUTHORIZED_TOKENS`
+(plusieurs valeurs séparées par virgules). Le serveur interne exige son secret distinct ;
+aucun jeton client n’est transmis au service. Réutiliser un secret public comme secret interne
+bloque le démarrage de la façade. Le modèle `apps/ban-core-api/.env.example` reste fictif.
+
+Le parseur public de 64 Kio précède le parseur général de l’API ; le serveur interne borne aussi
+le flux, avec ou sans `Content-Length`. Les listes sont limitées à 1000 éléments et chaque
+code doit respecter cinq chiffres ou `2A`/`2B` suivis de trois chiffres. Ces refus explicites
+(`400` ou `413`) renforcent la validation historique qui ne contrôlait que le type chaîne.
+Un ajout répond `201` avec `insertedCount`, `alreadyExist`, `duplicatesInRequest`.
+
+Une transaction verrouillée sérialise les mutations concurrentes. Seuls les changements
+effectifs ajoutent une notification à l’outbox dans le même COMMIT ; un échec d’enregistrement
+de l’événement annule aussi le changement du registre. Un événement est produit par COG,
+jamais pour un rejeu sans effet. Aucune révision BAL n’est inventée.
+
+Le relais publie vers l’échange durable `ban.report.events`, routing key `report.event.v1`.
+`BAN_REPORT_EXCHANGE` permet de sélectionner un échange distinct ; fournir aussi un broker/vhost
+dédié. Le consommateur de `ban-report` déclare sa propre file. Sans consommateur routable,
+la publication mandatory échoue et l’outbox est conservée. Le contrat JSON versionné du canal
+est décrit dans [la topologie RabbitMQ](../../../RABBITMQ.md), sans import du métier du diffuseur.
+
+Le relais supprime une entrée seulement après confirmation RabbitMQ. Une panne entre cette
+confirmation et COMMIT peut produire un doublon avec le même identifiant : le diffuseur doit
+le dédupliquer. Une confirmation de publication ne prouve pas une livraison au webhook.
+Pour recevoir ces événements de gravité `info`, inclure explicitement `info` dans les statuts
+de l’abonnement : les statuts historiques par défaut sont `error` et `warning`.
+
+Dans un autre terminal à la racine du worktree, fournir `PG_URL`, `RABBITMQ_HOST`,
+`RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et le vhost dédié via `RABBITMQ_VHOST`.
+Le modèle d’environnement ne démarre pas ces composants. Le relais est un processus explicite :
+
+```sh
+# Démarrage du relais des notifications du registre, sans écoute HTTP
+pnpm --filter @ban/ban-district-admin exceptions:worker
+```
+
+Attendre `district-admin notifications: ready`. `notification-pending` signale une livraison
+encore en attente ; aucun échec de transport n’efface son entrée.
+
+Dans le second terminal de la recette précédente, ajouter puis consulter un code fictif :
+
+```sh
+# Ajout de l’exception fictive dans l’interface interne
+curl --include --request POST \
+  --header 'Authorization: Token test-only-internal-token-0000000000000000' \
+  --header 'Content-Type: application/json' --data '["96001","96001"]' \
+  'http://127.0.0.1:PORT_AFFICHE/internal/district/authorized/cogs'
+# Consultation de l’exception ajoutée
+curl --include \
+  --header 'Authorization: Token test-only-internal-token-0000000000000000' \
+  'http://127.0.0.1:PORT_AFFICHE/internal/district/authorized/cogs/96001'
+```
+
+Attendre `201` avec un ajout et un doublon, puis `200` avec `isAuthorized:true`.
+Rejouer le POST : zéro ajout, un code déjà présent, aucun nouvel événement.
+Une liste contenant `"invalide"` donne `400` et ne change pas le registre.
+Le même POST à travers la façade nécessite le jeton client configuré, pas le secret interne.
+Cette vérification de façade requiert les prérequis complets de démarrage de `ban-core-api`
+décrits dans son README ; le serveur administratif seul ne les démarre pas.
+**État :** parcours humain proposé, non exécuté ; les tests ci-dessous sont séparés.
+
+## Vérifications automatisées
+
+Dans un terminal à la racine, après préparation des packages et sans `.env` personnel :
+
+```sh
+# Unités administratives, sans services
+pnpm --filter @ban/ban-district-admin test
+# Unités de la façade, sans services
+pnpm --filter @ban/ban-core-api exec vitest run src/routes/district-exceptions
+# Parcours PostgreSQL et HTTP sur ressources exclusivement créées et nettoyées par le harnais
+RUN_DISTRICT_EXCEPTION_PIPELINE_TESTS=1 pnpm exec tsx --test tests/contracts/district-exceptions.pipeline.mts
+```
+
+Le harnais vérifie un daemon Docker local, exige l’image `postgres:17-alpine` déjà présente,
+crée automatiquement un conteneur/base/rôles/ports loopback propres au test et vérifie leur
+identité avant migration et écriture. Le nouveau schéma du registre est testé sur ses
+prérequis minimaux isolés ; la pile complète de migrations BAN/PostGIS n’est pas rejouée ici.
+Le test traverse la vraie façade et le vrai serveur interne ; il couvre refus, bornes,
+rollback de l’outbox, concurrence et rejeu. La livraison réelle au diffuseur et au webhook
+nécessite une qualification de stack supplémentaire.
