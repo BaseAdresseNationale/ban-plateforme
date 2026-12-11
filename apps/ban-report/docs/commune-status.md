@@ -3,7 +3,8 @@
 `ban-report` calcule les statuts ; `ban-core-api` expose les lectures publiques
 GET/POST `/api/alerts/statuts-communes`, sans compte ni jeton client comme dans le
 contrat historique. Les appels internes restent protégés par le jeton du service.
-[Paramètres et réponses OpenAPI](../../ban-core-api/src/routes/alerts/openapi.yaml).
+[Spécification OpenAPI publique](../../ban-core-api/openapi.yaml) et
+[paramètres/réponses du fragment](../../ban-core-api/src/routes/alerts/openapi.yaml).
 
 ## Sources et cohérence
 
@@ -70,6 +71,8 @@ construites selon le README du service :
 ```sh
 # Contrats métier, handlers et façade, sans services
 pnpm exec vitest run apps/ban-report/src apps/ban-core-api/src/routes/alerts
+# Vérification de la spécification publique et des contrats d’exports
+pnpm exec vitest run apps/ban-core-api/src/routes/openapi-export-contract.test.ts
 # Compilation des deux composants
 pnpm --filter @ban/ban-report build
 pnpm --filter @ban/ban-core-api build
