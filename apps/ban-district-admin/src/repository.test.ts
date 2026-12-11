@@ -67,6 +67,7 @@ describe('district context repository', () => {
     expect(statements.some((sql) => /(?:UPDATE|INSERT INTO|DELETE FROM) ban\./.test(sql))).toBe(
       false,
     )
+    expect(statements.some((sql) => sql.includes('INSERT INTO district_admin.outbox'))).toBe(true)
     expect(statements.at(-1)).toBe('COMMIT')
     expect(db.release).toHaveBeenCalledOnce()
   })

@@ -1,4 +1,5 @@
 import type { BalRow } from '@ban/rabbitmq'
+import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
 
 type Label = {
   isoCode: string
@@ -113,6 +114,9 @@ export const getBanObjectsFromBalRows = (
       districts[rowIds.idDistrict] = {
         ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
+        ...(row.ban_enrich_administrative_context
+          ? { administrativeContext: getAdministrativeContext(row, rowIds.idDistrict) }
+          : {}),
         labels: getterLabels('commune_nom') || [],
         meta: {
           ban: {
@@ -246,4 +250,12 @@ export const getBanObjectsFromBalRows = (
     commonToponyms,
     addresses,
   }
+}
+
+function getAdministrativeContext(row: Record<string, unknown>, districtId: string) {
+  const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
+  if (context.districtId !== districtId || context.sourceCog !== row.commune_insee) {
+    throw new Error('Administrative context belongs to another district')
+  }
+  return context
 }

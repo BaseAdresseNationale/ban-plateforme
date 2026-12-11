@@ -12,6 +12,8 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { parseCommand, runCommand } from './command.js'
+import { contentHash } from './context.js'
+import { createContextOutbox } from './outbox.js'
 import { createReference, currentReference } from './reference.js'
 import { createDistrictRepository, lockDistrictQuery } from './repository.js'
 
@@ -222,6 +224,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await owner.query('GRANT USAGE ON SCHEMA ban, district_admin TO district_sync')
     await owner.query('GRANT SELECT (id,meta,"isActive") ON ban.district TO district_sync')
     await owner.query('GRANT SELECT,INSERT,UPDATE ON district_admin.context TO district_sync')
+    await owner.query('GRANT SELECT,INSERT,UPDATE,DELETE ON district_admin.outbox TO district_sync')
     service = new Pool(connection('district_sync'))
     const {
       rows: [identity],
@@ -236,7 +239,9 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await owner.query(
       'GRANT EXECUTE ON FUNCTION district_admin.lock_district(uuid) TO district_sync',
     )
-    console.info(`[district-test] created ${name}; loopback:${port}; temporary storage`)
+    console.info(
+      `[district-test] created ${name}; id:${containerId}; loopback:${port}; temporary storage`,
+    )
   }, 60000)
 
   afterAll(async () => {
@@ -444,5 +449,66 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
         ],
       ),
     ).rejects.toMatchObject({ code: '23503' })
+  })
+
+  it('delivers an outbox revision only after confirmation and preserves pending failures', async () => {
+    await verifyOwner()
+    const before = await exportsState()
+    await repository().save(id(8), '96001', payload, true)
+    const outbox = createContextOutbox(servicePool())
+    // Les tests précédents ont pu produire d'autres contextes valides ; tous sont fictifs.
+    let delivered = 0
+    while (
+      await outbox.deliverOne(async () => {
+        delivered++
+      })
+    ) {}
+    expect(delivered).toBeGreaterThan(0)
+    const changed = { ...payload, context: { ...payload.context, population: 12 } }
+    changed.contentHash = contentHash(changed.reference, changed.context)
+    await repository().save(id(8), '96001', changed, true)
+    await expect(
+      outbox.deliverOne(async () => {
+        throw new Error('Synthetic broker failure')
+      }),
+    ).rejects.toThrow('Synthetic broker failure')
+    expect(
+      (
+        await ownerPool().query('SELECT revision FROM district_admin.outbox WHERE district_id=$1', [
+          id(8),
+        ])
+      ).rows,
+    ).toEqual([{ revision: '2' }])
+    const updates: unknown[] = []
+    expect(
+      await outbox.deliverOne(async (update) => {
+        updates.push(update)
+      }),
+    ).toBe(true)
+    expect(updates).toEqual([
+      expect.objectContaining({
+        districtId: id(8),
+        revision: 2,
+        context: expect.objectContaining({ population: 12 }),
+      }),
+    ])
+    expect(
+      (await ownerPool().query('SELECT 1 FROM district_admin.outbox WHERE district_id=$1', [id(8)]))
+        .rowCount,
+    ).toBe(0)
+    expect(await exportsState()).toEqual(before)
+  })
+
+  it('lets concurrent relays claim one pending revision exactly once in that attempt', async () => {
+    await repository().save(id(9), '96001', payload, true)
+    const delivered: string[] = []
+    const outbox = createContextOutbox(servicePool())
+    const publish = async (update: { districtId: string }) => {
+      delivered.push(update.districtId)
+      await delay(50)
+    }
+    const outcomes = await Promise.all([outbox.deliverOne(publish), outbox.deliverOne(publish)])
+    expect(outcomes.sort()).toEqual([false, true])
+    expect(delivered).toEqual([id(9)])
   })
 })
