@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: BAN Report — interface interne
+  version: 1.0.0
+security:
+  - internalToken: []
+paths:
+  /internal/events:
+    post:
+      summary: Enregistrer un événement structuré
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schemaVersion, eventId, producer, type, occurredAt, severity]
+              properties:
+                schemaVersion: { const: 1 }
+                eventId: { type: string, minLength: 1, maxLength: 128 }
+                producer: { type: string, pattern: "^[a-z][a-z0-9.-]*$", maxLength: 64 }
+                type: { type: string, pattern: "^[a-z][a-z0-9.-]*$", maxLength: 128 }
+                occurredAt:
+                  { type: string, format: date-time, description: Instant UTC terminé par Z }
+                severity: { type: string, enum: [success, error, warning, info] }
+                cog: { type: [string, "null"], description: Obligatoire avec revisionId }
+                districtId: { type: [string, "null"], format: uuid }
+                districtName: { type: [string, "null"], maxLength: 100 }
+                revisionId: { type: [string, "null"], maxLength: 255 }
+                message: { type: [string, "null"], maxLength: 20000 }
+      responses:
+        "201": { description: Persistance confirmée, y compris rejeu identique }
+        "400": { description: Événement invalide }
+        "401": { description: Jeton interne absent ou invalide }
+        "409": { description: Identité existante avec un contenu différent }
+        "413": { description: Corps supérieur à 128 Kio }
+        "503": { description: Stockage indisponible }
+  /internal/alerts/revisions:
+    post:
+      summary: Adaptateur interne du contrat historique de collecte
+      responses:
+        "201": { description: Événement enregistré dans l'enveloppe historique }
+        "400": { description: Données invalides }
+        "401": { description: Jeton interne absent ou invalide }
+        "409": { description: Clé de rejeu en conflit }
+        "500": { description: Stockage indisponible }
+components:
+  securitySchemes:
+    internalToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "Token suivi du jeton interne dédié (32 à 128 caractères ASCII)."

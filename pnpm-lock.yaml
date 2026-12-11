@@ -242,6 +242,25 @@ importers:
         specifier: ^8.15.5
         version: 8.15.5
 
+  apps/ban-report:
+    dependencies:
+      '@ban/prisma-client':
+        specifier: workspace:*
+        version: link:../../packages/prisma-client
+      '@ban/rabbitmq':
+        specifier: workspace:*
+        version: link:../../packages/rabbitmq
+      express:
+        specifier: ^4.18.2
+        version: 4.22.1
+      rascal:
+        specifier: ^20.1.1
+        version: 20.1.1(amqplib@0.10.8)
+    devDependencies:
+      '@types/express':
+        specifier: ^5.0.3
+        version: 5.0.6
+
   apps/beautifier:
     dependencies:
       '@ban/config':

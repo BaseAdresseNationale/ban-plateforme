@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/alerts/revisions:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1revisions
   /api/data/full/{dep}:
     get:
       summary: Demander un export FULL asynchrone
