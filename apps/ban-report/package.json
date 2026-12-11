@@ -14,6 +14,7 @@
     "@ban/rabbitmq": "workspace:*",
     "express": "^4.18.2",
     "ipaddr.js": "1.9.1",
+    "mongodb": "6.21.0",
     "rascal": "^20.1.1"
   },
   "devDependencies": {
