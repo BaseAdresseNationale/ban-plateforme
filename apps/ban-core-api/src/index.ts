@@ -13,6 +13,7 @@ import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 
 import dataRoutes from './routes/data/index.js'
+import { districtExceptionsRouterFromEnvironment } from './routes/district-exceptions/index.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
@@ -20,6 +21,10 @@ const app = express()
 const port = process.env.PORT || 3000
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
+
+// Le parseur borné de cette façade doit précéder le parseur général historique.
+const districtExceptionsRoutes = districtExceptionsRouterFromEnvironment()
+if (districtExceptionsRoutes) app.use('/api/district/authorized/cogs', districtExceptionsRoutes)
 
 app.use(express.json({ limit: '20mb' }))
 

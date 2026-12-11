@@ -1,6 +1,8 @@
 # ban-district-admin
 
 Enrichissement administratif d’un district existant : commande de référence et worker RabbitMQ.
+Le service possède également le [registre d’exceptions de transfert d’identifiants](docs/exceptions.md),
+consultable par une interface HTTP interne protégée, relayée par `ban-core-api`.
 Les données restent dans `district_admin.context`, liées par UUID au district. Le worker diffuse
 le contexte déjà enregistré aux BAL et au cache Mongo du writer ; aucun champ BAN PostgreSQL,
 historique ou export FULL/DIFF n’est modifié. Le traitement annuel du COG reste hors périmètre.

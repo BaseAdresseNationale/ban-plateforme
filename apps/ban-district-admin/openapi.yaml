@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: Interface interne du registre d’exceptions communales
+  version: 1.0.0
+security:
+  - ServiceToken: []
+paths:
+  /internal/district/authorized/cogs:
+    delete:
+      summary: Retirer des exceptions et enregistrer leurs notifications dans la même transaction
+      description: Mêmes bornes et validation que l’ajout ; les codes absents ne sont pas un échec.
+      requestBody:
+        $ref: "#/paths/~1internal~1district~1authorized~1cogs/post/requestBody"
+      responses:
+        "200":
+          description: Enveloppe date/status/message/response ; compteurs deletedCount, notFound, duplicatesInRequest.
+        "400":
+          description: JSON, liste ou COG invalide ; aucune modification.
+        "401":
+          description: Jeton interne absent ou invalide.
+        "413":
+          description: Corps supérieur à 64 Kio.
+        "500":
+          description: Échec transactionnel générique ; aucun détail SQL.
+    post:
+      summary: Ajouter des exceptions et enregistrer leurs notifications dans la même transaction
+      description: Liste non vide de 1000 codes maximum, corps JSON limité à 64 Kio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 1000
+              items:
+                type: string
+                pattern: "^(?:[0-9]{5}|2[AB][0-9]{3})$"
+      responses:
+        "201":
+          description: Enveloppe date/status/message/response ; compteurs insertedCount, alreadyExist, duplicatesInRequest. Une notification n’est pas encore une livraison webhook.
+        "400":
+          description: JSON, liste ou COG invalide ; aucune modification.
+        "401":
+          description: Jeton interne absent ou invalide.
+        "413":
+          description: Corps supérieur à 64 Kio.
+        "500":
+          description: Échec transactionnel générique ; aucun détail SQL.
+    get:
+      summary: Lister les exceptions de transfert d’identifiants
+      responses:
+        "200":
+          description: Liste des codes triée dans l’enveloppe date/status/message/response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        "401":
+          description: Jeton interne absent ou invalide.
+        "500":
+          description: Erreur générique sans détails internes.
+  /internal/district/authorized/cogs/{cog}:
+    get:
+      summary: Vérifier une exception sans consulter un référentiel externe
+      parameters:
+        - in: path
+          name: cog
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Code demandé et booléen isAuthorized, y compris false pour un code inconnu.
+        "401":
+          description: Jeton interne absent ou invalide.
+        "500":
+          description: Erreur générique sans détails internes.
+components:
+  securitySchemes:
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "Token suivi du jeton interne propre au service ; jamais le jeton du client public."
+  schemas:
+    ListResponse:
+      type: object
+      required: [date, status, message, response]
+      properties:
+        date:
+          type: string
+          format: date-time
+        status:
+          const: success
+        message:
+          const: Authorized COGs successfully retrieved
+        response:
+          type: array
+          items:
+            type: string

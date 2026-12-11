@@ -4,6 +4,10 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/district/authorized/cogs:
+    $ref: "./docs/district-exceptions/openapi.yaml#/paths/~1api~1district~1authorized~1cogs"
+  /api/district/authorized/cogs/{cog}:
+    $ref: "./docs/district-exceptions/openapi.yaml#/paths/~1api~1district~1authorized~1cogs~1{cog}"
   /api/data/full/{dep}:
     get:
       summary: Demander un export FULL asynchrone
@@ -151,6 +155,9 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 components:
+  securitySchemes:
+    LegacyMachineToken:
+      $ref: "./docs/district-exceptions/openapi.yaml#/components/securitySchemes/LegacyMachineToken"
   parameters:
     DepartmentPath:
       name: dep
