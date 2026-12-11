@@ -68,7 +68,7 @@ describe('handleExportRequestedMessage', () => {
     expect(ack).toHaveBeenCalledWith();
   });
   beforeEach(() => {
-    Object.values(mocks).forEach(mock => mock.mockReset());
+    Object.values(mocks).forEach(mock => { mock.mockReset(); });
   });
 
   it('acknowledges invalid messages without requeuing them', async () => {

@@ -25,6 +25,23 @@ describe('ban-standard business serialization', () => {
     expect(toBanStandardEntity(header, entity)).not.toHaveProperty('suffix');
     expect(entity.suffix).toBe(suffix);
   });
+  it.each([null, undefined])('omits an absent number without losing zero (%s)', (number) => {
+    expect(toBanStandardEntity(header, { ...address, number })).not.toHaveProperty('number')
+    expect(toBanStandardEntity(header, { ...address, number: 0 }).number).toBe(0)
+  })
+
+  it.each([null, undefined])(
+    'retains normalized disabled status when activity is absent (%s)',
+    (isActive) => {
+      expect(toBanStandardEntity(header, { ...address, isActive, status: 'disabled' }).status).toBe(
+        'disabled',
+      )
+      expect(toBanStandardEntity(header, { ...address, isActive, status: 'active' }).status).toBe(
+        'active',
+      )
+    },
+  )
+
   it.each(['bis', 'ter', 'A'])('preserves suffix %s', suffix => {
     expect(toBanStandardEntity(header, { ...address, suffix }).suffix).toBe(suffix);
   });

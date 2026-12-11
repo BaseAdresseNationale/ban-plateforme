@@ -1,4 +1,4 @@
-import Cursor from 'pg-cursor';
+import type Cursor from 'pg-cursor';
 
 import type { BanFormatter } from '../types.js';
 import { writeChunk, type WritableTarget } from './write-chunk.js';
@@ -54,7 +54,7 @@ export async function streamCursorData({
     for (const row of rows) {
       const line = row[dataName];
 
-      if (line == null) {
+      if ((line === null || line === undefined)) {
         continue;
       }
 

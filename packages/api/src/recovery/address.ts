@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { logger } from '@ban/tools';
-import { getPrismaClient } from '@ban/prisma-client'
+import type { getPrismaClient } from '@ban/prisma-client'
 import type { BanObjects } from '../api/ban-generic.shema.js';
 
 import { banPgAddressSchema } from './address.model.js';

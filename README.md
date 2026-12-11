@@ -669,9 +669,10 @@ pnpm --filter @ban/ban-core-exporter test
 pnpm check .vscode/settings.json
 ```
 
-Adaptez le chemin au fichier que vous modifiez. Le contrôle global peut encore
-signaler la dette des fichiers hérités. Les commandes de correction, le contrôle des changements de PR et la
-migration progressive sont détaillés dans [CONTRIBUTING.md](./CONTRIBUTING.md).
+Adaptez le chemin au fichier que vous modifiez. `pnpm lint` doit réussir sur
+l’ensemble du dépôt ; `pnpm check` peut encore signaler la dette de formatage
+et de tri des imports. Les commandes de correction et les contrôles séparés
+sont détaillés dans [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 Le script historique `pnpm --filter @ban/ban-core-writer test:prisma` vérifie
 une connexion à PostgreSQL avec le `.env` racine ; ce n’est pas une suite de
@@ -685,7 +686,7 @@ trois contrôles indépendants sur chaque pull request :
 
 | Contrôle | Vérifications |
 | --- | --- |
-| Biome | Tests des conventions, puis lint, formatage et tri des imports des fichiers modifiés par rapport à la branche cible réelle. |
+| Biome | Tests des conventions, puis lint de l’ensemble du dépôt, sans contrôle du formatage ni du tri des imports pendant leur migration. |
 | Tests des scripts | Suites Node ordinaires découvertes dans `scripts/`, dont l’assistant `.env` et les outils à données fictives. Les tests de conventions sont traités par le contrôle Biome. |
 | Tests du workspace | Installation figée, génération Prisma, compilation, puis `pnpm test` pour les applications et packages qui proposent une suite. |
 
@@ -697,7 +698,8 @@ personnel ni secrets de déploiement. Il ne démarre pas de service de données.
 Les intégrations PostgreSQL/S3, les scripts `test:prisma` et les benchmarks
 restent explicitement séparés. Les tests des applications nouvelles entrent
 automatiquement dans le contrôle dès qu’elles déclarent un script `test`.
-Les exceptions de Biome et le périmètre progressif restent ceux de
+Le formatage et le tri des imports se contrôlent séparément ; leurs conventions
+et leur activation progressive en CI sont décrites dans
 [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Exécution des artefacts CI

@@ -21,7 +21,7 @@ const original = read("SELECT to_json(prosrc) FROM pg_proc WHERE oid='ban.diff_a
 assert.ok(!original.includes('params AS NOT MATERIALIZED'), 'Candidate already optimized: review benchmark baseline');
 const optimized = original.replace('params AS (', 'params AS NOT MATERIALIZED (')
   .replaceAll('IN (SELECT id FROM district_filter)', '= ANY(ARRAY(SELECT id FROM district_filter))');
-const uuidArray = list => list == null ? 'NULL::uuid[]' : `ARRAY[${list.map(literal).join(',')}]::uuid[]`;
+const uuidArray = list => (list === null || list === undefined) ? 'NULL::uuid[]' : `ARRAY[${list.map(literal).join(',')}]::uuid[]`;
 const ids = fixture.tables.address.map(row => row.id);
 const periods = {
   creation: ['2026-03-24 16:16:17.320969+00', fixture.exported_at],

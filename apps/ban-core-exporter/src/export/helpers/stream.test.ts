@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { streamCursorData } from './stream.js';
 import { getDiffObjLine } from './ndjson-data-line.js';
-import { banStandardFormatters } from './ban-standard-formatters.js';
 import type { DataType, RawEntity } from '../types.js';
 
 describe('streamCursorData', () => {
@@ -20,6 +19,36 @@ describe('streamCursorData', () => {
       }),
     }),
   });
+  it.each([null, undefined])('skips absent cursor values before conversion (%s)', (absent) => {
+    const rows = [{ candidate: absent }, { candidate: JSON.stringify({ event: 'created' }) }]
+    const cursor = {
+      read: (_size: number, callback: (error: Error | null, batch: typeof rows) => void) => {
+        callback(null, rows.splice(0))
+      },
+    }
+    const lines: string[] = []
+    let conversions = 0
+    return streamCursorData({
+      cursor: cursor as Parameters<typeof streamCursorData>[0]['cursor'],
+      fetchSize: 500,
+      dataName: 'candidate',
+      banFormatter: (raw) => {
+        conversions += 1
+        return raw
+      },
+      output: {
+        write: (line) => {
+          lines.push(line)
+          return true
+        },
+      },
+    }).then((stats) => {
+      expect(stats).toEqual({ count: 1, created: 1 })
+      expect(conversions).toBe(1)
+      expect(lines).toEqual(['{"event":"created"}\n'])
+    })
+  })
+
   it(`district: counts emitted rows only after excluding a technical candidate`, async () => {
     const before = entity('district');
     const technical = structuredClone(before);

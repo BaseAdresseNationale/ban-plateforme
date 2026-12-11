@@ -111,6 +111,19 @@ test('CI refuses unsorted imports without rewriting the file', (t) => {
   assert.equal(fs.readFileSync(file, 'utf8'), source)
 })
 
+test('lint stays independent from formatting and import organization', (t) => {
+  const source = 'import path from "node:path";\nimport fs from "node:fs";\nexport {fs,path};\n'
+  const file = fixture(t, source)
+  const lint = biome('lint', file)
+  assert.equal(lint.status, 0, lint.diagnostics)
+  const format = biome('format', file)
+  assert.equal(format.status, 1, format.diagnostics)
+  const complete = biome('ci', file)
+  assert.equal(complete.status, 1, complete.diagnostics)
+  assert.ok(complete.diagnostics.includes('organizeImports'), complete.diagnostics)
+  assert.equal(fs.readFileSync(file, 'utf8'), source)
+})
+
 test('generated files are excluded even if they contain invalid syntax', (t) => {
   const file = fixture(t, '')
   const generatedDirectory = path.join(path.dirname(file), 'generated')
