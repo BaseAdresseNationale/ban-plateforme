@@ -100,18 +100,21 @@ export function createDestinationPolicy(
     if (url.protocol !== 'https:' && !exception) throw fail()
     const host = url.hostname.replace(/^\[|\]$/g, '')
     let records: { address: string; family: number }[]
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
       records = isIP(host)
         ? [{ address: host, family: isIP(host) }]
         : await Promise.race([
             resolve(host),
             new Promise<never>((_, reject) => {
-              const timer = setTimeout(() => reject(fail()), 3000)
+              timer = setTimeout(() => reject(fail()), 3000)
               timer.unref()
             }),
           ])
     } catch {
       throw fail()
+    } finally {
+      clearTimeout(timer)
     }
     if (!records.length || records.length > 64) throw fail()
     for (const record of records) {

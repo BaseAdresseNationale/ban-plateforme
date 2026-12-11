@@ -23,7 +23,12 @@ export interface EventWriter {
   append(event: ReportEvent, options?: { generatedOccurredAt: true }): Promise<StoredEvent>
 }
 
-export function createEventRepository(database: Database): EventWriter {
+export function createEventRepository(
+  database: Database,
+  deliveryOptions: {
+    enqueue?: (connection: DatabaseClient, event: ReportEvent, id: string) => Promise<void>
+  } = {},
+): EventWriter {
   return {
     async append(input, options) {
       const event = parseEvent(input)
@@ -69,6 +74,7 @@ export function createEventRepository(database: Database): EventWriter {
             ],
           )
         }
+        if (!duplicate) await deliveryOptions.enqueue?.(connection, event, String(row.id))
         await connection.query('COMMIT')
         return {
           id: String(row.id),
