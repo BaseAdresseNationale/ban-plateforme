@@ -1,6 +1,7 @@
 /** Cross-module integration: migration, actual transactions and key selection.
  * Opt-in; this harness creates and removes only its own local disposable database.
  */
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -160,10 +161,11 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     expect(new Set(codes).size).toBe(1)
     const attempts = [codes[0], 'qqq001']
     const other = input('collision-job', '96002', 'Autre voie')
-    const code = await createRegistry(pool, () => attempts.shift()!).resolve(
-      other,
-      (result) => result[other.rowKeys[0]],
-    )
+    const code = await createRegistry(pool, () => {
+      const attempt = attempts.shift()
+      assert.ok(attempt, 'Expected another code in the collision fixture')
+      return attempt
+    }).resolve(other, (result) => result[other.rowKeys[0]])
     expect(code).toBe('qqq001')
     expect(
       (await pool.query("SELECT count(*) FROM target_key.code WHERE cog='96002'")).rows[0].count,

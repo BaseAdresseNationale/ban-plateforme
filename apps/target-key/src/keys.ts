@@ -250,7 +250,7 @@ export const enrichMessage = (input: PreparedMessage, codes: Record<string, stri
     const computed = provided
       ? undefined
       : `${String(row.commune_insee).toUpperCase()}_${code}_${number}${interopSuffix}`.toLowerCase()
-    const selected = provided ? String(row.cle_interop) : computed!
+    const selected = computed ?? String(row.cle_interop)
     if (row.id_ban_adresse) {
       const identity = String(row.id_ban_adresse).toLowerCase()
       if (selectedByAddress.has(identity) && selectedByAddress.get(identity) !== selected) {
