@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info:
+  title: Interface interne du registre d’exceptions communales
+  version: 1.0.0
+security:
+  - ServiceToken: []
+paths:
+  /internal/district/authorized/cogs:
+    get:
+      summary: Lister les exceptions de transfert d’identifiants
+      responses:
+        "200":
+          description: Liste des codes triée dans l’enveloppe date/status/message/response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        "401":
+          description: Jeton interne absent ou invalide.
+        "500":
+          description: Erreur générique sans détails internes.
+  /internal/district/authorized/cogs/{cog}:
+    get:
+      summary: Vérifier une exception sans consulter un référentiel externe
+      parameters:
+        - in: path
+          name: cog
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Code demandé et booléen isAuthorized, y compris false pour un code inconnu.
+        "401":
+          description: Jeton interne absent ou invalide.
+        "500":
+          description: Erreur générique sans détails internes.
+components:
+  securitySchemes:
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "Token suivi du jeton interne propre au service ; jamais le jeton du client public."
+  schemas:
+    ListResponse:
+      type: object
+      required: [date, status, message, response]
+      properties:
+        date:
+          type: string
+          format: date-time
+        status:
+          const: success
+        message:
+          const: Authorized COGs successfully retrieved
+        response:
+          type: array
+          items:
+            type: string

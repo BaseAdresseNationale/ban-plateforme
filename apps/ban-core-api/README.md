@@ -3,6 +3,11 @@
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
 Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
 
+Le [registre d’exceptions de transfert d’identifiants](../ban-district-admin/docs/exceptions.md)
+est exposé par une façade HTTP vers le service administratif. Le
+[contrat public](docs/district-exceptions/openapi.yaml), sa configuration et la recette
+sont décrits dans le guide du service.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

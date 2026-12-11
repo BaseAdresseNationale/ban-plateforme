@@ -13,6 +13,7 @@ import { parseBalForBan } from './parseBalForBan.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import dataRoutes from './routes/data/index.js'
+import { districtExceptionsRouterFromEnvironment } from './routes/district-exceptions/index.js'
 import healthRoutes from './routes/health/index.js'
 import reportRoutes from './routes/reports/index.js'
 
@@ -38,6 +39,8 @@ app.get('/', (_req, res) => {
 app.use('/', healthRoutes)
 app.use('/api/data', dataRoutes)
 app.use('/api/reports', reportRoutes)
+const districtExceptionsRoutes = districtExceptionsRouterFromEnvironment()
+if (districtExceptionsRoutes) app.use('/api/district/authorized/cogs', districtExceptionsRoutes)
 
 // -------------------------
 //-- TEST & INTERNAL ROUTES --

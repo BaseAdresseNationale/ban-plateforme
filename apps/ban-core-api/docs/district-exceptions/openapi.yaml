@@ -1,0 +1,46 @@
+openapi: 3.1.0
+info:
+  title: Registre des exceptions de transfert d’identifiants
+  version: 1.0.0
+paths:
+  /api/district/authorized/cogs:
+    get:
+      summary: Lister les COG autorisés pour certaines exceptions de transfert
+      security: []
+      responses:
+        "200":
+          description: Liste des codes triée ; enveloppe date/status/message/response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, status, message, response]
+                properties:
+                  date:
+                    type: string
+                    format: date-time
+                  status:
+                    const: success
+                  message:
+                    const: Authorized COGs successfully retrieved
+                  response:
+                    type: array
+                    items:
+                      type: string
+        "500":
+          description: Service administratif indisponible ou erreur interne, sans détails bruts.
+  /api/district/authorized/cogs/{cog}:
+    get:
+      summary: Vérifier la présence d’un COG dans le registre d’exceptions
+      security: []
+      parameters:
+        - in: path
+          name: cog
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Enveloppe date/status/message/response ; response contient cog et isAuthorized.
+        "500":
+          description: Service administratif indisponible ou erreur interne, sans détails bruts.
