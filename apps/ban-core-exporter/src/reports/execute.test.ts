@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import { InvalidReportExportCommand } from './command.js'
@@ -109,7 +111,8 @@ describe('report export job execution', () => {
 
   it('discards a session if its advisory lock cannot be released', async () => {
     const state = setup()
-    const original = state.client.query.getMockImplementation()!
+    const original = state.client.query.getMockImplementation()
+    assert.ok(original)
     state.client.query.mockImplementation(async (sql) => {
       if (sql.includes('pg_advisory_unlock')) throw new Error('fixture connection lost')
       return original(sql)

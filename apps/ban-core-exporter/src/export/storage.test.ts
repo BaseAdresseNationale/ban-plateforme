@@ -362,7 +362,8 @@ describe.skipIf(runS3IntegrationTests)('streaming export destinations', () => {
       'export-type': 'diff',
       format: 'ban-change-reports',
     })
-    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR!, reportName))).toEqual(content)
+    assert.ok(process.env.EXPORT_OUTPUT_DIR)
+    expect(await readFile(path.join(process.env.EXPORT_OUTPUT_DIR, reportName))).toEqual(content)
   })
 
   it('refuses artifact names escaping the configured directory', async () => {
