@@ -147,3 +147,73 @@ it('refuses reuse of a public or another internal service credential', () => {
     }),
   ).toThrow('distinct')
 })
+it('rebuilds account context and never forwards forged ownership headers', async () => {
+  const { createHash } = await import('node:crypto')
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(
+    new globalThis.Response(
+      JSON.stringify({
+        date: now().toISOString(),
+        status: 'success',
+        message: 'Abonnements récupérés avec succès',
+        response: { subscriptions: [], total: 0 },
+      }),
+      { status: 200 },
+    ),
+  )
+  const router = createAlertProxy({
+    baseUrl: 'http://127.0.0.1:1',
+    internalToken,
+    clientTokens: [],
+    accounts: [
+      {
+        id: 'owner-fixture',
+        role: 'user',
+        tokenSha256: createHash('sha256').update(publicToken).digest('hex'),
+      },
+    ],
+    fetch: transport,
+  })
+  const layers = (
+    router as unknown as {
+      stack: {
+        route?: {
+          path: string
+          methods: Record<string, boolean>
+          stack: { handle: RequestHandler }[]
+        }
+      }[]
+    }
+  ).stack
+  const route = layers.find(
+    (layer) => layer.route?.path === '/subscribers' && layer.route.methods.get,
+  )?.route
+  if (!route) throw new Error('Missing subscription route')
+  const request = {
+    params: {},
+    query: {},
+    get: (name: string) =>
+      ({
+        authorization: `Token ${publicToken}`,
+        'x-ban-account-id': 'spoof',
+        'x-ban-account-role': 'admin',
+      })[name],
+  } as unknown as Request
+  const response = {
+    locals: {},
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+  } as unknown as Response
+  const next = vi.fn()
+  await route.stack[0].handle(request, response, next)
+  expect(next).toHaveBeenCalledOnce()
+  await route.stack.at(-1)?.handle(request, response, () => {})
+  const headers = new Headers(transport.mock.calls[0][1]?.headers)
+  expect(headers.get('x-ban-account-id')).toBe('owner-fixture')
+  expect(headers.get('x-ban-account-role')).toBe('user')
+  expect(headers.get('authorization')).toBe(`Token ${internalToken}`)
+  // Le même compte ne figure pas dans l'allowlist des producteurs.
+  const revisions = layers.find((layer) => layer.route?.path === '/revisions')?.route
+  await revisions?.stack.at(-1)?.handle(request, response, () => {})
+  expect(response.status).toHaveBeenLastCalledWith(401)
+  expect(transport).toHaveBeenCalledOnce()
+})

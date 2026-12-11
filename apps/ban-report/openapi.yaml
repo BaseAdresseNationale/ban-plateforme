@@ -1,6 +1,7 @@
 openapi: 3.1.0
 info:
   title: BAN Report — interface interne
+  description: Les abonnements exigent le jeton interne ET x-ban-account-id/x-ban-account-role reconstruits par la façade authentifiée. Les jetons publics ne sont jamais acceptés ici.
   version: 1.0.0
 security:
   - internalToken: []
@@ -11,6 +12,10 @@ paths:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1errors-summary
   /internal/alerts/warnings-summary:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1warnings-summary
+  /internal/alerts/subscribers:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscribers
+  /internal/alerts/subscription/{id}:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscription~1{id}
   /internal/events:
     post:
       summary: Enregistrer un événement structuré

@@ -174,3 +174,57 @@ microservice, 28 de l'API et un contrat de topologie partagée réussis.
 La suite `pnpm --filter @ban/prisma-client test` vérifie également l'ordre
 additif du journal et les empreintes des migrations historiques. Elle ne se
 connecte à aucune base ; le parcours d'intégration reste explicitement activable.
+## Abonnements
+
+Les cinq routes `/api/alerts/subscribers` et `/api/alerts/subscription/:id` sont
+exposées par la façade. Celle-ci charge `BAN_REPORT_ACCOUNTS_FILE` (tableau JSON,
+1 000 comptes maximum) : `id` opaque stable, `role` (`user` ou `admin`),
+`tokenSha256` (empreinte SHA-256 hexadécimale du jeton public de 36 caractères).
+Le fichier reste hors Git, avec des droits de lecture limités au processus.
+Aucun fichier `.env` n'est chargé automatiquement par ces modules.
+
+La façade vérifie le jeton, reconstruit `x-ban-account-id` et
+`x-ban-account-role`, puis appelle le service avec son jeton interne distinct.
+Les en-têtes fournis par le client ne font pas autorité. Les comptes ne donnent
+aucun droit implicite de publier une révision ; cette écriture conserve son
+allowlist de producteurs. `admin` concerne uniquement les abonnements.
+
+Un utilisateur gère ses abonnements ; un administrateur peut gérer tous les
+abonnements sans modifier leur propriétaire ni leur URL. Les anciens abonnements
+sans propriétaire restent accessibles uniquement aux administrateurs.
+Le propriétaire provient exclusivement du compte vérifié ; `createdByEmail`
+est `null`, les comptes techniques n'ayant pas d'identité humaine certifiée.
+Cette protection remplace le comportement historique permissif sur `createdBy`.
+La consultation individuelle est désormais authentifiée, avec `404` pour un
+abonnement appartenant à un autre compte. Aucune donnée existante n'est réparée.
+
+Les destinations sont HTTPS avec toutes les adresses DNS publiques. L'admission
+refuse les adresses privées, locales, réservées, encapsulées et les URL avec
+identifiants. Contrairement au legacy, HTTP nécessite une exception serveur.
+`BAN_REPORT_WEBHOOK_EXCEPTIONS_FILE`, facultatif, est un tableau JSON borné :
+`[{"origin":"http://127.0.0.1:12345","addresses":["127.0.0.1"]}]`.
+Chaque origine doit être exacte et normalisée ; aucune wildcard ni dérogation
+fournie par le client. L'ensemble des IP résolues doit appartenir à l'exception.
+Ce mécanisme sert notamment aux recettes locales sur un port jetable.
+Les contrats complets restent dans les fichiers OpenAPI.
+
+Vérifications sans service, dans un terminal à la racine du dépôt, après
+installation selon les versions des manifestes :
+
+```bash
+# Construction des interfaces TypeScript
+pnpm --filter @ban/ban-report build
+pnpm --filter @ban/ban-core-api build
+# Vérification des contrats et autorisations sans réseau
+pnpm --filter @ban/ban-report test
+pnpm --filter @ban/ban-core-api exec vitest run src/routes/alerts
+```
+
+La création d'un abonnement ne prouve pas qu'un webhook a été livré. Les modules
+HTTP et de validation n'ouvrent aucune connexion lors de leur import.
+
+Le contrat HTTP façade/service se vérifie explicitement avec
+`RUN_BAN_REPORT_HTTP_TESTS=1 pnpm exec tsx apps/ban-report/test/subscriptions-http.integration.mts`.
+Ce parcours automatisé ouvre deux ports loopback aléatoires, utilise un stockage
+simulé, vérifie les cinq routes, l'isolation des propriétaires et les permissions,
+puis ferme ses serveurs. Il ne valide pas PostgreSQL ni la livraison des webhooks.
