@@ -36,6 +36,14 @@ const containers: { id: string; name: string; image: string; mount: string }[] =
 let pool: Pool | undefined
 let connection: ConnectionConfig | undefined
 let broker: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
+const testPool = () => {
+  assert.ok(pool, 'Expected the isolated target-key pool to be initialized')
+  return pool
+}
+const testBroker = () => {
+  assert.ok(broker, 'Expected the isolated target-key broker to be initialized')
+  return broker
+}
 let transient: string | undefined
 const events = new EventEmitter()
 const records: {
@@ -119,7 +127,7 @@ const message = (id: string, name = 'Voie de test') => ({
     },
   ],
 })
-const send = (content: unknown) => publishConfirmed(broker!, 'fixtureInput', content)
+const send = (content: unknown) => publishConfirmed(testBroker(), 'fixtureInput', content)
 
 describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () => {
   beforeAll(async () => {
@@ -304,7 +312,8 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     await send(content)
     await observed('output', content.id)
     await observed('ack', content.id)
-    const output = records.find((value) => value.kind === 'output' && value.id === content.id)!
+    const output = records.find((value) => value.kind === 'output' && value.id === content.id)
+    assert.ok(output)
     expect(output.content).toMatchObject({
       rows: [
         {
@@ -313,11 +322,13 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
         },
       ],
     })
-    const count = (await pool!.query('SELECT count(*) FROM target_key.code')).rows[0].count
+    const count = (await testPool().query('SELECT count(*) FROM target_key.code')).rows[0].count
     await send(content)
     await observed('output', content.id, 2)
     await observed('ack', content.id, 2)
-    expect((await pool!.query('SELECT count(*) FROM target_key.code')).rows[0].count).toBe(count)
+    expect((await testPool().query('SELECT count(*) FROM target_key.code')).rows[0].count).toBe(
+      count,
+    )
     expect(
       records.filter((value) => value.kind === 'output' && value.id === content.id)[1].content,
     ).toEqual(output.content)
@@ -350,8 +361,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     const retry = deferred.publications[publications.retry]
     const content = message('real-deferred-return')
 
-    assert.ok(broker)
-    await publishConfirmed(broker, 'fixtureDeferredRetry', content, {
+    await publishConfirmed(testBroker(), 'fixtureDeferredRetry', content, {
       'target-key-attempts': 2,
     })
     // Wait for the broker to pick up the expired message while the route is unavailable.
@@ -427,12 +437,15 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
 
   it('requeues when both result and recovery cannot route', async () => {
     const unroutable: PublishBroker = {
-      config: broker!.config,
-      publish: (_name, content, options) => broker!.publish('fixtureMissing', content, options),
+      config: testBroker().config,
+      publish: (_name, content, options) =>
+        testBroker().publish('fixtureMissing', content, options),
     }
-    await expect(publishConfirmed(broker!, 'fixtureMissing', {})).rejects.toThrow(/not confirmed/)
+    await expect(publishConfirmed(testBroker(), 'fixtureMissing', {})).rejects.toThrow(
+      /not confirmed/,
+    )
     const ack = vi.fn()
-    await createConsumer(createRegistry(pool!), unroutable)(message('real-unroutable'), 0, ack)
+    await createConsumer(createRegistry(testPool()), unroutable)(message('real-unroutable'), 0, ack)
     expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
       strategy: 'nack',
       requeue: true,
@@ -441,7 +454,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     expect(ack).not.toHaveBeenCalledWith()
     expect(
       (
-        await pool!.query('SELECT count(*) FROM target_key.request WHERE id=$1', [
+        await testPool().query('SELECT count(*) FROM target_key.request WHERE id=$1', [
           'real-unroutable',
         ])
       ).rows[0].count,
