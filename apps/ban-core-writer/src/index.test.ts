@@ -15,10 +15,14 @@ const mocks = vi.hoisted(() => ({
   mongo: vi.fn(),
 }))
 vi.mock('@ban/config', () => ({
-  env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
+  env: {
+    MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' },
+    RABBIT: { host: '127.0.0.1', port: 1, user: 'synthetic', password: 'synthetic' },
+  },
 }))
 vi.mock('@ban/api', () => ({
   getPrismaClient: () => ({}),
+  pgPool: {},
   writeInPgDb: mocks.postgres,
   writeInMongoDb: mocks.mongo,
 }))
@@ -36,6 +40,7 @@ vi.mock('rascal', () => ({
     BrokerAsPromised: { create: async () => ({ subscribe: async () => ({ on: mocks.on }) }) },
   },
 }))
+vi.mock('./reports/service.js', () => ({ startReportService: async () => ({ stop: vi.fn() }) }))
 vi.mock('./rabbitmq.config.js', () => ({
   rabbitmqConfig: {},
   subscriptions: { balReady: 'input' },
@@ -52,13 +57,20 @@ const content = { id: 'synthetic-bal', rows: [row] }
 
 describe('writer message completion', () => {
   beforeEach(() => {
+    vi.spyOn(process, 'once')
+      .mockImplementationOnce(() => process)
+      .mockImplementationOnce(() => process)
     vi.resetModules()
     mocks.on.mockReset()
     mocks.postgres.mockReset().mockResolvedValue(undefined)
     mocks.mongo.mockReset().mockResolvedValue(undefined)
   })
   async function listener() {
-    await import('./index.js')
+    try {
+      await import('./index.js')
+    } finally {
+      vi.mocked(process.once).mockRestore()
+    }
     const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
     assert.ok(callback)
     return callback
@@ -77,7 +89,11 @@ describe('writer message completion', () => {
     mocks.postgres.mockRejectedValueOnce(error)
     const ack = vi.fn()
     await handle({}, content, ack)
-    expect(ack).toHaveBeenCalledExactlyOnceWith(error)
+    expect(ack).toHaveBeenCalledExactlyOnceWith(new Error('BAL persistence requires retry'), {
+      strategy: 'nack',
+      requeue: true,
+      defer: 5000,
+    })
     expect(mocks.mongo).not.toHaveBeenCalled()
   })
   it('reports a MongoDB failure after PostgreSQL succeeds', async () => {
@@ -87,13 +103,21 @@ describe('writer message completion', () => {
     const ack = vi.fn()
     await handle({}, content, ack)
     expect(mocks.postgres).toHaveBeenCalledOnce()
-    expect(ack).toHaveBeenCalledExactlyOnceWith(error)
+    expect(ack).toHaveBeenCalledExactlyOnceWith(new Error('BAL persistence requires retry'), {
+      strategy: 'nack',
+      requeue: true,
+      defer: 5000,
+    })
   })
   it('reports invalid labels before attempting persistence', async () => {
     const handle = await listener()
     const ack = vi.fn()
     await handle({}, { ...content, rows: [{ ...row, voie_nom_bre: {} }] }, ack)
-    expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(TypeError))
+    expect(ack).toHaveBeenCalledExactlyOnceWith(new Error('BAL persistence requires retry'), {
+      strategy: 'nack',
+      requeue: true,
+      defer: 5000,
+    })
     expect(mocks.postgres).not.toHaveBeenCalled()
     expect(mocks.mongo).not.toHaveBeenCalled()
   })

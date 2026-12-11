@@ -558,39 +558,37 @@ Les noms exacts, les bindings et les configurations locales sont détaillés dan
 
 ## Signalements
 
-Les signalements décrivent des propositions de création, de modification ou
-de désactivation d’une commune, d’un toponyme ou d’une adresse. Ils restent
-distincts des objets BAN actifs : conserver une proposition ne l’applique pas
-à la base de référence.
+Les signalements sont des propositions distinctes des communes, toponymes
+et adresses BAN actifs. Le worker les enregistre sans appliquer leurs changements
+aux objets de référence. Une proposition reste immuable ; son statut et sa
+projection peuvent évoluer lorsque les données BAN changent.
 
-Le contrat partagé `ReportSubmission` et la migration `0015_change_reports`
-définissent les structures et le stockage. Les tables `district_s`,
-`common_toponym_s` et `address_s` conservent les propositions, leur référence
-externe et leurs statuts `pending`, `obsolete` ou `conflict`. Les tables de suivi
-technique et de réévaluation sont séparées de ces propositions.
+La migration `0015_change_reports` prépare les tables de propositions, de suivi,
+de réévaluation et de projection. Le writer relaie les demandes durables vers
+RabbitMQ, puis consomme les résultats `report.parsed` produits par `bal-parser`.
+Il enregistre les groupes valides en PostgreSQL, rapporte les erreurs métier
+par ligne et réévalue les propositions concernées par une évolution des objets BAN.
 
-Cette configuration fournit les contrats et le schéma de stockage ; elle ne
-constitue pas un parcours complet de dépôt HTTP et de traitement par workers.
-Le [guide des signalements](apps/ban-core-api/docs/change-reports/README.md)
-présente le modèle fonctionnel et ses limites.
+Le worker dispose d’un point d’entrée dédié, `start:reports`, qui fonctionne sans
+MongoDB par défaut. La projection dans la collection `changeReports` est
+facultative et passe par une file SQL conservée en cas d’erreur MongoDB.
+Les erreurs techniques du flux de signalements disposent de reprises et d’une
+quarantaine propres ; elles ne changent pas les garanties du pipeline BAL.
 
-### Normalisation des imports CSV
-
-Le consommateur de signalements de `bal-parser` utilise sa propre queue,
-`ban.report-parser`, sur l’exchange `ban.commands`. Il reçoit
-`report.import.requested`, normalise le CSV en propositions `ReportSubmission`,
-puis publie `report.parsed` avec les résultats et les erreurs par ligne.
-Ce flux est distinct des messages `bal.*` du pipeline BAL.
+Le [guide du writer](apps/ban-core-writer/README.md) détaille les variables,
+le démarrage, les reprises et la réévaluation ; le
+[contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) décrit la normalisation.
 
 ```mermaid
 flowchart LR
-    COMMANDS["RabbitMQ : ban.commands"] -->|"report.import.requested · ban.report-parser"| PARSER["bal-parser : normalisation"]
+    JOBS[("PostgreSQL : demandes durables")] -. "Lecture des demandes non livrées" .-> RELAY["Relais du writer"]
+    RELAY -->|"report.import.requested"| COMMANDS["RabbitMQ : ban.commands"]
+    COMMANDS -->|"Queue ban.report-parser"| PARSER["bal-parser : signalements"]
     PARSER -->|"report.parsed"| COMMANDS
+    COMMANDS -->|"Queue ban.report-writer"| WRITER["ban-core-writer : signalements"]
+    WRITER -->|"Propositions et statuts"| REPORTS[("PostgreSQL : tables de signalements")]
+    REPORTS -. "Projection facultative via une file SQL" .-> MONGO[("MongoDB : changeReports")]
 ```
-
-La normalisation seule n’applique et ne persiste aucune proposition dans les
-objets BAN. Le [contrat CSV](apps/ban-core-api/docs/change-reports/csv.md)
-décrit les colonnes, les alias BAL et les erreurs retournées.
 
 ## Exports asynchrones
 
@@ -790,3 +788,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Modèle des signalements | [Présentation et contrats](apps/ban-core-api/docs/change-reports/README.md) |
 | Normalisation des signalements CSV | [Contrat CSV](apps/ban-core-api/docs/change-reports/csv.md) |
+| Persistance, réévaluation et projection des signalements | [Guide du writer](apps/ban-core-writer/README.md) |
