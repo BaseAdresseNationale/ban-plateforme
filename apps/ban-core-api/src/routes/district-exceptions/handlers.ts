@@ -1,12 +1,16 @@
-import type { ExceptionServiceClient, ExceptionServiceResult } from './client.js'
+import type {
+  ExceptionServiceClient,
+  ExceptionServiceResult,
+  ExceptionServiceWrite,
+} from './client.js'
 
 export function createExceptionHandlers(
   client: ExceptionServiceClient,
   now: () => Date = () => new Date(),
 ) {
-  return async (cog?: string): Promise<ExceptionServiceResult> => {
+  return async (cog?: string, write?: ExceptionServiceWrite): Promise<ExceptionServiceResult> => {
     try {
-      return await client(cog)
+      return write ? await client(cog, write) : await client(cog)
     } catch {
       return {
         code: 500,

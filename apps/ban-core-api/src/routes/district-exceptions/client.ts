@@ -31,7 +31,14 @@ export interface ExceptionServiceResult {
   body: unknown
 }
 
-export type ExceptionServiceClient = (cog?: string) => Promise<ExceptionServiceResult>
+export interface ExceptionServiceWrite {
+  method: 'POST' | 'DELETE'
+  body: unknown
+}
+export type ExceptionServiceClient = (
+  cog?: string,
+  write?: ExceptionServiceWrite,
+) => Promise<ExceptionServiceResult>
 
 const boundedJson = async (response: Response) => {
   if (!response.body) throw new Error('Missing internal response')
@@ -59,18 +66,22 @@ export const createExceptionServiceClient = (
   configuration: ExceptionServiceConfiguration,
   fetcher: typeof fetch = fetch,
 ): ExceptionServiceClient => {
-  return async (cog) => {
+  return async (cog, write) => {
     const suffix = cog === undefined ? '' : `/${encodeURIComponent(cog)}`
     const response = await fetcher(
       `${configuration.origin}/internal/district/authorized/cogs${suffix}`,
       {
-        method: 'GET',
-        headers: { authorization: `Token ${configuration.token}` },
+        method: write?.method ?? 'GET',
+        headers: {
+          authorization: `Token ${configuration.token}`,
+          ...(write ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(write ? { body: JSON.stringify(write.body) } : {}),
         signal: AbortSignal.timeout(5000),
         redirect: 'error',
       },
     )
-    if (response.status !== 200) {
+    if (![200, 201, 400, 413].includes(response.status)) {
       await response.body?.cancel()
       throw new Error('Administrative service unavailable')
     }
@@ -79,12 +90,48 @@ export const createExceptionServiceClient = (
       !record(body) ||
       typeof body.date !== 'string' ||
       !Number.isFinite(Date.parse(body.date)) ||
-      body.status !== 'success' ||
+      body.status !== (response.status < 300 ? 'success' : 'error') ||
       typeof body.message !== 'string'
     ) {
       throw new Error('Invalid internal response')
     }
     const result = body.response
+    if (response.status === 400 || response.status === 413) {
+      return {
+        code: response.status,
+        body: {
+          date: body.date,
+          status: 'error',
+          message:
+            response.status === 413 ? 'Exception request too large' : 'Invalid exception request',
+          response: {},
+        },
+      }
+    }
+    if (write) {
+      if (response.status !== (write.method === 'POST' ? 201 : 200)) {
+        throw new Error('Invalid internal response status')
+      }
+      const keys =
+        write.method === 'POST'
+          ? ['insertedCount', 'alreadyExist', 'duplicatesInRequest']
+          : ['deletedCount', 'notFound', 'duplicatesInRequest']
+      if (
+        !record(result) ||
+        !keys.every((key) => Number.isSafeInteger(result[key]) && Number(result[key]) >= 0)
+      ) {
+        throw new Error('Invalid internal response')
+      }
+      return {
+        code: response.status,
+        body: {
+          date: body.date,
+          status: body.status,
+          message: body.message,
+          response: Object.fromEntries(keys.map((key) => [key, result[key]])),
+        },
+      }
+    }
     if (
       cog === undefined
         ? !Array.isArray(result) || !result.every((value) => typeof value === 'string')
@@ -94,7 +141,7 @@ export const createExceptionServiceClient = (
     }
     // La façade transmet uniquement le contrat, jamais les en-têtes ou champs internes.
     return {
-      code: 200,
+      code: response.status,
       body: { date: body.date, status: body.status, message: body.message, response: result },
     }
   }

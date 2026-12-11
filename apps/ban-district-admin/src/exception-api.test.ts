@@ -100,4 +100,29 @@ describe('internal exception API', () => {
       ).code,
     ).toBe(404)
   })
+
+  it('preserves the add result and its exact legacy success message', async () => {
+    const repository = {
+      list: vi.fn(),
+      has: vi.fn(),
+      add: vi.fn().mockResolvedValue({ insertedCount: 1, alreadyExist: 2, duplicatesInRequest: 1 }),
+    }
+    const handle = createExceptionApi(repository, token, now)
+    const result = await handle({
+      method: 'POST',
+      pathname: exceptionInternalPath,
+      authorization: `Token ${token}`,
+      body: ['96001'],
+    })
+    expect(result).toEqual({
+      code: 201,
+      body: {
+        date: now().toISOString(),
+        status: 'success',
+        message: '1 COG(s) successfully authorized, 2 already existed, 1 duplicates in request',
+        response: { insertedCount: 1, alreadyExist: 2, duplicatesInRequest: 1 },
+      },
+    })
+    expect(repository.add).toHaveBeenCalledWith(['96001'])
+  })
 })

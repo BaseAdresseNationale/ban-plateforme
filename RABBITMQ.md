@@ -1,5 +1,22 @@
 # Topologie RabbitMQ
 
+## Notifications des exceptions communales
+
+Le serveur administratif inscrit ses changements effectifs dans
+`district_admin.exception_event_outbox` avec le même COMMIT que le registre. Son relais
+explicite publie vers l’échange topic durable `ban.report.events`, clé `report.event.v1`.
+Le diffuseur possède la file de collecte et son binding ; aucun consommateur routable
+signifie conservation de l’outbox, pas succès de notification.
+
+Contrat JSON : `schemaVersion:1`, `eventId` persistant, `producer:"ban-district-admin"`,
+`type:"district.exception.added"`, `occurredAt` UTC, `severity:"info"`, `cog`, `message`.
+Une notification correspond à un COG réellement changé, sans identifiant de révision BAL.
+Le consommateur déduplique `(producer,eventId)` et refuse un autre contenu sous la même clé.
+La publication est persistante, mandatory et confirmée ; sa confirmation ne vaut pas
+livraison au destinataire. Un échec après confirmation mais avant COMMIT peut produire
+un doublon de transport. Les tests sélectionnent un échange unique avec
+`BAN_REPORT_EXCHANGE` et un vhost/broker exclusivement dédiés, jamais les files partagées.
+
 Ce document décrit la topologie RabbitMQ/Rascal utilisée par BAN Platform.
 
 La configuration d’exécution est volontairement séparée en deux niveaux :

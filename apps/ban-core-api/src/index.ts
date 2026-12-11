@@ -22,6 +22,10 @@ const port = process.env.PORT || 3000
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
+// Le parseur borné de cette façade doit précéder le parseur général historique.
+const districtExceptionsRoutes = districtExceptionsRouterFromEnvironment()
+if (districtExceptionsRoutes) app.use('/api/district/authorized/cogs', districtExceptionsRoutes)
+
 app.use(express.json({ limit: '20mb' }))
 
 const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`
@@ -37,8 +41,6 @@ app.get('/', (_req, res) => {
 
 app.use('/api/data', dataRoutes)
 app.use('/api/reports', reportRoutes)
-const districtExceptionsRoutes = districtExceptionsRouterFromEnvironment()
-if (districtExceptionsRoutes) app.use('/api/district/authorized/cogs', districtExceptionsRoutes)
 
 // -------------------------
 //-- TEST & INTERNAL ROUTES --
