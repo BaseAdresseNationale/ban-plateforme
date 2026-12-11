@@ -89,3 +89,14 @@ it('pins the authorized IP and does not follow redirects or forward authenticati
     transport.mockRestore()
   }
 })
+
+it('preserves legacy fallback text for a revision without message or district name', () => {
+  const body = webhookPayload({
+    ...event,
+    cog: '2A999',
+    revisionId: 'fictional-revision',
+    message: null,
+  })
+  expect(body.text).toContain('- **Commune:** N/A')
+  expect(body.text).toContain('```json\nnull\n```')
+})
