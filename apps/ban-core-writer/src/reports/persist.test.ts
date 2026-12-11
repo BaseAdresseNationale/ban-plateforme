@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import type { Pool } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -146,7 +148,8 @@ describe('persist report batch', () => {
     await persistReportBatch(state.pool, batch())
     const insert = state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO ban.address_s'))
     expect(insert).toBeDefined()
-    const values = insert![1] as unknown[]
+    assert.ok(insert)
+    const values = insert[1] as unknown[]
     expect(values[7]).toBe('obsolete')
     expect(JSON.parse(values[12] as string)).toEqual({})
     expect(JSON.parse(values[13] as string)).toEqual({ number: 12 })
@@ -168,9 +171,11 @@ describe('persist report batch', () => {
       const final = state.query.mock.calls.find(([sql]) =>
         sql.startsWith('UPDATE ban.report_import'),
       )
-      expect(final![1]![1]).toBe(reference === 'same' ? 'success' : 'error')
+      assert.ok(final)
+      assert.ok(final[1])
+      expect(final[1][1]).toBe(reference === 'same' ? 'success' : 'error')
       if (reference === 'different') {
-        expect(JSON.parse(final![1]![4] as string)).toContainEqual({
+        expect(JSON.parse(final[1][4] as string)).toContainEqual({
           row: 12,
           code: 'external_ref_conflict',
           message: 'La référence externe désigne déjà une proposition différente',
@@ -184,8 +189,10 @@ describe('persist report batch', () => {
     await persistReportBatch(state.pool, batch())
     expect(state.query).toHaveBeenCalledWith('ROLLBACK TO SAVEPOINT report_group')
     const final = state.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE ban.report_import'))
-    expect(final![1]![1]).toBe('error')
-    expect(JSON.parse(final![1]![4] as string)[0]).toMatchObject({
+    assert.ok(final)
+    assert.ok(final[1])
+    expect(final[1][1]).toBe('error')
+    expect(JSON.parse(final[1][4] as string)[0]).toMatchObject({
       row: 12,
       code: 'invalid_parent',
     })
@@ -197,10 +204,13 @@ describe('persist report batch', () => {
     const parentLookup = state.query.mock.calls.find(([sql]) =>
       sql.includes('SELECT 1 FROM ban.change_report'),
     )
-    expect(parentLookup![0]).toContain('source_id = $1')
-    expect(parentLookup![1]).toEqual(['demo-01', 'district', districtId])
+    assert.ok(parentLookup)
+    expect(parentLookup[0]).toContain('source_id = $1')
+    expect(parentLookup[1]).toEqual(['demo-01', 'district', districtId])
     const insert = state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO ban.address_s'))
-    expect(insert![1]![7]).toBe('pending')
+    assert.ok(insert)
+    assert.ok(insert[1])
+    expect(insert[1][7]).toBe('pending')
   })
 
   it('rolls back the entire transaction on unexpected database errors', async () => {
@@ -214,7 +224,9 @@ describe('persist report batch', () => {
     const state = setup({ current: null })
     await persistReportBatch(state.pool, batch())
     const insert = state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO ban.address_s'))
-    expect(insert![1]![7]).toBe('conflict')
-    expect(insert![1]![14]).toBeNull()
+    assert.ok(insert)
+    assert.ok(insert[1])
+    expect(insert[1][7]).toBe('conflict')
+    expect(insert[1][14]).toBeNull()
   })
 })

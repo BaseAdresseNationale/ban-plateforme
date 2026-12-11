@@ -118,6 +118,10 @@ export class ChangeReportRepository {
       [input.communeInsee ?? null, input.status ?? null, input.cursor ?? null, input.limit + 1],
     )
     const page = result.rows.slice(0, input.limit).map(reportFromRow)
-    return { items: page, nextCursor: result.rows.length > input.limit ? page.at(-1)!.id : null }
+    const lastReport = page.at(-1)
+    return {
+      items: page,
+      nextCursor: result.rows.length > input.limit && lastReport ? lastReport.id : null,
+    }
   }
 }

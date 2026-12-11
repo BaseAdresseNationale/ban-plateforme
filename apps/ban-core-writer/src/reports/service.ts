@@ -54,7 +54,7 @@ export const startReportService = async (
   let stopped = false
   let active: Promise<void> | null = null
   const tick = () => {
-    if (stopped || active) return
+    if (stopped || active !== null) return
     active = (async () => {
       for (const [stage, run] of [
         ['relay', () => relayReportJobs(pool, broker)],

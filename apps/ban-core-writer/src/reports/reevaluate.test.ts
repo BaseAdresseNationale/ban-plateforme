@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import type { Pool } from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -63,10 +65,12 @@ describe('reevaluate reports', () => {
     const state = setup({ ...base, suffix: 'ter' })
     expect(await reevaluateReports(state.pool)).toBe(1)
     const update = state.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE ban.address_s'))
-    expect(update![1]![1]).toBe('pending')
-    expect(JSON.parse(update![1]![2] as string)).toMatchObject({ number: 12, suffix: 'ter' })
-    expect(update![0]).toContain('revision=revision+1')
-    expect(update![0]).not.toContain('submitted_changes=')
+    assert.ok(update)
+    assert.ok(update[1])
+    expect(update[1][1]).toBe('pending')
+    expect(JSON.parse(update[1][2] as string)).toMatchObject({ number: 12, suffix: 'ter' })
+    expect(update[0]).toContain('revision=revision+1')
+    expect(update[0]).not.toContain('submitted_changes=')
     expect(state.query).toHaveBeenCalledWith(expect.stringContaining('ban.report_projection'), [id])
   })
 
@@ -78,7 +82,9 @@ describe('reevaluate reports', () => {
       const state = setup({ ...base, number })
       expect(await reevaluateReports(state.pool)).toBe(1)
       const update = state.query.mock.calls.find(([sql]) => sql.startsWith('UPDATE ban.address_s'))
-      expect(update![1]![1]).toBe(expected)
+      assert.ok(update)
+      assert.ok(update[1])
+      expect(update[1][1]).toBe(expected)
     }
   })
 
