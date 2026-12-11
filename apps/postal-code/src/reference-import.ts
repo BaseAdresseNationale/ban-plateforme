@@ -353,7 +353,10 @@ export async function importPostalReferences(
       },
       options,
     )
-    return { ...report, sources: input! }
+    if (input === undefined) {
+      throw new PostalReferenceError('storage', 'Postal sources were not loaded')
+    }
+    return { ...report, sources: input }
   } finally {
     await guard.close()
   }

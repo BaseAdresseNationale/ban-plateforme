@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -98,7 +100,8 @@ describe('postal administration', () => {
 
   it('does not report success on a lost COMMIT and discards the connection', async () => {
     const db = database()
-    const implementation = db.query.getMockImplementation()!
+    const implementation = db.query.getMockImplementation()
+    assert.ok(implementation)
     db.query.mockImplementation(async (sql, values) => {
       if (sql === 'COMMIT') throw new Error('private connection')
       return implementation(sql, values)
@@ -231,7 +234,8 @@ describe('postal administration', () => {
 
   it('rolls back a late insertion failure and sanitizes its diagnostics', async () => {
     const db = areaDatabase()
-    const implementation = db.query.getMockImplementation()!
+    const implementation = db.query.getMockImplementation()
+    assert.ok(implementation)
     db.query.mockImplementation(async (sql, values) => {
       if (sql.includes('INSERT INTO')) throw new Error('private SQL')
       return implementation(sql, values)

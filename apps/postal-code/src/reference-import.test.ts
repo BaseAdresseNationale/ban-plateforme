@@ -123,8 +123,8 @@ describe('postal source reader', () => {
     JSON.stringify({ type: 'FeatureCollection', features: [{ ...feature, properties: {} }] }),
     JSON.stringify({ type: 'FeatureCollection', features: [{ ...feature, geometry: null }] }),
     json.slice(0, -1),
-    json + '{}',
-    json + ' trailing',
+    `${json}{}`,
+    `${json} trailing`,
     json.replace('"type":"FeatureCollection"', '"type":"FeatureCollection","type":"Other"'),
     json.replace('"cp":"96001"', '"cp":"96001","cp":"96002"'),
   ])('rejects invalid GeoJSON envelopes, features and trailing data %#', async (geo) => {
@@ -203,9 +203,9 @@ describe('postal source reader', () => {
   )
 
   it('rejects deep JSON metadata and invalid UTF-8 without replacement characters', async () => {
-    const nested = '['.repeat(40) + '0' + ']'.repeat(40)
+    const nested = `${'['.repeat(40)}0${']'.repeat(40)}`
     await expect(
-      loadPostalSources(sources(csv, json.slice(0, -1) + ',"metadata":' + nested + '}'), sink()),
+      loadPostalSources(sources(csv, `${json.slice(0, -1)},"metadata":${nested}}`), sink()),
     ).rejects.toMatchObject({ kind: 'invalid-reference' })
     await expect(
       loadPostalSources({ ...sources(), datanova: source(Buffer.from([0xff])) }, sink()),

@@ -160,7 +160,8 @@ export async function writePostalReferences(
   }
   try {
     options.signal?.throwIfAborted()
-    client = await pool.connect()
+    const connection = await pool.connect()
+    client = connection
     await client.query('BEGIN')
     await client.query(prepareSql)
     active = true
@@ -177,7 +178,7 @@ export async function writePostalReferences(
           throw invalid()
         let accepted: Record<string, unknown>[]
         try {
-          const result = await client!.query(addCodeSql, [
+          const result = await connection.query(addCodeSql, [
             value.cog,
             value.code,
             value.label.trim(),
@@ -196,7 +197,7 @@ export async function writePostalReferences(
           throw invalid()
         const geometry = serializePostalGeometry(value.geometry, value.sourceSrid)
         try {
-          await client!.query(addAreaSql, [value.cog, value.code, geometry, value.sourceSrid])
+          await connection.query(addAreaSql, [value.cog, value.code, geometry, value.sourceSrid])
         } catch (error) {
           if (record(error) && error.code === '23514') throw invalid()
           throw new PostalReferenceError('storage', 'Postal reference operation failed')

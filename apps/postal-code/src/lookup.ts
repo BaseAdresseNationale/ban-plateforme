@@ -80,14 +80,17 @@ export function createPostalLookup(read: (input: PostalInput) => Promise<PostalS
       }
       labels.set(match.code, match.label)
     }
-    const codes = [...labels.keys()].sort()
-    if (input.position && codes.length > 1) {
+    const matches = [...labels].sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    )
+    const [first, second] = matches
+    if (input.position && second !== undefined) {
       throw new PostalError(409, 'Ambiguous postal result')
     }
     return {
-      code_postal: codes.length === 1 ? codes[0] : codes,
-      libelle_acheminement: codes.length === 1 ? labels.get(codes[0])! : null,
-      libelles_acheminement: Object.fromEntries(codes.map((code) => [code, labels.get(code)!])),
+      code_postal: second === undefined ? first[0] : matches.map(([code]) => code),
+      libelle_acheminement: second === undefined ? first[1] : null,
+      libelles_acheminement: Object.fromEntries(matches),
     }
   }
 }

@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import type { ReferenceSink } from './reference-writer.js'
@@ -79,13 +81,15 @@ describe('postal reference writer', () => {
       JSON.stringify(geometry),
       2154,
     ])
-    const publication = db.query.mock.calls.find(([sql]) => sql.includes('DELETE FROM postal.'))![0]
-    expect(publication).toContain('pg_advisory_xact_lock(834, 12004)')
-    expect(publication).toContain('SHARE ROW EXCLUSIVE MODE')
-    expect(publication).not.toContain('TRUNCATE')
-    expect(publication).toContain('INSERT INTO postal.datanova')
-    expect(publication).toContain('INSERT INTO postal.postal_area')
-    expect(publication).not.toContain(label)
+    const publication = db.query.mock.calls.find(([sql]) => sql.includes('DELETE FROM postal.'))
+    assert.ok(publication)
+    const [sql] = publication
+    expect(sql).toContain('pg_advisory_xact_lock(834, 12004)')
+    expect(sql).toContain('SHARE ROW EXCLUSIVE MODE')
+    expect(sql).not.toContain('TRUNCATE')
+    expect(sql).toContain('INSERT INTO postal.datanova')
+    expect(sql).toContain('INSERT INTO postal.postal_area')
+    expect(sql).not.toContain(label)
     expect(db.query.mock.calls.at(-1)?.[0]).toBe('COMMIT')
   })
 
@@ -243,7 +247,8 @@ describe('postal reference writer', () => {
   it('rolls back loader and publication failures without exposing their diagnostics', async () => {
     for (const publication of [false, true]) {
       const db = database()
-      const implementation = db.query.getMockImplementation()!
+      const implementation = db.query.getMockImplementation()
+      assert.ok(implementation)
       db.query.mockImplementation(async (sql, values) => {
         if (publication && sql.includes('DELETE FROM postal.')) throw new Error('private SQL')
         return implementation(sql, values)
@@ -263,7 +268,8 @@ describe('postal reference writer', () => {
 
   it('never announces success if COMMIT confirmation is lost', async () => {
     const db = database()
-    const implementation = db.query.getMockImplementation()!
+    const implementation = db.query.getMockImplementation()
+    assert.ok(implementation)
     db.query.mockImplementation(async (sql, values) => {
       if (sql === 'COMMIT') throw new Error('private connection detail')
       return implementation(sql, values)
@@ -296,6 +302,7 @@ describe('postal reference writer', () => {
       retained = sink
       await load(sink)
     })
-    await expect(retained!.code(code)).rejects.toMatchObject({ kind: 'invalid-reference' })
+    assert.ok(retained)
+    await expect(retained.code(code)).rejects.toMatchObject({ kind: 'invalid-reference' })
   })
 })

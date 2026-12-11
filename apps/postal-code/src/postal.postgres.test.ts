@@ -1,6 +1,7 @@
 /** Intégration transversale : migration, import/CLI, requêtes spatiales et HTTP réels.
  * Le test crée sa propre base ; aucune URL utilisateur n'est acceptée.
  */
+import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -28,6 +29,10 @@ const database = `ban_postal_http_${suffix}`
 const label = `postal-http-${suffix}`
 let containerId: string | undefined
 let pool: Pool | undefined
+const testPool = () => {
+  assert.ok(pool, 'Expected the isolated postal test pool to be initialized')
+  return pool
+}
 let testPort: number | undefined
 const run = (...args: string[]) =>
   execFileSync('docker', args, {
@@ -61,7 +66,7 @@ async function verifyDatabase() {
   inspectOwnedPort()
   const {
     rows: [identity],
-  } = await pool!.query('SELECT current_database() AS db, current_user AS role')
+  } = await testPool().query('SELECT current_database() AS db, current_user AS role')
   expect(identity).toEqual({ db: database, role: 'postal_test' })
 }
 
@@ -164,14 +169,16 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     }
   })
 
-  const lookup = () => createPostalLookup(createPostalRepository(pool!))
+  const lookup = () => createPostalLookup(createPostalRepository(testPool()))
 
   it('creates only its reference schema, indexes and empty-migration storage', async () => {
-    const indexes = await pool!.query(`SELECT indexname FROM pg_indexes WHERE schemaname='postal'`)
+    const indexes = await testPool().query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname='postal'`,
+    )
     expect(indexes.rows.map((row) => row.indexname)).toEqual(
       expect.arrayContaining(['postal_area_geometry_idx', 'postal_area_commune_idx']),
     )
-    const ban = await pool!.query(
+    const ban = await testPool().query(
       `SELECT 1 FROM information_schema.schemata WHERE schema_name='ban'`,
     )
     expect(ban.rowCount).toBe(0)
@@ -366,14 +373,14 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       )
     } finally {
       await verifyDatabase()
-      await pool!.query(`UPDATE postal.datanova SET "libelleAcheminementWithPostalCodes" =
+      await testPool().query(`UPDATE postal.datanova SET "libelleAcheminementWithPostalCodes" =
         '{"96003":"COMMUNE FICTIVE"}' WHERE "inseeCom" = '96002'`)
     }
   }, 20000)
 
   it('distinguishes an unpopulated reference from a missing commune', async () => {
     await verifyDatabase()
-    const client = await pool!.connect()
+    const client = await testPool().connect()
     try {
       await client.query('BEGIN')
       await client.query('DELETE FROM postal.postal_area')
@@ -468,7 +475,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
             expect(await live()).toEqual(first)
           }
           await verifyDatabase()
-          await pool!.query(`CREATE FUNCTION postal.reject_admin_test() RETURNS trigger
+          await testPool().query(`CREATE FUNCTION postal.reject_admin_test() RETURNS trigger
           LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'private synthetic failure'; END $$;
           CREATE TRIGGER reject_admin_test BEFORE INSERT ON postal.postal_area
           FOR EACH ROW EXECUTE FUNCTION postal.reject_admin_test()`)
@@ -479,7 +486,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
             expect(await live()).toEqual(first)
           } finally {
             await verifyDatabase()
-            await pool!.query(`DROP TRIGGER reject_admin_test ON postal.postal_area;
+            await testPool().query(`DROP TRIGGER reject_admin_test ON postal.postal_area;
             DROP FUNCTION postal.reject_admin_test()`)
           }
         },
@@ -489,13 +496,13 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       )
     } finally {
       await verifyDatabase()
-      await pool!.query('DELETE FROM postal.postal_area WHERE "inseeCom" = $1', ['96020'])
+      await testPool().query('DELETE FROM postal.postal_area WHERE "inseeCom" = $1', ['96020'])
     }
   }, 20000)
 
   it('uses a restricted admin role and cannot bypass a read-only PostgreSQL role', async () => {
     await verifyDatabase()
-    await pool!.query(`CREATE ROLE postal_admin_test LOGIN PASSWORD 'postal-admin-test-only';
+    await testPool().query(`CREATE ROLE postal_admin_test LOGIN PASSWORD 'postal-admin-test-only';
       CREATE ROLE postal_admin_readonly LOGIN PASSWORD 'postal-readonly-test-only';
       GRANT USAGE ON SCHEMA postal TO postal_admin_test, postal_admin_readonly;
       GRANT SELECT ON ALL TABLES IN SCHEMA postal TO postal_admin_test, postal_admin_readonly;
@@ -561,7 +568,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       }
     } finally {
       await verifyDatabase()
-      await pool!.query('DELETE FROM postal.postal_area WHERE "inseeCom" = $1', ['96021'])
+      await testPool().query('DELETE FROM postal.postal_area WHERE "inseeCom" = $1', ['96021'])
     }
   }, 20000)
 
@@ -589,7 +596,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
 
   const live = async () =>
     (
-      await pool!.query(`
+      await testPool().query(`
     SELECT (SELECT jsonb_agg(jsonb_build_array("inseeCom", "postalCodes",
       "libelleAcheminementWithPostalCodes") ORDER BY "inseeCom") FROM postal.datanova) AS codes,
       (SELECT jsonb_agg(jsonb_build_array("inseeCom", "postalCode", ST_AsEWKB(geometry))
@@ -601,7 +608,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     await verifyDatabase()
     const before = await live()
     expect(
-      await writePostalReferences(pool!, async (sink) => {
+      await writePostalReferences(testPool(), async (sink) => {
         await candidate()(sink)
         await sink.code({ cog: '96010', code: '96010', label: 'REFERENCE FICTIVE' })
       }),
@@ -616,7 +623,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       const before = await live()
       await expect(
         writePostalReferences(
-          pool!,
+          testPool(),
           async (sink) => {
             await candidate()(sink)
             if (scenario === 'missing-code') {
@@ -668,24 +675,24 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
   it('rolls back live deletes when publication fails after staging', async () => {
     await verifyDatabase()
     const before = await live()
-    await pool!.query(`CREATE FUNCTION postal.reject_test_publication() RETURNS trigger
+    await testPool().query(`CREATE FUNCTION postal.reject_test_publication() RETURNS trigger
       LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$;
       CREATE TRIGGER reject_test_publication BEFORE INSERT ON postal.datanova
       FOR EACH ROW EXECUTE FUNCTION postal.reject_test_publication()`)
     try {
       await expect(
-        writePostalReferences(pool!, candidate(), { apply: true }),
+        writePostalReferences(testPool(), candidate(), { apply: true }),
       ).rejects.toMatchObject({ kind: 'storage' })
       expect(await live()).toEqual(before)
     } finally {
-      await pool!.query(`DROP TRIGGER reject_test_publication ON postal.datanova;
+      await testPool().query(`DROP TRIGGER reject_test_publication ON postal.datanova;
         DROP FUNCTION postal.reject_test_publication()`)
     }
   })
 
   it('publishes both complete references and does not accumulate rows on replay', async () => {
     await verifyDatabase()
-    expect(await writePostalReferences(pool!, candidate(), { apply: true })).toEqual({
+    expect(await writePostalReferences(testPool(), candidate(), { apply: true })).toEqual({
       applied: true,
       communes: 1,
       codes: 1,
@@ -696,7 +703,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       lookup()({ inseeCom: '96010', position: { long: 2, lat: 45.5 } }),
     ).resolves.toMatchObject({ code_postal: '96010', libelle_acheminement: 'REFERENCE FICTIVE' })
     await expect(lookup()({ inseeCom: '96002' })).rejects.toMatchObject({ status: 404 })
-    await writePostalReferences(pool!, candidate(), { apply: true })
+    await writePostalReferences(testPool(), candidate(), { apply: true })
     expect(await live()).toEqual(first)
   })
 
@@ -713,7 +720,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     })
     const delayed: ReferencePool = {
       async connect() {
-        const client = await pool!.connect()
+        const client = await testPool().connect()
         return {
           async query(sql, values) {
             const result = await client.query(sql, values)
@@ -736,7 +743,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     try {
       await Promise.race([ready, first])
       second = writePostalReferences(
-        pool!,
+        testPool(),
         async (sink) => {
           await candidate('96030', '96030')(sink)
           secondStaged()
@@ -752,7 +759,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     await Promise.all([first, second])
     await expect(lookup()({ inseeCom: '96030' })).resolves.toMatchObject({ code_postal: '96030' })
     await expect(lookup()({ inseeCom: '96020' })).rejects.toMatchObject({ status: 404 })
-    const totals = await pool!.query(`SELECT
+    const totals = await testPool().query(`SELECT
       (SELECT count(*)::int FROM postal.datanova) AS codes,
       (SELECT count(*)::int FROM postal.postal_area) AS areas`)
     expect(totals.rows[0]).toEqual({ codes: 1, areas: 1 })
@@ -771,7 +778,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     })
     const delayed: ReferencePool = {
       async connect() {
-        const client = await pool!.connect()
+        const client = await testPool().connect()
         return {
           async query(sql, values) {
             const result = await client.query(sql, values)
@@ -788,7 +795,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     let adminPid: number | undefined
     const observed: ReferencePool = {
       async connect() {
-        const client = await pool!.connect()
+        const client = await testPool().connect()
         try {
           const {
             rows: [row],
@@ -825,7 +832,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       while (Date.now() < deadline) {
         const {
           rows: [state],
-        } = await pool!.query('SELECT wait_event FROM pg_stat_activity WHERE pid = $1', [
+        } = await testPool().query('SELECT wait_event FROM pg_stat_activity WHERE pid = $1', [
           adminPid ?? -1,
         ])
         if (state?.wait_event === 'advisory') {
@@ -842,7 +849,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
     }
     await publication
     expect(await administration).toEqual({ createdCount: 1, deletedCount: 1 })
-    const after = await pool!.query(`SELECT "inseeCom", "postalCode",
+    const after = await testPool().query(`SELECT "inseeCom", "postalCode",
       public.ST_AsGeoJSON(geometry)::jsonb AS geometry FROM postal.postal_area`)
     expect(after.rows).toEqual([
       {
@@ -890,7 +897,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
   it('imports streamed CSV/GeoJSON as one candidate and defaults to simulation', async () => {
     await verifyDatabase()
     const before = await live()
-    const report = await importPostalReferences(pool!, importSources())
+    const report = await importPostalReferences(testPool(), importSources())
     expect(report).toMatchObject({
       applied: false,
       codes: 1,
@@ -908,7 +915,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       await verifyDatabase()
       const before = await live()
       const csv =
-        failure === 'conflicting-csv' ? importCsv + '96040;96040;AUTRE LIBELLE FICTIF\n' : importCsv
+        failure === 'conflicting-csv' ? `${importCsv}96040;96040;AUTRE LIBELLE FICTIF\n` : importCsv
       const geo =
         failure === 'truncated'
           ? importGeo.slice(0, -1)
@@ -916,7 +923,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
             ? importGeo.replace('EPSG:4326', 'EPSG:2154')
             : importGeo
       await expect(
-        importPostalReferences(pool!, importSources(csv, geo), { apply: true }),
+        importPostalReferences(testPool(), importSources(csv, geo), { apply: true }),
       ).rejects.toMatchObject({ kind: 'invalid-reference' })
       expect(await live()).toEqual(before)
     },
@@ -925,19 +932,19 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
   it('publishes the validated streams with correct spatial results and no replay accumulation', async () => {
     await verifyDatabase()
     await expect(
-      importPostalReferences(pool!, importSources(), { apply: true }),
+      importPostalReferences(testPool(), importSources(), { apply: true }),
     ).resolves.toMatchObject({ applied: true, codes: 1, areas: 1 })
     await expect(lookup()({ position: { long: 2, lat: 45.5 } })).resolves.toMatchObject({
       code_postal: '96040',
       libelle_acheminement: 'IMPORT FICTIF',
     })
     const before = await live()
-    await importPostalReferences(pool!, importSources(), { apply: true })
+    await importPostalReferences(testPool(), importSources(), { apply: true })
     expect(await live()).toEqual(before)
   })
 
   async function withCliFiles(test: (files: { datanova: string; areas: string }) => Promise<void>) {
-    const folder = await mkdtemp(path.join(os.tmpdir(), 'ban-postal-import-cli-' + suffix + '-'))
+    const folder = await mkdtemp(path.join(os.tmpdir(), `ban-postal-import-cli-${suffix}-`))
     const files = {
       datanova: path.join(folder, 'datanova.csv'),
       areas: path.join(folder, 'areas.geojson'),
@@ -948,7 +955,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
       await test(files)
     } finally {
       expect(path.dirname(folder)).toBe(os.tmpdir())
-      expect(path.basename(folder)).toMatch(new RegExp('^ban-postal-import-cli-' + suffix + '-'))
+      expect(path.basename(folder)).toMatch(new RegExp(`^ban-postal-import-cli-${suffix}-`))
       await rm(folder, { recursive: true, force: true })
     }
   }
@@ -1004,14 +1011,14 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
 
   it('publishes via the real CLI with a restricted postal role, without UPDATE rights', async () => {
     await verifyDatabase()
-    await pool!.query(`CREATE ROLE postal_loader_test LOGIN PASSWORD 'postal-loader-test-only';
+    await testPool().query(`CREATE ROLE postal_loader_test LOGIN PASSWORD 'postal-loader-test-only';
       GRANT USAGE ON SCHEMA postal TO postal_loader_test;
       GRANT SELECT, INSERT, DELETE ON ALL TABLES IN SCHEMA postal TO postal_loader_test;
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA postal TO postal_loader_test;
       CREATE ROLE postal_http_reader_test LOGIN PASSWORD 'postal-reader-test-only';
       GRANT USAGE ON SCHEMA postal TO postal_http_reader_test;
       GRANT SELECT ON ALL TABLES IN SCHEMA postal TO postal_http_reader_test;`)
-    const rights = await pool!.query(`SELECT has_table_privilege(
+    const rights = await testPool().query(`SELECT has_table_privilege(
       'postal_loader_test','postal.datanova','UPDATE') AS update`)
     expect(rights.rows[0].update).toBe(false)
     await withCliFiles(async (files) => {
@@ -1075,15 +1082,15 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
 
   it('serves the CLI-published version through real HTTP with a read-only database role', async () => {
     await verifyDatabase()
-    const rights = await pool!.query(`SELECT has_table_privilege(
+    const rights = await testPool().query(`SELECT has_table_privilege(
       'postal_http_reader_test','postal.datanova','DELETE') AS delete`)
     expect(rights.rows[0].delete).toBe(false)
     await withHttpServer(
       async (base, token) => {
         const result = await fetch(
-          base + '/postal-code/long-lat-insee-com?inseeCom=96050&long=2&lat=45.5',
+          `${base}/postal-code/long-lat-insee-com?inseeCom=96050&long=2&lat=45.5`,
           {
-            headers: { Authorization: 'Token ' + token },
+            headers: { Authorization: `Token ${token}` },
             signal: AbortSignal.timeout(5000),
           },
         )
