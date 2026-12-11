@@ -17,7 +17,7 @@ export type BanWorkingTable = 'address' | 'common_toponym' | 'district'
 export type BanTable = BanHistoryTable | BanWorkingTable
 
 export type Validity = { validFrom: Date; validTo: Date | null }
-export type WithValidity<T extends Record<string, any>> = T & {
+export type WithValidity<T extends object> = T & {
   range_validity?: string
   validity: Validity
   updatedAtPrecise: Date
@@ -59,9 +59,9 @@ function toDate(at: AtInput): Date {
 
 /* ----------------------------- Normalization ----------------------------- */
 
-type AnyObj = Record<string, any>
+type AnyObj = Record<string, unknown>
 
-function stableOrderObject(input: any, preferredKeys: string[] = []): any {
+function stableOrderObject(input: unknown, preferredKeys: string[] = []): unknown {
   if (Array.isArray(input)) return input.map((x) => stableOrderObject(x))
   if (!input || typeof input !== 'object') return input
 
@@ -129,7 +129,7 @@ function kindFromTable(table: BanTable): 'address' | 'common_toponym' | 'distric
   return 'district'
 }
 
-function normalizeRowIfNeeded<T extends AnyObj>(
+function normalizeRowIfNeeded<T extends object = AnyObj>(
   table: BanTable,
   row: WithValidity<T>,
   normalize?: boolean,
@@ -177,7 +177,7 @@ function buildWhereFromObject(where: Record<string, unknown>, table: BanTable, a
 }
 
 type RowWithValidityJson = {
-  data: Record<string, any>
+  data: Record<string, unknown>
   valid_from: Date
   valid_to: Date | null
 }
@@ -232,7 +232,7 @@ function districtGeoWhereSql(geo?: WindowGeoFilter, dAlias = 'd'): Prisma.Sql {
 
 /* --------------------------- Core read functions -------------------------- */
 
-async function findManyWithValidityTable<T extends AnyObj>(
+async function findManyWithValidityTable<T extends object = AnyObj>(
   prisma: PrismaClient,
   table: BanTable,
   args: FindManyWithValidityArgs = {},
@@ -268,7 +268,7 @@ async function findManyWithValidityTable<T extends AnyObj>(
   })
 }
 
-async function findUniqueWithValidityTable<T extends AnyObj>(
+async function findUniqueWithValidityTable<T extends object = AnyObj>(
   prisma: PrismaClient,
   table: BanTable,
   id: string,
@@ -283,7 +283,7 @@ async function findUniqueWithValidityTable<T extends AnyObj>(
   return rows[0] ?? null
 }
 
-async function atMany<T extends AnyObj>(
+async function atMany<T extends object = AnyObj>(
   prisma: PrismaClient,
   table: BanTable,
   ids: string[],
@@ -337,7 +337,7 @@ async function atMany<T extends AnyObj>(
   // })
 }
 
-async function atOne<T extends AnyObj>(
+async function atOne<T extends object = AnyObj>(
   prisma: PrismaClient,
   table: BanTable,
   id: string,
@@ -352,8 +352,8 @@ async function atOne<T extends AnyObj>(
 
 export type DiffChange = {
   path: string
-  before: any
-  after: any
+  before: unknown
+  after: unknown
 }
 
 type DiffOptions = {
@@ -366,7 +366,7 @@ function shouldIgnore(path: string, ignore: DiffOptions['ignorePaths']) {
   return ignore.some((p) => (typeof p === 'string' ? p === path : p.test(path)))
 }
 
-function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] {
+function diffValues(a: unknown, b: unknown, opts: DiffOptions, path = ''): DiffChange[] {
   if (opts.maxChanges && opts.maxChanges <= 0) return []
 
   if (shouldIgnore(path, opts.ignorePaths)) return []
@@ -398,7 +398,7 @@ function diffValues(a: any, b: any, opts: DiffOptions, path = ''): DiffChange[] 
     const keys = new Set([...Object.keys(a), ...Object.keys(b)])
     for (const k of Array.from(keys).sort()) {
       const childPath = path ? `${path}.${k}` : k
-      const sub = diffValues((a as any)[k], (b as any)[k], opts, childPath)
+      const sub = diffValues((a as AnyObj)[k], (b as AnyObj)[k], opts, childPath)
       changes.push(...sub)
       if (opts.maxChanges && changes.length >= opts.maxChanges) break
     }
@@ -502,7 +502,14 @@ export type NdjsonMetaV1 = {
 
 export type NdjsonLineV1 =
   | { meta: NdjsonMetaV1 }
-  | { v: 1; event: DiffEvent; type: DiffEntityType; id: string; data: any; changes?: DiffChange[] }
+  | {
+      v: 1
+      event: DiffEvent
+      type: DiffEntityType
+      id: string
+      data: unknown
+      changes?: DiffChange[]
+    }
 
 function baseFromEntityType(t: DiffEntityType): 'district' | 'common_toponym' | 'address' {
   if (t === 'districts') return 'district'
@@ -510,14 +517,14 @@ function baseFromEntityType(t: DiffEntityType): 'district' | 'common_toponym' | 
   return 'address'
 }
 
-function classifyEvent(before: any, after: any): DiffEvent | 'noop' {
+function classifyEvent(before: unknown, after: unknown): DiffEvent | 'noop' {
   if (!before && after) return 'created'
   if (before && !after) return 'disabled'
   if (before && after) return 'updated'
   return 'noop' // (created+disabled within window → both null at endpoints)
 }
 
-function ndjsonStringify(obj: any): string {
+function ndjsonStringify(obj: unknown): string {
   return `${JSON.stringify(obj)}
 `
 }
@@ -527,7 +534,7 @@ function iso(d: Date | string) {
   return dt.toISOString()
 }
 
-async function diffOne<T extends Record<string, any>>(
+async function diffOne<T extends object = AnyObj>(
   getAt: (id: string, at: AtInput, opts?: { normalize?: boolean }) => Promise<T | null>,
   id: string,
   from: AtInput,
@@ -568,7 +575,7 @@ function historyTableOf(base: BanBaseTable): BanHistoryTable {
   return `${base}_h` as BanHistoryTable
 }
 
-async function timelineAtMany<T extends AnyObj>(
+async function timelineAtMany<T extends object = AnyObj>(
   prisma: PrismaClient,
   baseTable: BanBaseTable,
   ids: string[],
@@ -609,7 +616,7 @@ async function timelineAtMany<T extends AnyObj>(
   })
 }
 
-async function timelineAtOne<T extends AnyObj>(
+async function timelineAtOne<T extends object = AnyObj>(
   prisma: PrismaClient,
   baseTable: BanBaseTable,
   id: string,
@@ -833,7 +840,7 @@ async function* diffNdjsonV1(
       if (event === 'noop') continue
 
       if (event === 'updated') {
-        const line: any = {
+        const line: NdjsonLineV1 = {
           v: 1 as const,
           event,
           type,
@@ -863,7 +870,7 @@ async function* diffNdjsonV1(
   }
 }
 
-async function diffWindowForBase<T extends AnyObj>(
+async function diffWindowForBase<T extends object = AnyObj>(
   prisma: PrismaClient,
   base: 'address' | 'common_toponym' | 'district',
   args: DiffWindowArgs,

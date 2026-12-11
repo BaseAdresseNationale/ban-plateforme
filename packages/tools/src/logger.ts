@@ -1,6 +1,7 @@
 import { env } from '@ban/config'
 
-const NODE_ENV = (env as any).NODE_ENV || process.env.NODE_ENV || 'development'
+const NODE_ENV =
+  ('NODE_ENV' in env ? env.NODE_ENV : undefined) || process.env.NODE_ENV || 'development'
 
 // TODO : Prefer a logging library like Winston or Pino for more advanced logging features.
 // TODO : Share as Package for reuse in other apps.
@@ -38,11 +39,11 @@ const getDebugMode = (forceValue?: number): number => {
     {} as Record<number, string>,
   )
   const legalValues: number[] = Object.keys(legalValuesRaw).map((k) => Number(k))
-  const envDebugMode = forceValue ?? (env as any).DEBUG_LEVEL
-  let parsed: any
+  const envDebugMode = forceValue ?? ('DEBUG_LEVEL' in env ? env.DEBUG_LEVEL : undefined)
+  let parsed: number | undefined
   if (envDebugMode !== undefined && envDebugMode !== null) {
     const toParsed = Number(envDebugMode)
-    if (!isNaN(toParsed)) {
+    if (!Number.isNaN(toParsed)) {
       parsed = toParsed
     }
   }
@@ -74,30 +75,30 @@ const DEBUG_LEVEL = getDebugMode()
 
 const logger = {
   // Level 0 - silent
-  log: (...args: any[]) => {
+  log: (...args: unknown[]) => {
     console.log(...args)
   },
-  warn: (message: string, ...args: any[]) => {
+  warn: (message: string, ...args: unknown[]) => {
     console.warn(`⚠️  WARNING: ${message}`, ...args)
   },
-  error: (message: string, ...args: any[]) => {
+  error: (message: string, ...args: unknown[]) => {
     console.error(`❌  ERROR: ${message}`, ...args)
   },
 
   // Level 1 - info
-  info: (message: string, ...args: any[]) => {
+  info: (message: string, ...args: unknown[]) => {
     if (DEBUG_LEVEL >= 1) {
       console.info(`ℹ️  INFO: ${message}`, ...args)
     }
   },
 
   // Level 2 - verbose
-  dir: (obj: any, options?: { depth: number | null }) => {
+  dir: (obj: unknown, options?: { depth: number | null }) => {
     if (DEBUG_LEVEL >= 2) {
       console.dir(obj, options)
     }
   },
-  verbose: (message: string, ...args: any[]) => {
+  verbose: (message: string, ...args: unknown[]) => {
     if (DEBUG_LEVEL >= 2) {
       console.log(`🔍  VERBOSE: ${message}`, ...args)
     }

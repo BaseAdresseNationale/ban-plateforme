@@ -1,3 +1,3 @@
 import { testBdd } from './bddTools.js'
 
-testBdd()
+await testBdd()

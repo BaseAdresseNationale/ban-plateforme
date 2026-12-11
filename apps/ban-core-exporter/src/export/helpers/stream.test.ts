@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { streamCursorData } from './stream.js'
 import { getDiffObjLine } from './ndjson-data-line.js'
-import type { DataType, RawEntity } from '../types.js'
+import type { DataType } from '../types.js'
 
 describe('streamCursorData', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   const oldDate = '2026-04-06T00:00:00Z'
   const newDate = '2026-04-07T00:00:00Z'
-  const entity = (type: DataType): RawEntity => ({
+  const entity = (type: DataType) => ({
     id,
     labels: [{ isoCode: 'fra', value: 'Libellé fictif' }],
     isActive: true,

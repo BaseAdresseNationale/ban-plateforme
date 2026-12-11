@@ -77,13 +77,13 @@ describe('data export request parsing', () => {
 
   it('preserves microseconds through HTTP request parsing', () => {
     const result = getDiffExportRequestParams(
-      {
-        params: { dep: '96' },
-        query: {
+      createRequest(
+        { dep: '96' },
+        {
           from: '2026-01-01T00:00:00.123456Z',
           to: '2026-01-01T00:00:00.123457Z',
         },
-      } as any,
+      ),
       { address: {} },
     )
     expect(result).toMatchObject({

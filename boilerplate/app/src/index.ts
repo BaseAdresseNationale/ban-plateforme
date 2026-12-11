@@ -1,5 +1,7 @@
 import rascal from 'rascal'
 
+import type { BalMessage } from '@ban/rabbitmq'
+
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 async function main() {
@@ -10,12 +12,12 @@ async function main() {
     // C'est le point d'entrée des messages consommés par le service.
     const subscription = await broker.subscribe(subscriptions.messageToProcess)
 
-    subscription.on('message', async (_message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message, content: BalMessage, ackOrNack: () => void) => {
       // Remplacez ce bloc par le traitement métier du microservice.
       // `content` contient le payload reçu depuis RabbitMQ.
       const processed = {
         ...content,
-        rows: content.rows.map((row: any) => ({
+        rows: content.rows.map((row) => ({
           ...row,
           // ban_enrich_service_name: row.voie_nom?.toUpperCase(),
         })),
@@ -39,4 +41,4 @@ async function main() {
   }
 }
 
-main()
+await main()

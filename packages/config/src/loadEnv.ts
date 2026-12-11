@@ -31,28 +31,28 @@ const envSchema = z.object({
 })
 
 // Valider les variables d'environnement
-envSchema.parse(process.env)
+const validatedEnv = envSchema.parse(process.env)
 
 export const env = {
   PG: {
-    host: process.env.PG_HOST!,
-    port: parseInt(process.env.PG_PORT!, 10),
-    db: process.env.PG_DB!,
-    user: process.env.PG_USER!,
-    password: process.env.PG_PASSWORD!,
+    host: validatedEnv.PG_HOST,
+    port: parseInt(validatedEnv.PG_PORT, 10),
+    db: validatedEnv.PG_DB,
+    user: validatedEnv.PG_USER,
+    password: validatedEnv.PG_PASSWORD,
   },
   MONGO: {
-    host: process.env.MONGO_HOST!,
-    port: parseInt(process.env.MONGO_PORT!, 10),
-    db: process.env.MONGO_DB!,
+    host: validatedEnv.MONGO_HOST,
+    port: parseInt(validatedEnv.MONGO_PORT, 10),
+    db: validatedEnv.MONGO_DB,
     username: process.env.MONGO_USER,
     password: process.env.MONGO_PASSWORD,
   },
   RABBIT: {
-    host: process.env.RABBITMQ_HOST!,
-    port: parseInt(process.env.RABBITMQ_PORT!, 10),
-    user: process.env.RABBITMQ_USER!,
-    password: process.env.RABBITMQ_PASSWORD!,
+    host: validatedEnv.RABBITMQ_HOST,
+    port: parseInt(validatedEnv.RABBITMQ_PORT, 10),
+    user: validatedEnv.RABBITMQ_USER,
+    password: validatedEnv.RABBITMQ_PASSWORD,
   },
 }
 

@@ -34,21 +34,21 @@ export const writeInMongoDb = async (
   await Promise.all([
     // Inserting districts
     districts.insertMany(
-      Object.values(banObjects?.districts).map((doc: Record<string, any>) => ({
+      Object.values(banObjects?.districts).map((doc) => ({
         ...doc,
         storedAt: currentTimestamp,
       })),
     ),
     // Inserting toponyms
     commonToponyms.insertMany(
-      Object.values(banObjects?.commonToponyms).map((doc: Record<string, any>) => ({
+      Object.values(banObjects?.commonToponyms).map((doc) => ({
         ...doc,
         storedAt: currentTimestamp,
       })),
     ),
     // Inserting addresses
     addresses.insertMany(
-      Object.values(banObjects?.addresses).map((doc: Record<string, any>) => ({
+      Object.values(banObjects?.addresses).map((doc) => ({
         ...doc,
         storedAt: currentTimestamp,
       })),

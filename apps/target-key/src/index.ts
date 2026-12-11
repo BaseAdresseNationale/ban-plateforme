@@ -2,6 +2,8 @@ import rascal from 'rascal'
 
 import { normalize } from '@nivalis/normadresse'
 
+import type { BalMessage } from '@ban/rabbitmq'
+
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const normalizeAFNOR = (input: string): string => normalize(input).replace(/\s+/g, '-')
@@ -11,10 +13,10 @@ async function main() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
 
     const subscription = await broker.subscribe(subscriptions.balToTargetKey)
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message, content: BalMessage, ackOrNack: () => void) => {
       const enriched = {
         ...content,
-        rows: content.rows.map((row: any) => {
+        rows: content.rows.map((row) => {
           // TODO : récupérer les anciennes clés adresses et toponymes si elles existent
           const oldTargetKeysAddress: string[] = []
           const oldTargetKeysToponym: string[] = []
@@ -55,4 +57,4 @@ async function main() {
   }
 }
 
-main()
+await main()

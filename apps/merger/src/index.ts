@@ -1,9 +1,11 @@
 import rascal from 'rascal'
 
+import type { BalMessage, BalRow } from '@ban/rabbitmq'
+
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 // Une ligne enrichie, de structure libre
-type EnrichedRow = Record<string, any>
+type EnrichedRow = BalRow
 
 // Buffer local pour stocker les enrichissements ligne par ligne
 type EnrichmentBuffer = {
@@ -14,7 +16,7 @@ type EnrichmentBuffer = {
 type PendingBAL = {
   receivedFrom: Set<string> // Quels enrichisseurs ont déjà répondu ?
   rows: EnrichmentBuffer // Lignes fusionnées par row.id
-  meta: any // Métadonnées (parsedAt, filename...)
+  meta: BalMessage['meta'] // Métadonnées (parsedAt, filename...)
   timeout?: NodeJS.Timeout // Pour éviter l’attente infinie
 }
 
@@ -43,72 +45,78 @@ async function main() {
 
   // Abonnement aux messages enrichis
   const subscription = await broker.subscribe(subscriptions.balEnriched)
-  subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
-    try {
-      const parsed = typeof content === 'string' ? JSON.parse(content) : content
-      const balId = parsed.id
-      const routingKey: string = message.fields.routingKey
-      const enricher = routingKey.split('.').pop() // Ex: 'beautifier'
+  subscription.on(
+    'message',
+    async (message, content: BalMessage | string, ackOrNack: () => void) => {
+      try {
+        const parsed: BalMessage = typeof content === 'string' ? JSON.parse(content) : content
+        const balId = parsed.id
+        const routingKey: string = message.fields.routingKey
+        const enricher = routingKey.split('.').pop() // Ex: 'beautifier'
 
-      if (!balId || !parsed.rows || !Array.isArray(parsed.rows)) {
-        console.warn('[merger] message ignoré, balId ou rows invalide')
-        return ackOrNack()
-      }
-
-      // Récupère ou initialise l’état actuel de cette BAL
-      const existing = state.get(balId) ?? {
-        receivedFrom: new Set(),
-        rows: {},
-        meta: parsed.meta,
-      }
-
-      // Marque cet enrichisseur comme "reçu"
-      existing.receivedFrom.add(enricher as string)
-      existing.rows = mergeRows(existing.rows, parsed.rows)
-      state.set(balId, existing)
-
-      console.log(
-        `[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`,
-      )
-
-      // Vérifie si tous les enrichisseurs ont répondu
-      const isComplete = expectedEnrichers.every((name) => existing.receivedFrom.has(name))
-
-      const publishReady = async () => {
-        const mergedMessage = {
-          id: balId,
-          meta: existing.meta,
-          rows: Object.values(existing.rows),
+        if (!balId || !parsed.rows || !Array.isArray(parsed.rows)) {
+          console.warn('[merger] message ignoré, balId ou rows invalide')
+          return ackOrNack()
         }
-        await broker.publish(publications.ready, JSON.stringify(mergedMessage), {
-          options: { contentType: 'application/json' },
-        })
-        console.log(`[merger] Fusion de ${parsed.rows.length} lignes pour ${balId}`)
-        console.log(`[merger] publication bal.ready pour ${balId}`)
-        state.delete(balId)
-      }
 
-      // Si complet, on publie immédiatement
-      if (isComplete) {
-        clearTimeout(existing.timeout)
-        await publishReady()
-      }
-      // Sinon on démarre un timeout (si pas déjà fait)
-      else if (!existing.timeout) {
-        existing.timeout = setTimeout(() => {
-          console.warn(`[merger] timeout pour ${balId}, publication partielle`)
-          publishReady()
-        }, timeoutMs)
-      }
+        // Récupère ou initialise l’état actuel de cette BAL
+        const existing = state.get(balId) ?? {
+          receivedFrom: new Set(),
+          rows: {},
+          meta: parsed.meta,
+        }
 
-      ackOrNack()
-    } catch (err) {
-      console.error('[merger] erreur de traitement message:', err)
-      ackOrNack()
-    }
-  })
+        // Marque cet enrichisseur comme "reçu"
+        existing.receivedFrom.add(enricher as string)
+        existing.rows = mergeRows(existing.rows, parsed.rows)
+        state.set(balId, existing)
+
+        console.log(
+          `[merger] reçu ${enricher} pour ${balId} (${existing.receivedFrom.size}/${expectedEnrichers.length})`,
+        )
+
+        // Vérifie si tous les enrichisseurs ont répondu
+        const isComplete = expectedEnrichers.every((name) => existing.receivedFrom.has(name))
+
+        const publishReady = async () => {
+          const mergedMessage = {
+            id: balId,
+            meta: existing.meta,
+            rows: Object.values(existing.rows),
+          }
+          await broker.publish(publications.ready, JSON.stringify(mergedMessage), {
+            options: { contentType: 'application/json' },
+          })
+          console.log(`[merger] Fusion de ${parsed.rows.length} lignes pour ${balId}`)
+          console.log(`[merger] publication bal.ready pour ${balId}`)
+          state.delete(balId)
+        }
+
+        // Si complet, on publie immédiatement
+        if (isComplete) {
+          clearTimeout(existing.timeout)
+          await publishReady()
+        }
+        // Sinon on démarre un timeout (si pas déjà fait)
+        else if (!existing.timeout) {
+          existing.timeout = setTimeout(() => {
+            console.warn(`[merger] timeout pour ${balId}, publication partielle`)
+            void publishReady().catch(() => {
+              console.error('[merger] Échec de publication partielle')
+              process.exit(1)
+            })
+          }, timeoutMs)
+        }
+
+        ackOrNack()
+      } catch (err) {
+        console.error('[merger] erreur de traitement message:', err)
+        ackOrNack()
+      }
+    },
+  )
 
   console.log('[merger] En écoute...')
 }
 
-main()
+await main()

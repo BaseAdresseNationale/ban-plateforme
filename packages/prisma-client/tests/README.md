@@ -137,3 +137,7 @@ la préparation de ces bases.
 
 Les tests d'équivalence, diagnostics et retours arrière des optimisations sont
 décrits séparément dans [README-performance.md](README-performance.md).
+
+Les tests de contrats TypeScript vérifient que les normaliseurs et les valeurs
+historisées acceptent les interfaces métier sans signature d’index. Ils compilent
+une fixture sans l’exécuter et ne se connectent à aucun service.

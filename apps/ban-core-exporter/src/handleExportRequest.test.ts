@@ -39,7 +39,7 @@ describe('handleExportRequest', () => {
   it.each(['local', 's3', 'both'])(
     'publishes success only after the %s destinations finish',
     async (storage) => {
-      const broker = { publish: vi.fn().mockResolvedValue(undefined) } as any
+      const broker = { publish: vi.fn().mockResolvedValue(undefined) }
       const result = {
         stats: { count: 2, params: message.params },
         output: { storage, size: 123, sha256: 'hash' },
@@ -70,7 +70,7 @@ describe('handleExportRequest', () => {
         complete = resolve
       }),
     )
-    const broker = { publish: vi.fn() } as any
+    const broker = { publish: vi.fn() }
     const processing = handleExportRequest(broker, message)
     await vi.waitFor(() => expect(mocks.generateExport).toHaveBeenCalledOnce())
     expect(mocks.markExportSuccess).not.toHaveBeenCalled()
@@ -83,7 +83,7 @@ describe('handleExportRequest', () => {
   it('reports a generation or destination failure without publishing success', async () => {
     const error = new Error('destination failed')
     mocks.generateExport.mockRejectedValue(error)
-    const broker = { publish: vi.fn() } as any
+    const broker = { publish: vi.fn() }
     await expect(handleExportRequest(broker, message)).rejects.toThrow(error)
     expect(mocks.markExportSuccess).not.toHaveBeenCalled()
     expect(mocks.markExportError).toHaveBeenCalledWith('job', error, {

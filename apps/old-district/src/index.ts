@@ -1,6 +1,10 @@
 import rascal from 'rascal'
 import { createGazetteer } from '@ban-team/gazetteer'
 
+import type { BalMessage } from '@ban/rabbitmq'
+
+import { getCoordinates } from './coordinates.js'
+
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const serviceName = 'old-district'
@@ -18,11 +22,12 @@ async function main() {
     const gazetteer = await createGazetteer(gazetteerOptions)
     const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
-    subscription.on('message', async (message: any, content: any, ackOrNack: () => void) => {
+    subscription.on('message', async (_message, content: BalMessage, ackOrNack: () => void) => {
       const oldDistricts = await Promise.all(
-        content.rows.map(async (row: any) => {
-          if (!row.long || !row.lat) return null
-          const { communeAncienne } = (await gazetteer.find({ lon: row.long, lat: row.lat })) || {}
+        content.rows.map(async (row) => {
+          const coordinates = getCoordinates(row)
+          if (!coordinates) return null
+          const { communeAncienne } = (await gazetteer.find(coordinates)) || {}
           return {
             old_district_name: communeAncienne?.nom || undefined,
             old_district_code: communeAncienne?.code || undefined,
@@ -32,7 +37,7 @@ async function main() {
 
       const enriched = {
         ...content,
-        rows: content.rows.map((row: any, index: number) => ({
+        rows: content.rows.map((row, index: number) => ({
           ...row,
           ban_enrich_old_district_name: oldDistricts[index]?.old_district_name,
           ban_enrich_old_district_code: oldDistricts[index]?.old_district_code,
@@ -53,4 +58,4 @@ async function main() {
   }
 }
 
-main()
+await main()

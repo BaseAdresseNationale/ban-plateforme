@@ -1,7 +1,7 @@
 export type DataExportType = 'full' | 'diff'
 export type DataType = 'district' | 'toponym' | 'address'
 export type EventType = 'created' | 'disabled' | 'updated'
-export type RawEntity = Record<string, any>
+export type RawEntity = Record<string, unknown>
 export type RawDistrict = RawEntity
 export type RawCommonToponym = RawEntity
 

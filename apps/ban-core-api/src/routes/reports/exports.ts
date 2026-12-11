@@ -1,14 +1,17 @@
 import 'dotenv/config.js' // eslint-disable-line import/no-unassigned-import
 
-import express, { type Request, type Response } from 'express'
+import express, { type Request } from 'express'
 import { logger } from '@ban/tools'
 
-import { handleApiResponse } from '../../helper/handleApiResponse.js'
+import { handleApiResponse, type ApiResponseWriter } from '../../helper/handleApiResponse.js'
 import { getDataExportStatus } from '../data/exports/status.js'
 
 const app = express.Router()
 
-export const getExportReportRouteHandler = async (req: Request, res: Response) => {
+export const getExportReportRouteHandler = async (
+  req: Pick<Request, 'params'>,
+  res: ApiResponseWriter,
+) => {
   const { token } = req.params
 
   if (typeof token !== 'string' || !token) {

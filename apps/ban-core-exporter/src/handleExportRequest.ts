@@ -7,7 +7,7 @@ import { markExportError, markExportProcessing, markExportSuccess } from './expo
 import type { DataExportRequestMessage } from './export/types.js'
 import { publications } from './rabbitmq.config.js'
 
-type Broker = Awaited<ReturnType<typeof BrokerAsPromised.create>>
+type Broker = Pick<Awaited<ReturnType<typeof BrokerAsPromised.create>>, 'publish'>
 
 export const handleExportRequest = async (broker: Broker, content: DataExportRequestMessage) => {
   try {

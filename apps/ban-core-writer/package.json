@@ -9,7 +9,8 @@
   "scripts": {
     "test:prisma": "tsx  --env-file=../../.env src/test/prisma-test.ts",
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ban/config": "workspace:*",

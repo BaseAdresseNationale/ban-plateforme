@@ -10,23 +10,13 @@ type PrismaClient = ReturnType<typeof getPrismaClient>
 // TODO : Clean this TEMPORARY FIX ? :
 type BanPgAddress = z.infer<typeof banPgAddressSchema>
 type BanPgAddressWithNumber = BanPgAddress & { number: number }
-type BanAddress = {
-  id: string
-  mainCommonToponymID: string
-  secondaryCommonToponymIDs: string[]
-  districtID: string
-  // Other address fields...
-  mainCommonToponym?: string
-  secondaryCommonToponyms?: string[]
-  district?: string
-}
 
 const banAddressToBanPgAddress = ({
   mainCommonToponym,
   secondaryCommonToponyms,
   district,
   ...addressRaw
-}: Partial<BanAddress>): BanPgAddressWithNumber => {
+}: Record<string, unknown>): BanPgAddressWithNumber => {
   const parsedAddress = banPgAddressSchema.parse(addressRaw)
   return {
     ...parsedAddress,

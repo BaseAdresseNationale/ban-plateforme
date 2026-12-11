@@ -33,7 +33,7 @@ async function main() {
   try {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
     const subscription = await broker.subscribe(subscriptions.balUploaded)
-    subscription.on('message', async (message, content, ackOrNack) => {
+    subscription.on('message', async (_message, content, ackOrNack) => {
       try {
         assertBalUploadedMessage(content)
         const parsedRows = await parseBalForBan(content.payload)
@@ -53,4 +53,4 @@ async function main() {
   }
 }
 
-main()
+await main()

@@ -1,5 +1,7 @@
 import rascal from 'rascal'
 
+import type { BalMessage } from '@ban/rabbitmq'
+
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 async function main() {
@@ -7,33 +9,30 @@ async function main() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
 
     interface EnrichedMessage {
-      [key: string]: any
+      [key: string]: unknown
       meta: {
         orchestratedAt: string
       }
     }
 
     const subscription = await broker.subscribe(subscriptions.balParsed)
-    subscription.on(
-      'message',
-      async (message: any, content: Record<string, any>, ackOrNack: () => void) => {
-        console.log(
-          '[orchestrator] Message reçu depuis bal-parser:',
-          typeof content,
-          content.toString(),
-          content.id,
-        )
+    subscription.on('message', async (_message, content: BalMessage, ackOrNack: () => void) => {
+      console.log(
+        '[orchestrator] Message reçu depuis bal-parser:',
+        typeof content,
+        content.toString(),
+        content.id,
+      )
 
-        const enriched: EnrichedMessage = {
-          ...content,
-          meta: { orchestratedAt: new Date().toISOString() },
-        }
+      const enriched: EnrichedMessage = {
+        ...content,
+        meta: { orchestratedAt: new Date().toISOString() },
+      }
 
-        await broker.publish(publications.fanoutEnrichments, enriched)
-        console.log('[orchestrator] Message publié sur "bal.enrich"')
-        ackOrNack()
-      },
-    )
+      await broker.publish(publications.fanoutEnrichments, enriched)
+      console.log('[orchestrator] Message publié sur "bal.enrich"')
+      ackOrNack()
+    })
 
     console.log('[orchestrator] En écoute...')
   } catch (err) {
@@ -42,4 +41,4 @@ async function main() {
   }
 }
 
-main()
+await main()
