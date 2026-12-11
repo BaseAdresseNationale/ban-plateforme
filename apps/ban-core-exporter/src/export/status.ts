@@ -1,4 +1,4 @@
-import { pool as pgPool } from '@ban/prisma-client';
+import { pool as pgPool } from '@ban/prisma-client'
 
 export const markExportProcessing = async (token: string) => {
   await pgPool.query(
@@ -11,14 +11,14 @@ export const markExportProcessing = async (token: string) => {
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [token, 'processing', 'Export processing started', new Date()]
-  );
-};
+    [token, 'processing', 'Export processing started', new Date()],
+  )
+}
 
 export const markExportSuccess = async (
   token: string,
   report: Record<string, unknown>,
-  count: number
+  count: number,
 ) => {
   await pgPool.query(
     `
@@ -32,23 +32,16 @@ export const markExportSuccess = async (
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [
-      token,
-      'success',
-      count,
-      'Export file generated',
-      JSON.stringify(report),
-      new Date(),
-    ]
-  );
-};
+    [token, 'success', count, 'Export file generated', JSON.stringify(report), new Date()],
+  )
+}
 
 export const markExportError = async (
   token: string,
   error: unknown,
-  report: Record<string, unknown> = {}
+  report: Record<string, unknown> = {},
 ) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error)
 
   await pgPool.query(
     `
@@ -61,12 +54,6 @@ export const markExportError = async (
       WHERE id = $1
         AND "dataType" = 'export'
     `,
-    [
-      token,
-      'error',
-      message,
-      JSON.stringify({ ...report, error: message }),
-      new Date(),
-    ]
-  );
-};
+    [token, 'error', message, JSON.stringify({ ...report, error: message }), new Date()],
+  )
+}

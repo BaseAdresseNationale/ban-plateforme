@@ -8,20 +8,20 @@ import {
   routingKeys,
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq'
 
-const commandsExchangeName = rabbitExchanges.commands;
-const eventsExchangeName = rabbitExchanges.events;
-const queueName = rabbitQueues.service('exporter');
+const commandsExchangeName = rabbitExchanges.commands
+const eventsExchangeName = rabbitExchanges.events
+const queueName = rabbitQueues.service('exporter')
 
 export const subscriptions = {
   exportRequested: 'export.requested',
-} as const;
+} as const
 
 export const publications = {
   exportCompleted: 'export.completed',
   exportFailed: 'export.failed',
-} as const;
+} as const
 
 export const rabbitmqConfig = {
   vhosts: {
@@ -64,4 +64,4 @@ export const rabbitmqConfig = {
       },
     },
   },
-} satisfies RabbitMqBrokerConfig;
+} satisfies RabbitMqBrokerConfig

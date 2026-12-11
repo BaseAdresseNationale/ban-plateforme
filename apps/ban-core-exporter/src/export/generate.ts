@@ -1,14 +1,14 @@
-import type { Writable } from 'node:stream';
+import type { Writable } from 'node:stream'
 
-import Cursor from 'pg-cursor';
+import Cursor from 'pg-cursor'
 
-import { pool as pgPool } from '@ban/prisma-client';
-import { logger, normalizeExportSelection } from '@ban/tools';
+import { pool as pgPool } from '@ban/prisma-client'
+import { logger, normalizeExportSelection } from '@ban/tools'
 
-import { fullRequestConfigs } from './full/full-config.js';
-import { diffRequestConfigs } from './diff/diff-config.js';
-import { getExportStorageConfig, streamExport } from './storage.js';
-import { writeChunk } from './helpers/write-chunk.js';
+import { fullRequestConfigs } from './full/full-config.js'
+import { diffRequestConfigs } from './diff/diff-config.js'
+import { getExportStorageConfig, streamExport } from './storage.js'
+import { writeChunk } from './helpers/write-chunk.js'
 import {
   DiffOrderBuffer,
   closeCursor,
@@ -18,7 +18,7 @@ import {
   getQueryParams,
   getSnapshotObjLine,
   streamCursorData,
-} from './helpers/index.js';
+} from './helpers/index.js'
 import type {
   BanFormatter,
   DataExportParams,
@@ -26,9 +26,9 @@ import type {
   DataType,
   ExportFileResult,
   ExportRequestConfigs,
-} from './types.js';
+} from './types.js'
 
-const FETCH_SIZE = 500;
+const FETCH_SIZE = 500
 
 const exportConfigByType = {
   full: {
@@ -39,22 +39,28 @@ const exportConfigByType = {
     requestConfigs: diffRequestConfigs,
     formatter: getDiffObjLine,
   },
-} satisfies Record<DataExportType, {
-  requestConfigs: ExportRequestConfigs;
-  formatter: BanFormatter;
-}>;
+} satisfies Record<
+  DataExportType,
+  {
+    requestConfigs: ExportRequestConfigs
+    formatter: BanFormatter
+  }
+>
 
 const getRequestedDataTypes = (
   requestedDataTypes: string[],
-  requestConfigs: ExportRequestConfigs
+  requestConfigs: ExportRequestConfigs,
 ) => {
-  const allowedDataTypes = Object.keys(requestConfigs) as DataType[];
-  const dataTypes = requestedDataTypes.length > 0
-    ? requestedDataTypes.filter((dataType): dataType is DataType => allowedDataTypes.includes(dataType as DataType))
-    : allowedDataTypes;
+  const allowedDataTypes = Object.keys(requestConfigs) as DataType[]
+  const dataTypes =
+    requestedDataTypes.length > 0
+      ? requestedDataTypes.filter((dataType): dataType is DataType =>
+          allowedDataTypes.includes(dataType as DataType),
+        )
+      : allowedDataTypes
 
-  return dataTypes.length > 0 ? dataTypes : allowedDataTypes;
-};
+  return dataTypes.length > 0 ? dataTypes : allowedDataTypes
+}
 
 const writeExportFile = async ({
   output,
@@ -62,33 +68,41 @@ const writeExportFile = async ({
   params,
   signal,
 }: {
-  output: Writable;
-  exportType: DataExportType;
-  params: DataExportParams;
-  signal: AbortSignal;
+  output: Writable
+  exportType: DataExportType
+  params: DataExportParams
+  signal: AbortSignal
 }) => {
-  const { requestConfigs, formatter } = exportConfigByType[exportType];
-  const dataTypes = getRequestedDataTypes(params.dataTypes, requestConfigs);
-  const statsByDataType: Record<string, Record<string, number>> = {};
-  const diffBuffer = exportType === 'diff' ? new DiffOrderBuffer() : null;
-  const client = await pgPool.connect();
-  let activeCursor: Cursor | null = null;
-  let released = false;
+  const { requestConfigs, formatter } = exportConfigByType[exportType]
+  const dataTypes = getRequestedDataTypes(params.dataTypes, requestConfigs)
+  const statsByDataType: Record<string, Record<string, number>> = {}
+  const diffBuffer = exportType === 'diff' ? new DiffOrderBuffer() : null
+  const client = await pgPool.connect()
+  let activeCursor: Cursor | null = null
+  let released = false
   // Discard this dedicated connection to interrupt an in-flight SQL read on failure.
-  const abort = () => { released = true; client.release(true); };
-  signal.addEventListener('abort', abort, { once: true });
+  const abort = () => {
+    released = true
+    client.release(true)
+  }
+  signal.addEventListener('abort', abort, { once: true })
 
   try {
-    if (signal.aborted) { abort(); signal.throwIfAborted(); }
-    await writeChunk(output, getBanStandardStartLine(exportType, params, dataTypes), signal);
+    if (signal.aborted) {
+      abort()
+      signal.throwIfAborted()
+    }
+    await writeChunk(output, getBanStandardStartLine(exportType, params, dataTypes), signal)
 
     for (const dataType of dataTypes) {
-      signal.throwIfAborted();
-      const { request, params: queryParamNames, dataName } = requestConfigs[dataType];
+      signal.throwIfAborted()
+      const { request, params: queryParamNames, dataName } = requestConfigs[dataType]
 
-      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, { queryParamNames });
+      logger.info(`[ban-core-exporter] Prepared request for ${exportType}/${dataType}`, {
+        queryParamNames,
+      })
 
-      activeCursor = client.query(new Cursor(request, getQueryParams(queryParamNames, params)));
+      activeCursor = client.query(new Cursor(request, getQueryParams(queryParamNames, params)))
 
       const stats = await streamCursorData({
         cursor: activeCursor,
@@ -97,56 +111,64 @@ const writeExportFile = async ({
         output: diffBuffer ?? output,
         banFormatter: formatter,
         signal,
-      });
+      })
 
-      statsByDataType[dataType] = exportType === 'diff'
-        ? { count: stats.count, created: stats.created ?? 0, updated: stats.updated ?? 0, disabled: stats.disabled ?? 0 }
-        : stats;
+      statsByDataType[dataType] =
+        exportType === 'diff'
+          ? {
+              count: stats.count,
+              created: stats.created ?? 0,
+              updated: stats.updated ?? 0,
+              disabled: stats.disabled ?? 0,
+            }
+          : stats
 
-      await closeCursor(activeCursor);
-      activeCursor = null;
+      await closeCursor(activeCursor)
+      activeCursor = null
 
-      logger.info(`[ban-core-exporter] Completed export for ${exportType}/${dataType}`, stats);
+      logger.info(`[ban-core-exporter] Completed export for ${exportType}/${dataType}`, stats)
     }
 
-    if (diffBuffer) await diffBuffer.flush(output, signal);
+    if (diffBuffer) await diffBuffer.flush(output, signal)
 
-    await writeChunk(output, getBanStandardEndLine(statsByDataType), signal);
+    await writeChunk(output, getBanStandardEndLine(statsByDataType), signal)
 
-    return statsByDataType;
+    return statsByDataType
   } finally {
-    signal.removeEventListener('abort', abort);
+    signal.removeEventListener('abort', abort)
     if (!released) {
-      await closeCursor(activeCursor);
-      client.release();
+      await closeCursor(activeCursor)
+      client.release()
     }
   }
-};
+}
 
 const getTotalCount = (statsByDataType: Record<string, Record<string, number>>) => {
-  return Object.values(statsByDataType).reduce(
-    (total, stats) => total + (stats.count || 0),
-    0
-  );
-};
+  return Object.values(statsByDataType).reduce((total, stats) => total + (stats.count || 0), 0)
+}
 
 export const generateExport = async (
   token: string,
   exportType: DataExportType,
   params: DataExportParams,
-  config = getExportStorageConfig()
+  config = getExportStorageConfig(),
 ) => {
-  params = normalizeExportSelection(exportType, params);
-  const { value: stats, output } = await streamExport({ token, exportType, params },
-    (output, signal) => writeExportFile({ output, signal, exportType, params }), config);
-  return { output, stats: { params, stats, count: getTotalCount(stats) } };
-};
+  params = normalizeExportSelection(exportType, params)
+  const { value: stats, output } = await streamExport(
+    { token, exportType, params },
+    (output, signal) => writeExportFile({ output, signal, exportType, params }),
+    config,
+  )
+  return { output, stats: { params, stats, count: getTotalCount(stats) } }
+}
 
 /** Explicit local destination for fixture tools and development checks. */
 export const generateLocalExportFile = async (
-  token: string, exportType: DataExportType, params: DataExportParams
+  token: string,
+  exportType: DataExportType,
+  params: DataExportParams,
 ): Promise<ExportFileResult> => {
-  const { output, stats } = await generateExport(token, exportType, params, { storage: 'local' });
-  if (output.storage !== 'local') throw new Error('Expected a local export');
-  return { filePath: output.path, stats: { ...stats, output } };
-};
+  const { output, stats } = await generateExport(token, exportType, params, { storage: 'local' })
+  if (output.storage !== 'local') throw new Error('Expected a local export')
+  return { filePath: output.path, stats: { ...stats, output } }
+}

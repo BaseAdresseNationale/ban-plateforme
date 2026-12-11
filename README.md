@@ -686,7 +686,7 @@ trois contrôles indépendants sur chaque pull request :
 
 | Contrôle | Vérifications |
 | --- | --- |
-| Biome | Tests des conventions, puis lint de l’ensemble du dépôt, sans contrôle du formatage ni du tri des imports pendant leur migration. |
+| Biome | Tests des conventions, puis lint et formatage non correctifs de l’ensemble du dépôt. Le tri des imports reste hors du contrôle bloquant pendant sa migration. |
 | Tests des scripts | Suites Node ordinaires découvertes dans `scripts/`, dont l’assistant `.env` et les outils à données fictives. Les tests de conventions sont traités par le contrôle Biome. |
 | Tests du workspace | Installation figée, génération Prisma, compilation, puis `pnpm test` pour les applications et packages qui proposent une suite. |
 

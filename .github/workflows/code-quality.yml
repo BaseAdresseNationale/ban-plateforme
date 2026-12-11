@@ -28,6 +28,8 @@ jobs:
         run: pnpm test:quality
       - name: Lint the repository without checking formatting
         run: pnpm lint --reporter=github
+      - name: Check repository formatting
+        run: pnpm format:check --reporter=github
 
   scripts:
     name: Tests des scripts

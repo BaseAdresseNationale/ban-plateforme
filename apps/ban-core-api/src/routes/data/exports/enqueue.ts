@@ -1,32 +1,32 @@
-import { nanoid } from 'nanoid';
-import { normalizeExportSelection } from '@ban/tools';
+import { nanoid } from 'nanoid'
+import { normalizeExportSelection } from '@ban/tools'
 
-import { pgPool } from '@ban/api';
+import { pgPool } from '@ban/api'
 
-import { publications } from '../../../rabbitmq.config.js';
-import { publishRabbitMqMessage } from '../../../rabbitmq.broker.js';
+import { publications } from '../../../rabbitmq.config.js'
+import { publishRabbitMqMessage } from '../../../rabbitmq.broker.js'
 
-export type DataExportType = 'full' | 'diff';
+export type DataExportType = 'full' | 'diff'
 
 export type DataExportRequestParams = {
-  dataTypes: string[];
-  departements: string[];
-  address_ids: string[] | null;
-  common_toponym_ids: string[] | null;
-  district_ids: string[] | null;
-  at?: string | null;
-  from?: string | null;
-  to?: string | null;
-};
+  dataTypes: string[]
+  departements: string[]
+  address_ids: string[] | null
+  common_toponym_ids: string[] | null
+  district_ids: string[] | null
+  at?: string | null
+  from?: string | null
+  to?: string | null
+}
 
 export type DataExportRequestMessage = {
-  token: string;
-  exportType: DataExportType;
-  params: DataExportRequestParams;
-};
+  token: string
+  exportType: DataExportType
+  params: DataExportRequestParams
+}
 
 const insertPendingExportStatus = async (message: DataExportRequestMessage) => {
-  const now = new Date();
+  const now = new Date()
 
   await pgPool.query(
     `
@@ -51,12 +51,12 @@ const insertPendingExportStatus = async (message: DataExportRequestMessage) => {
       JSON.stringify({ params: message.params }),
       now,
       now,
-    ]
-  );
-};
+    ],
+  )
+}
 
 const markExportStatusAsError = async (token: string, error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error)
 
   await pgPool.query(
     `
@@ -67,32 +67,32 @@ const markExportStatusAsError = async (token: string, error: unknown) => {
         "updatedAt" = $4
       WHERE id = $1
     `,
-    [token, 'error', message, new Date()]
-  );
-};
+    [token, 'error', message, new Date()],
+  )
+}
 
 export const enqueueDataExportRequest = async (
   exportType: DataExportType,
-  params: DataExportRequestParams
+  params: DataExportRequestParams,
 ) => {
   const message = {
     token: nanoid(),
     exportType,
     params: normalizeExportSelection(exportType, params),
-  } satisfies DataExportRequestMessage;
+  } satisfies DataExportRequestMessage
 
-  await insertPendingExportStatus(message);
+  await insertPendingExportStatus(message)
 
   try {
-    await publishRabbitMqMessage(publications.exportRequested, message);
+    await publishRabbitMqMessage(publications.exportRequested, message)
   } catch (error) {
-    await markExportStatusAsError(message.token, error);
-    throw error;
+    await markExportStatusAsError(message.token, error)
+    throw error
   }
 
   return {
     token: message.token,
     exportType: message.exportType,
     status: 'pending' as const,
-  };
-};
+  }
+}

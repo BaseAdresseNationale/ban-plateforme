@@ -1,4 +1,4 @@
-import type { ExchangeConfig } from 'rascal';
+import type { ExchangeConfig } from 'rascal'
 
 export const rabbitExchanges = {
   commands: 'ban.commands',
@@ -6,7 +6,7 @@ export const rabbitExchanges = {
   events: 'ban.events',
   retry: 'ban.retry',
   deadLetter: 'ban.dead-letter',
-} as const;
+} as const
 
 export const exchangesConfig = {
   commands: {
@@ -39,9 +39,8 @@ export const exchangesConfig = {
     assert: true,
     options: { durable: true },
   },
-} as const satisfies Record<string, ExchangeConfig>;
+} as const satisfies Record<string, ExchangeConfig>
 
-export const RABBITMQ_EXCHANGES = rabbitExchanges;
+export const RABBITMQ_EXCHANGES = rabbitExchanges
 
-export type RabbitMqExchangeName =
-  typeof rabbitExchanges[keyof typeof rabbitExchanges];
+export type RabbitMqExchangeName = (typeof rabbitExchanges)[keyof typeof rabbitExchanges]

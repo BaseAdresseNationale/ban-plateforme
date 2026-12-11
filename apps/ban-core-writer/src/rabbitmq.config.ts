@@ -7,14 +7,14 @@ import {
   routingKeys,
   subscriptionDefaults,
   type RabbitMqBrokerConfig,
-} from '@ban/rabbitmq';
+} from '@ban/rabbitmq'
 
-const exchangeName = rabbitExchanges.pipeline;
-const queueName = rabbitQueues.service('writer');
+const exchangeName = rabbitExchanges.pipeline
+const queueName = rabbitQueues.service('writer')
 
 export const subscriptions = {
   balReady: 'balReady',
-} as const;
+} as const
 
 export const rabbitmqConfig = {
   vhosts: {
@@ -44,4 +44,4 @@ export const rabbitmqConfig = {
       },
     },
   },
-} satisfies RabbitMqBrokerConfig;
+} satisfies RabbitMqBrokerConfig

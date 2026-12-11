@@ -4,7 +4,7 @@ import type {
   PublicationConfig,
   QueueConfig,
   SubscriptionConfig,
-} from 'rascal';
+} from 'rascal'
 
 export type {
   BindingConfig as RabbitMqBindingConfig,
@@ -12,7 +12,7 @@ export type {
   PublicationConfig as RabbitMqPublicationConfig,
   QueueConfig as RabbitMqQueueConfig,
   SubscriptionConfig as RabbitMqSubscriptionConfig,
-};
+}
 
 export type RabbitMqServiceName =
   | 'ban-core-api'
@@ -23,4 +23,4 @@ export type RabbitMqServiceName =
   | 'old-district'
   | 'merger'
   | 'ban-core-writer'
-  | (string & {});
+  | (string & {})

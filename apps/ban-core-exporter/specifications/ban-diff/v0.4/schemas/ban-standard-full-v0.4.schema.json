@@ -18,19 +18,11 @@
     "start": {
       "type": "object",
       "description": "First line of a BAN Standard FULL stream.",
-      "required": [
-        "meta"
-      ],
+      "required": ["meta"],
       "properties": {
         "meta": {
           "type": "object",
-          "required": [
-            "note",
-            "formatVersion",
-            "exportType",
-            "format",
-            "request"
-          ],
+          "required": ["note", "formatVersion", "exportType", "format", "request"],
           "properties": {
             "note": {
               "const": "stream-start",
@@ -70,22 +62,14 @@
             },
             "request": {
               "type": "object",
-              "required": [
-                "dataTypes",
-                "departments",
-                "at"
-              ],
+              "required": ["dataTypes", "departments", "at"],
               "properties": {
                 "dataTypes": {
                   "type": "array",
                   "minItems": 1,
                   "uniqueItems": true,
                   "items": {
-                    "enum": [
-                      "district",
-                      "toponym",
-                      "address"
-                    ]
+                    "enum": ["district", "toponym", "address"]
                   },
                   "description": "Requested object types: district, toponym, address. Recommended French equivalent for a CNIG-inspired standard: typesDonnees. Conceptual CNIG mapping: BAN publication extension.",
                   "x-i18n": {
@@ -208,10 +192,7 @@
     "districtLine": {
       "type": "object",
       "description": "District FULL line.",
-      "required": [
-        "type",
-        "data"
-      ],
+      "required": ["type", "data"],
       "properties": {
         "type": {
           "const": "district",
@@ -268,10 +249,7 @@
     "toponymLine": {
       "type": "object",
       "description": "Toponym FULL line.",
-      "required": [
-        "type",
-        "data"
-      ],
+      "required": ["type", "data"],
       "properties": {
         "type": {
           "const": "toponym",
@@ -328,10 +306,7 @@
     "addressLine": {
       "type": "object",
       "description": "Address FULL line.",
-      "required": [
-        "type",
-        "data"
-      ],
+      "required": ["type", "data"],
       "properties": {
         "type": {
           "const": "address",
@@ -388,17 +363,11 @@
     "end": {
       "type": "object",
       "description": "Last line of a BAN Standard FULL stream.",
-      "required": [
-        "meta"
-      ],
+      "required": ["meta"],
       "properties": {
         "meta": {
           "type": "object",
-          "required": [
-            "note",
-            "generatedAt",
-            "stats"
-          ],
+          "required": ["note", "generatedAt", "stats"],
           "properties": {
             "note": {
               "const": "stream-end",
@@ -424,9 +393,7 @@
               "description": "Counters of lines actually emitted, by object type: district/municipality, toponym and address. Recommended French equivalent for a CNIG-inspired standard: statistiques. Conceptual CNIG mapping: BAN publication extension.",
               "additionalProperties": {
                 "type": "object",
-                "required": [
-                  "count"
-                ],
+                "required": ["count"],
                 "properties": {
                   "count": {
                     "type": "integer",

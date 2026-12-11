@@ -15,10 +15,7 @@
       }
     },
     "datetime": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "format": "date-time",
       "description": "RFC 3339 instant in UTC; null only when explicitly unknown.",
       "x-i18n": {
@@ -30,10 +27,7 @@
     "point": {
       "type": "object",
       "description": "WGS84 GeoJSON Point, longitude then latitude.",
-      "required": [
-        "type",
-        "coordinates"
-      ],
+      "required": ["type", "coordinates"],
       "properties": {
         "type": {
           "const": "Point",
@@ -79,10 +73,7 @@
     "label": {
       "type": "object",
       "description": "A localized label.",
-      "required": [
-        "value",
-        "isoCode"
-      ],
+      "required": ["value", "isoCode"],
       "properties": {
         "value": {
           "type": "string",
@@ -115,16 +106,11 @@
     "meta": {
       "type": "object",
       "description": "Object business metadata.",
-      "required": [
-        "insee",
-        "source"
-      ],
+      "required": ["insee", "source"],
       "properties": {
         "insee": {
           "type": "object",
-          "required": [
-            "cog"
-          ],
+          "required": ["cog"],
           "properties": {
             "cog": {
               "type": "string",
@@ -205,14 +191,7 @@
     "base": {
       "type": "object",
       "description": "Fields shared by every BAN entity.",
-      "required": [
-        "id",
-        "labels",
-        "status",
-        "updatedAt",
-        "integratedAt",
-        "meta"
-      ],
+      "required": ["id", "labels", "status", "updatedAt", "integratedAt", "meta"],
       "properties": {
         "id": {
           "$ref": "#/$defs/uuid",
@@ -236,10 +215,7 @@
           }
         },
         "status": {
-          "enum": [
-            "active",
-            "disabled"
-          ],
+          "enum": ["active", "disabled"],
           "description": "BAN status, active or disabled; objects in a FULL export are active. Recommended French equivalent for a CNIG-inspired standard: statut. Conceptual CNIG mapping: TypeStatut for the lifecycle (pp. 38–39); BAN values are active/disabled.",
           "x-i18n": {
             "fr": {
@@ -328,10 +304,7 @@
         },
         {
           "type": "object",
-          "required": [
-            "districtID",
-            "geometry"
-          ],
+          "required": ["districtID", "geometry"],
           "properties": {
             "districtID": {
               "$ref": "#/$defs/uuid",
@@ -470,10 +443,7 @@
               "minItems": 1,
               "items": {
                 "type": "object",
-                "required": [
-                  "type",
-                  "geometry"
-                ],
+                "required": ["type", "geometry"],
                 "properties": {
                   "type": {
                     "type": "string",
@@ -542,17 +512,10 @@
     "record": {
       "type": "object",
       "description": "A full-export data line.",
-      "required": [
-        "type",
-        "data"
-      ],
+      "required": ["type", "data"],
       "properties": {
         "type": {
-          "enum": [
-            "district",
-            "toponym",
-            "address"
-          ],
+          "enum": ["district", "toponym", "address"],
           "description": "Line or geometry discriminator, or position type, depending on the context. Recommended French equivalent for a CNIG-inspired standard: type. Conceptual CNIG mapping: BAN publication extension.",
           "x-i18n": {
             "fr": {
@@ -599,18 +562,10 @@
     "diffRecord": {
       "type": "object",
       "description": "A differential event line. Updated states are after then before.",
-      "required": [
-        "event",
-        "type",
-        "data"
-      ],
+      "required": ["event", "type", "data"],
       "properties": {
         "event": {
-          "enum": [
-            "created",
-            "updated",
-            "disabled"
-          ],
+          "enum": ["created", "updated", "disabled"],
           "description": "Consolidated event, created, updated or disabled, distinct from the status of the object. Recommended French equivalent for a CNIG-inspired standard: evenement. Conceptual CNIG mapping: BAN publication extension.",
           "x-i18n": {
             "fr": {
@@ -619,11 +574,7 @@
           }
         },
         "type": {
-          "enum": [
-            "district",
-            "toponym",
-            "address"
-          ],
+          "enum": ["district", "toponym", "address"],
           "description": "Line or geometry discriminator, or position type, depending on the context. Recommended French equivalent for a CNIG-inspired standard: type. Conceptual CNIG mapping: BAN publication extension.",
           "x-i18n": {
             "fr": {
