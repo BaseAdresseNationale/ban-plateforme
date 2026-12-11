@@ -3,6 +3,65 @@ info:
   title: Alertes BAN
   version: 1.0.0
 paths:
+  /api/alerts/communes/{cog}/status:
+    get:
+      summary: Lire les événements de révision récents d'une commune
+      parameters:
+        - name: cog
+          in: path
+          required: true
+          schema: { type: string, minLength: 5, maxLength: 5 }
+        - name: limit
+          in: query
+          description: Entier positif, 10 par défaut ; zéro conserve le défaut historique.
+          schema: { type: integer, minimum: 0, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: Historique communal
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      response:
+                        type: object
+                        required: [commune, revisions_recentes]
+                        properties:
+                          commune:
+                            type: object
+                            required: [code]
+                            properties:
+                              code: { type: string }
+                              nom: { type: string }
+                          revisions_recentes:
+                            type: array
+                            items: { $ref: "#/components/schemas/Revision" }
+        "400": { description: Code commune ou limite invalide }
+        "404": { description: Aucun événement de révision pour cette commune }
+        "500": { description: Service ou stockage indisponible }
+  /api/alerts/errors-summary:
+    get:
+      summary: Lire les dernières communes en erreur
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 500, default: 50 }
+      responses:
+        "200": { $ref: "#/components/responses/Summary" }
+        "400": { description: Limite invalide }
+        "500": { description: Service ou stockage indisponible }
+  /api/alerts/warnings-summary:
+    get:
+      summary: Lire les avertissements des révisions sélectionnées selon les règles historiques
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 1000, default: 50 }
+      responses:
+        "200": { $ref: "#/components/responses/Summary" }
+        "400": { description: Limite invalide }
+        "500": { description: Service ou stockage indisponible }
   /api/alerts/revisions:
     post:
       summary: Enregistrer un événement de révision BAL
@@ -33,12 +92,63 @@ paths:
       responses:
         "201":
           description: Événement enregistré ; enveloppe date/status/message/response, response contenant id, revisionId et status.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      response:
+                        type: object
+                        required: [id, revisionId, status]
+                        properties:
+                          id: { type: string, format: uuid }
+                          revisionId: { type: string }
+                          status: { type: string, enum: [success, error, warning, info] }
         "400": { description: Données ou clé de rejeu invalides }
         "401": { description: Jeton client absent ou invalide }
         "409": { description: Clé de rejeu réutilisée avec un contenu différent }
         "413": { description: Corps supérieur à 128 Kio }
         "500": { description: Service ou stockage indisponible }
 components:
+  schemas:
+    Envelope:
+      type: object
+      required: [date, status, message, response]
+      properties:
+        date: { type: string, format: date-time }
+        status: { type: string, enum: [success, error] }
+        message: { type: string }
+        response: { type: object }
+    Revision:
+      type: object
+      required: [revisionId, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        revisionId: { type: string }
+        cog: { type: string }
+        districtId: { type: [string, "null"], format: uuid }
+        districtName: { type: [string, "null"] }
+        status: { type: string, enum: [success, error, warning, info] }
+        message: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+  responses:
+    Summary:
+      description: Synthèse des événements, liste vide admise
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - properties:
+                  response:
+                    type: object
+                    required: [communes, total]
+                    properties:
+                      communes:
+                        type: array
+                        items: { $ref: "#/components/schemas/Revision" }
+                      total: { type: integer, minimum: 0 }
   securitySchemes:
     clientToken:
       type: apiKey

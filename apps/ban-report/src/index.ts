@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 
 import { createReportApp } from './app.js'
 import { reportConfiguration } from './config.js'
+import { createReportReader } from './reads.js'
 import { createEventRepository } from './repository.js'
 
 export async function startReportServer(environment = process.env) {
@@ -10,7 +11,11 @@ export async function startReportServer(environment = process.env) {
   if (environment !== process.env) throw new Error('Use an explicitly configured process')
   const database = (await import('@ban/prisma-client')).pool
   try {
-    const app = createReportApp(createEventRepository(database), config.token)
+    const app = createReportApp(
+      createEventRepository(database),
+      config.token,
+      createReportReader(database),
+    )
     const server = await new Promise<ReturnType<typeof app.listen>>((resolveServer, reject) => {
       const listening = app.listen(config.port, config.host, () => resolveServer(listening))
       listening.once('error', reject)

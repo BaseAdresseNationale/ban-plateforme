@@ -4,9 +4,11 @@ import express from 'express'
 import { authorized, validInternalToken } from './auth.js'
 import { EventConflict, InvalidEvent, parseEvent } from './event.js'
 import { envelope, legacyRevisionEvent } from './legacy.js'
+import { createReadRoutes } from './read-routes.js'
+import type { ReportReader } from './reads.js'
 import type { EventWriter } from './repository.js'
 
-export function createReportApp(writer: EventWriter, token: string) {
+export function createReportApp(writer: EventWriter, token: string, reader?: ReportReader) {
   if (!validInternalToken(token)) throw new Error('Invalid internal token configuration')
   const app = express()
   app.disable('x-powered-by')
@@ -58,6 +60,7 @@ export function createReportApp(writer: EventWriter, token: string) {
       }
     },
   )
+  if (reader) app.use('/internal/alerts', createReadRoutes(reader))
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status = error && typeof error === 'object' && 'status' in error ? error.status : 400
     response.status(status === 413 ? 413 : 400).json({ error: 'Invalid event body' })

@@ -7,7 +7,7 @@ const internalToken = 'fictional-internal-token-000000000000',
   clientToken = 'fictional-public-token-00000000000000'
 const publicToken = clientToken.padEnd(36, '0').slice(0, 36)
 const now = () => new Date('2026-01-01T00:00:00Z')
-function fixture(transport: typeof fetch) {
+function fixture(transport: typeof fetch, path = '/revisions') {
   const router = createAlertProxy({
     baseUrl: 'http://127.0.0.1:1',
     internalToken,
@@ -20,9 +20,7 @@ function fixture(transport: typeof fetch) {
       stack: { route?: { path: string; stack: { handle: RequestHandler }[] } }[]
     }
   ).stack
-  const handle = stack
-    .find((layer) => layer.route?.path === '/revisions')
-    ?.route?.stack.at(-1)?.handle
+  const handle = stack.find((layer) => layer.route?.path === path)?.route?.stack.at(-1)?.handle
   if (!handle) throw new Error('Route missing')
   return async (headers: Record<string, string>) => {
     const result = { status: 0, body: undefined as unknown }
@@ -39,6 +37,8 @@ function fixture(transport: typeof fetch) {
     await handle(
       {
         body: { revisionId: 'fictional', cog: '2A999', status: 'info' },
+        params: { cog: '2A999' },
+        query: {},
         get: (name: string) => headers[name.toLowerCase()],
       } as unknown as Request,
       response as unknown as Response,
@@ -62,10 +62,9 @@ it('uses an internal token distinct from the caller and forwards a stable retry 
     'idempotency-key': 'stable-key',
   })
   expect(result).toEqual({ status: 201, body: payload })
-  expect(transport.mock.calls[0][1]?.headers).toMatchObject({
-    authorization: `Token ${internalToken}`,
-    'idempotency-key': 'stable-key',
-  })
+  const headers = new Headers(transport.mock.calls[0][1]?.headers)
+  expect(headers.get('authorization')).toBe(`Token ${internalToken}`)
+  expect(headers.get('idempotency-key')).toBe('stable-key')
   expect(transport.mock.calls[0][1]?.redirect).toBe('error')
 })
 it('rejects unauthenticated callers before contacting any microservice', async () => {
@@ -93,4 +92,58 @@ it('refuses arbitrary destinations and unsafe configuration', () => {
     'http://127.0.0.1:1/path',
   ])
     expect(() => createAlertProxy({ baseUrl, internalToken, clientTokens: [] })).toThrow()
+})
+
+it('keeps public reads anonymous while authenticating the internal call', async () => {
+  const body = {
+    date: now().toISOString(),
+    status: 'success',
+    message: 'unused',
+    response: { communes: [], total: 0 },
+    private: 'never-forwarded',
+  }
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new globalThis.Response(JSON.stringify(body), { status: 200 }))
+  const result = await fixture(transport, '/errors-summary')({})
+  expect(result.status).toBe(200)
+  expect(result.body).toEqual({
+    date: now().toISOString(),
+    status: 'success',
+    message: 'Alertes récentes récupérées avec succès',
+    response: { communes: [], total: 0 },
+  })
+  expect(new Headers(transport.mock.calls[0][1]?.headers).get('authorization')).toBe(
+    `Token ${internalToken}`,
+  )
+  expect(String(transport.mock.calls[0][0])).toBe(
+    'http://127.0.0.1:1/internal/alerts/errors-summary',
+  )
+})
+
+it('does not expose malformed internal URLs in startup errors', () => {
+  try {
+    createAlertProxy({ baseUrl: 'http://[fictional-credential', internalToken, clientTokens: [] })
+  } catch (error) {
+    expect(String(error)).toBe('Error: Invalid report service URL')
+    expect(JSON.stringify(error)).not.toContain('fictional-credential')
+  }
+})
+
+it('refuses reuse of a public or another internal service credential', () => {
+  expect(() =>
+    createAlertProxy({
+      baseUrl: 'http://127.0.0.1:1',
+      internalToken: publicToken,
+      clientTokens: [publicToken],
+    }),
+  ).toThrow('distinct')
+  expect(() =>
+    createAlertProxy({
+      baseUrl: 'http://127.0.0.1:1',
+      internalToken,
+      clientTokens: [],
+      otherInternalTokens: [internalToken],
+    }),
+  ).toThrow('distinct')
 })

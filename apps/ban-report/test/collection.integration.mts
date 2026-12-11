@@ -20,6 +20,7 @@ import { createEventConsumer } from '../src/consumer.js'
 import { EventConflict } from '../src/event.js'
 import { publishConfirmed } from '../src/publication.js'
 import { createReportRabbitConfig } from '../src/rabbitmq.config.js'
+import { createReportReader } from '../src/reads.js'
 import { createEventRepository } from '../src/repository.js'
 
 if (process.env.RUN_BAN_REPORT_INTEGRATION_TESTS !== '1')
@@ -165,7 +166,7 @@ try {
     'PASS PostgreSQL: atomic replay, conflict and operational event without fake revision',
   )
 
-  const reportUrl = await listen(createReportApp(writer, token))
+  const reportUrl = await listen(createReportApp(writer, token, createReportReader(db)))
   const publicApp = express()
   publicApp.use(
     '/api/alerts',
@@ -216,6 +217,19 @@ try {
     (await db.query('SELECT count(*)::int AS count FROM ban.revisions')).rows[0].count,
     1,
   )
+  const statusResponse = await fetch(`${publicUrl}/api/alerts/communes/2A999/status`)
+  assert.equal(statusResponse.status, 200)
+  const summary = (await statusResponse.json()) as {
+    response: { revisions_recentes: { id: string }[] }
+  }
+  assert.equal(summary.response.revisions_recentes[0].id, stored.response.id)
+  assert.equal((await fetch(`${publicUrl}/api/alerts/communes/2B999/status`)).status, 404)
+  assert.equal((await fetch(`${publicUrl}/api/alerts/errors-summary?limit=-1`)).status, 400)
+  assert.equal((await fetch(`${publicUrl}/api/alerts/errors-summary?limit=501`)).status, 400)
+  const warningResponse = await fetch(`${publicUrl}/api/alerts/warnings-summary`)
+  assert.equal(warningResponse.status, 200)
+  const warning = (await warningResponse.json()) as { response: { total: number } }
+  assert.equal(warning.response.total, 1)
   console.info(
     'PASS HTTP: public facade, separate internal token, refusal and stable receipt on replay',
   )

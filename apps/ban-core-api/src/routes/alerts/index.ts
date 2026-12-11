@@ -7,12 +7,18 @@ export interface AlertProxyOptions {
   baseUrl: string
   internalToken: string
   clientTokens: readonly string[]
+  otherInternalTokens?: readonly string[]
   fetch?: typeof globalThis.fetch
   now?: () => Date
 }
 
 export function createAlertProxy(options: AlertProxyOptions) {
-  const base = new URL(options.baseUrl)
+  let base: URL
+  try {
+    base = new URL(options.baseUrl)
+  } catch {
+    throw new Error('Invalid report service URL')
+  }
   if (
     !['http:', 'https:'].includes(base.protocol) ||
     base.username ||
@@ -26,6 +32,11 @@ export function createAlertProxy(options: AlertProxyOptions) {
     throw new Error('Invalid report service token')
   if (options.clientTokens.some((token) => !/^[^\s]{36}$/.test(token)))
     throw new Error('Invalid client token configuration')
+  if (
+    options.clientTokens.includes(options.internalToken) ||
+    options.otherInternalTokens?.includes(options.internalToken)
+  )
+    throw new Error('Internal service tokens must be distinct from other credentials')
   const transport = options.fetch ?? globalThis.fetch
   const now = options.now ?? (() => new Date())
   const router = express.Router()
@@ -35,6 +46,42 @@ export function createAlertProxy(options: AlertProxyOptions) {
     message,
     response: {},
   })
+  const internalRequest = async (path: string, init: RequestInit, maximum: number) => {
+    const headers = new Headers(init.headers)
+    headers.set('authorization', `Token ${options.internalToken}`)
+    const result = await transport(new URL(path, base), {
+      ...init,
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(5_000),
+    })
+    const chunks: Uint8Array[] = []
+    let total = 0
+    if (!result.body) throw new Error('Empty report response')
+    const reader = result.body.getReader()
+    try {
+      for (;;) {
+        const item = await reader.read()
+        if (item.done) break
+        total += item.value.byteLength
+        if (total > maximum) throw new Error('Report response too large')
+        chunks.push(item.value)
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
+    const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('response' in body) ||
+      !('date' in body) ||
+      typeof body.date !== 'string' ||
+      !Number.isFinite(Date.parse(body.date))
+    )
+      throw new Error('Invalid report response')
+    return { status: result.status, body }
+  }
 
   router.post(
     '/revisions',
@@ -58,43 +105,21 @@ export function createAlertProxy(options: AlertProxyOptions) {
         return
       }
       try {
-        const result = await transport(new URL('/internal/alerts/revisions', base), {
-          method: 'POST',
-          headers: {
-            authorization: `Token ${options.internalToken}`,
-            'content-type': 'application/json',
-            'idempotency-key': key ?? randomUUID(),
+        const result = await internalRequest(
+          '/internal/alerts/revisions',
+          {
+            method: 'POST',
+            headers: {
+              authorization: `Token ${options.internalToken}`,
+              'content-type': 'application/json',
+              'idempotency-key': key ?? randomUUID(),
+            },
+            body: JSON.stringify(request.body),
           },
-          body: JSON.stringify(request.body),
-          redirect: 'error',
-          signal: AbortSignal.timeout(5_000),
-        })
-        const chunks: Uint8Array[] = []
-        let total = 0
-        if (!result.body) throw new Error('Empty report response')
-        const reader = result.body.getReader()
-        try {
-          for (;;) {
-            const item = await reader.read()
-            if (item.done) break
-            total += item.value.byteLength
-            if (total > 128 * 1024) throw new Error('Report response too large')
-            chunks.push(item.value)
-          }
-        } finally {
-          await reader.cancel().catch(() => {})
-        }
-        if (![201, 400, 409, 500].includes(result.status)) throw new Error('Report unavailable')
-        const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-        if (
-          !body ||
-          typeof body !== 'object' ||
-          !('response' in body) ||
-          !('date' in body) ||
-          typeof body.date !== 'string' ||
-          !Number.isFinite(Date.parse(body.date))
+          128 * 1024,
         )
-          throw new Error('Invalid report response')
+        if (![201, 400, 409, 500].includes(result.status)) throw new Error('Report unavailable')
+        const body = result.body
         if (result.status === 201) {
           const receipt = body.response
           if (
@@ -132,6 +157,59 @@ export function createAlertProxy(options: AlertProxyOptions) {
       }
     },
   )
+  for (const [path, success] of [
+    ['/communes/:cog/status', 'Statut commune récupéré avec succès'],
+    ['/errors-summary', 'Alertes récentes récupérées avec succès'],
+    ['/warnings-summary', 'Alertes récentes récupérées avec succès'],
+  ] as const) {
+    router.get(path, async (request, response) => {
+      if (request.query.limit !== undefined && typeof request.query.limit !== 'string') {
+        response.status(400).json(failure(400, 'Données invalides'))
+        return
+      }
+      const target = new URL(
+        `/internal/alerts${path.replace(':cog', encodeURIComponent('cog' in request.params ? request.params.cog : ''))}`,
+        base,
+      )
+      if (request.query.limit !== undefined) target.searchParams.set('limit', request.query.limit)
+      try {
+        const result = await internalRequest(
+          target.pathname + target.search,
+          { method: 'GET' },
+          32 * 1024 * 1024,
+        )
+        if (![200, 400, 404, 500].includes(result.status)) throw new Error('Report unavailable')
+        const payload = result.body.response
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+          throw new Error('Invalid report data')
+        const message =
+          result.status === 200
+            ? success
+            : result.status === 404
+              ? 'Commune non trouvée'
+              : result.status === 400 &&
+                  'message' in result.body &&
+                  typeof result.body.message === 'string' &&
+                  (result.body.message === 'Code commune invalide (5 chiffres requis)' ||
+                    /^Limite maximum : \d+ (?:révisions|résultats)$/.test(result.body.message) ||
+                    /^Limite invalide \(1 à \d+ (?:révisions|résultats)\)$/.test(
+                      result.body.message,
+                    ))
+                ? result.body.message
+                : result.status === 400
+                  ? 'Données invalides'
+                  : 'Erreur interne du serveur'
+        response.status(result.status).json({
+          date: result.body.date,
+          status: result.status === 200 ? 'success' : 'error',
+          message,
+          response: result.status === 200 ? payload : {},
+        })
+      } catch {
+        response.status(500).json(failure(500, 'Erreur interne du serveur'))
+      }
+    })
+  }
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status =
       error && typeof error === 'object' && 'status' in error && error.status === 413 ? 413 : 400
