@@ -9,7 +9,11 @@ describe('district OpenAPI', () => {
       readFile(new URL('./openapi.yaml', import.meta.url), 'utf8'),
       readFile(new URL('../../index.ts', import.meta.url), 'utf8'),
     ])
-    for (const path of ['/api/district/{districtID}', '/api/district/cog/{cog}']) {
+    for (const path of [
+      '/api/district/{districtID}',
+      '/api/district/cog/{cog}',
+      '/api/district/count/{districtID}',
+    ]) {
       expect(root).toContain(`  ${path}:`)
       expect(contract).toContain(`  ${path}:`)
     }
@@ -21,6 +25,9 @@ describe('district OpenAPI', () => {
     expect(contract).toContain('communes inactives')
     expect(contract).toContain('mainCog')
     expect(contract).toContain('lastRecordDate:')
+    expect(contract).toContain('DistrictCounts:')
+    expect(contract).toContain('commonToponymCount:')
+    expect(contract).toContain('addressCount:')
     expect(contract).toMatch(/(['"])404\1:/)
     expect(contract).toMatch(/(['"])500\1:/)
   })

@@ -18,6 +18,9 @@ Une recherche COG sans résultat répond 404. Les query sont ignorées.
 
 Aucune authentification n’est ajoutée à ces handlers de lecture. Les protections
 d’infrastructure éventuelles doivent être conservées au déploiement.
+Le comptage inclut seulement les adresses et toponymes actifs, même si leur commune
+est inactive. Une commune existante vide retourne deux nombres zéro ; une commune
+inconnue retourne 404. Existence et compteurs sont lus dans une même instruction SQL.
 Aucune écriture de commune, configuration, certification ou donnée historique.
 
 ## Recette humaine sans services métier
@@ -44,7 +47,10 @@ const repository = {
     if (id === 'invalid-uuid') throw new Error('Erreur fictive de repository')
     return id === commune.id ? commune : undefined
   },
-  findByCog: async cog => cog === '96001' ? [commune] : []
+  findByCog: async cog => cog === '96001' ? [commune] : [],
+  findCounts: async id => id === commune.id
+    ? { districtID: id, commonToponymCount: 2, addressCount: 3 }
+    : undefined
 }
 const app = express()
 app.use('/api/district', createDistrictReadRouter(repository))
@@ -65,6 +71,8 @@ export DISTRICT_REVIEW_URL='http://127.0.0.1:PORT_AFFICHE'
 curl --include "$DISTRICT_REVIEW_URL/api/district/00000000-0000-4000-8000-000000096001"
 # Recherche par code de commune
 curl --include "$DISTRICT_REVIEW_URL/api/district/cog/96001"
+# Comptage fictif des objets actifs
+curl --include "$DISTRICT_REVIEW_URL/api/district/count/00000000-0000-4000-8000-000000096001"
 # Refus d’un identifiant absent
 curl --include "$DISTRICT_REVIEW_URL/api/district/00000000-0000-4000-8000-000000096002"
 # Simulation d’un refus de type par le repository fictif
@@ -72,7 +80,8 @@ curl --include "$DISTRICT_REVIEW_URL/api/district/invalid-uuid"
 ```
 
 Attendre 200 avec une enveloppe `date/status/message/response` : objet pour l’UUID,
-tableau pour le COG, `isActive=false` conservé. Le dernier appel répond 404 avec
+tableau pour le COG, `isActive=false` conservé. Le comptage répond 200 avec les nombres fictifs `commonToponymCount=2` et
+`addressCount=3`. L’identifiant absent répond 404 avec
 `Request ID unknown` et un objet `response` vide. Un UUID mal formé répond 500
 avec `Internal server error`, sans information SQL.
 Arrêter uniquement le processus de A avec `Ctrl+C` ; aucune ressource à supprimer.

@@ -54,5 +54,17 @@ export function createDistrictReadHandlers(
         respond(res, 500, 'Internal server error')
       }
     },
+    async counts(req: DistrictRequest, res: DistrictResponse) {
+      const id = req.params.districtID
+      if (!id) return respond(res, 400, 'Wrong request format')
+      if (typeof id !== 'string') return respond(res, 500, 'Internal server error')
+      try {
+        const counts = await repository.findCounts(id)
+        if (!counts) return respond(res, 404, 'Request ID unknown')
+        respond(res, 200, 'District counts successfully retrieved', counts)
+      } catch {
+        respond(res, 500, 'Internal server error')
+      }
+    },
   }
 }

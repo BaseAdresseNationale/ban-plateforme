@@ -68,8 +68,46 @@ paths:
           $ref: "#/components/responses/Unknown"
         "500":
           $ref: "#/components/responses/Failure"
+  /api/district/count/{districtID}:
+    get:
+      summary: Compter les adresses et toponymes actifs d’une commune
+      description: |
+        La commune doit exister mais peut être inactive. Les deux compteurs portent
+        exclusivement sur les objets enfants actifs. Une commune vide retourne deux zéros.
+        Aucun jeton requis par ce handler. Les paramètres query sont ignorés.
+      tags: [Communes]
+      security: []
+      parameters:
+        - name: districtID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Compteurs disponibles.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      response:
+                        $ref: "#/components/schemas/DistrictCounts"
+        "404":
+          $ref: "#/components/responses/Unknown"
+        "500":
+          $ref: "#/components/responses/Failure"
 components:
   schemas:
+    DistrictCounts:
+      type: object
+      additionalProperties: false
+      required: [districtID, commonToponymCount, addressCount]
+      properties:
+        districtID: { type: string, format: uuid }
+        commonToponymCount: { type: integer, minimum: 0 }
+        addressCount: { type: integer, minimum: 0 }
     Envelope:
       type: object
       required: [date, status, message, response]
