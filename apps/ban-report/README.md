@@ -180,3 +180,12 @@ curl -i -X DELETE "$API/api/alerts/subscription/$ID" -H "Authorization: Token $U
 Entrée dans A arrête les serveurs et retire les seuls conteneurs créés après
 vérification d'identité. L'état réellement vérifié de la recette est indiqué dans
 la description de livraison ; une suite verte ne remplace pas la manipulation humaine.
+
+
+## Statuts croisés des communes
+
+Les deux [lectures HTTP](../ban-core-api/src/routes/alerts/openapi.yaml) de
+`statuts-communes` comparent l'historique PostgreSQL, la révision courante du Dépôt
+et la **version réellement publiée** de la commune dans MongoDB. Aucun calcul
+n'est déduit d'un événement `success` ou de la seule écriture PostgreSQL.
+Leur contrat et leur recette sont détaillés [ici](docs/commune-status.md).

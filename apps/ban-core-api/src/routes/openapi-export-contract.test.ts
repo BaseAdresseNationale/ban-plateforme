@@ -2,13 +2,12 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 
 // Fixtures et preparation
 // -----------------------
-// Le projet ne depend pas encore d'un parseur OpenAPI/YAML. Ce test reste donc
-// volontairement textuel : il verrouille les routes et schemas critiques sans
-// ajouter de dependance uniquement pour ce controle. Les délimiteurs de chaînes
-// YAML ne font pas partie du contrat.
+// Les exports verrouillent leurs invariants critiques sans dupliquer les handlers.
+// Le contrat des statuts résout les références locales et vérifie les objets YAML.
 const rootDir = path.resolve(import.meta.dirname, '../..')
 const openApiPath = path.join(rootDir, 'openapi.yaml')
 const apiIndexPath = path.join(rootDir, 'src/index.ts')
@@ -86,4 +85,44 @@ describe('OpenAPI export contract', () => {
       expect(openApi).toContain(property)
     }
   })
+})
+
+// Contrat transversal : le chemin public agrège les deux opérations du fragment.
+it('exposes commune statuses through the root OpenAPI with valid response objects', async () => {
+  const object = (value: unknown): Record<string, unknown> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Expected YAML object')
+    return value as Record<string, unknown>
+  }
+  const root = object(parse(await readFile(openApiPath, 'utf8')))
+  const route = object(object(root.paths)['/api/alerts/statuts-communes'])
+  expect(Object.keys(route)).toEqual(['$ref'])
+  expect(route.$ref).toBe('./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1statuts-communes')
+  if (typeof route.$ref !== 'string') throw new Error('Missing local reference')
+  const [file, pointer] = route.$ref.split('#')
+  const fragment = object(parse(await readFile(path.resolve(rootDir, file), 'utf8')))
+  let value: unknown = fragment
+  for (const token of pointer.slice(1).split('/'))
+    value = object(value)[token.replaceAll('~1', '/').replaceAll('~0', '~')]
+  const operations = object(value)
+  expect(Object.keys(operations).sort()).toEqual(['get', 'post'])
+  for (const method of ['get', 'post']) {
+    const operation = object(operations[method])
+    const responses = object(operation.responses)
+    expect(Object.keys(responses).sort()).toEqual(
+      method === 'get' ? ['200', '400', '500'] : ['200', '400', '413', '500'],
+    )
+    for (const [status, response] of Object.entries(responses)) {
+      const schema = object(response)
+      // Une virgule non quotée dans un flow mapping crée des clés parasites.
+      expect(Object.keys(schema)).toEqual(status === '200' ? ['$ref'] : ['description'])
+      if (status === '200') {
+        expect(schema.$ref).toBe('#/components/responses/Statuses')
+        expect(object(object(fragment.components).responses).Statuses).toBeDefined()
+      } else expect(schema.description).toEqual(expect.any(String))
+    }
+    expect(object(responses['500']).description).toBe(
+      'Stockage, Dépôt ou publication indisponible, ambiguë ou de format incompatible',
+    )
+  }
 })
