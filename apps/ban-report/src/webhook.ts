@@ -7,7 +7,7 @@ import { UnsafeDestination } from './destinations.js'
 import type { ReportEvent } from './event.js'
 
 export function webhookPayload(event: ReportEvent) {
-  let message = event.message ?? ''
+  let message = event.message ?? (event.revisionId ? 'null' : '')
   try {
     message = `\`\`\`json\n${JSON.stringify(JSON.parse(message), null, 2)}\n\`\`\``
   } catch {
@@ -18,7 +18,7 @@ export function webhookPayload(event: ReportEvent) {
     text: [
       ...(event.cog ? [`- **COG:** ${event.cog}`] : []),
       ...(event.districtName || event.revisionId
-        ? [`- **Commune:** ${event.districtName ?? 'N/A'}`]
+        ? [`- **Commune:** ${event.districtName || 'N/A'}`]
         : []),
       `- **Status:** ${event.severity.toUpperCase()}`,
       ...(event.revisionId ? [`- **Revision:** ${event.revisionId}`] : []),

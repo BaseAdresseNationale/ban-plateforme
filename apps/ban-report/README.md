@@ -92,7 +92,8 @@ résolues doivent appartenir à son ensemble, à l'admission et à chaque tentat
 - Chaque tentative revalide le DNS et épingle l'IP, en conservant Host/SNI et TLS.
   Aucune redirection ni authentification interne transmise. DNS 3 s, requête 10 s,
   corps sortant 128 Kio, en-têtes entrants 16 Kio et réponse 64 Kio.
-- Format webhook `{text}`, sans faux identifiant BAL. `Idempotency-Key` du webhook
+- Format webhook `{text}`, sans faux identifiant BAL ; replis historiques conservés
+  pour les révisions sans message ou nom de commune. `Idempotency-Key` du webhook
   contient l'UUID du job. Une réponse perdue peut entraîner un second appel :
   aucune garantie « exactement une fois ». Pas de rétention automatique.
 
