@@ -1,23 +1,27 @@
+import { randomUUID } from 'node:crypto'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import rascal, { type BrokerAsPromised } from 'rascal'
+
 import express from 'express'
 import multer from 'multer'
+import rascal, { type BrokerAsPromised } from 'rascal'
 
 import type { BalRow } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
 import { parseBalForBan } from './parseBalForBan.js'
-import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
-
+import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import dataRoutes from './routes/data/index.js'
+import { createDistrictReadRouter } from './routes/district/index.js'
+import { createDistrictReadRepository } from './routes/district/repository.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
 const app = express()
 const port = process.env.PORT || 3000
+// Les imports historiques ont déjà chargé la configuration et le pool partagé.
+const { pgPool } = await import('@ban/api')
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
@@ -35,6 +39,7 @@ app.get('/', (_req, res) => {
 })
 
 app.use('/api/data', dataRoutes)
+app.use('/api/district', createDistrictReadRouter(createDistrictReadRepository(pgPool)))
 app.use('/api/reports', reportRoutes)
 
 // -------------------------

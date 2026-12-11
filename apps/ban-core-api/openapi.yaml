@@ -4,6 +4,12 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/district/{districtID}:
+    $ref: "./src/routes/district/openapi.yaml#/paths/~1api~1district~1{districtID}"
+  /api/district/cog/{cog}:
+    $ref: "./src/routes/district/openapi.yaml#/paths/~1api~1district~1cog~1{cog}"
+  /api/district/count/{districtID}:
+    $ref: "./src/routes/district/openapi.yaml#/paths/~1api~1district~1count~1{districtID}"
   /api/data/full/{dep}:
     get:
       summary: Demander un export FULL asynchrone

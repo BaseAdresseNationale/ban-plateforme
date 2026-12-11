@@ -2,6 +2,9 @@
 
 Service API minimaliste pour envoyer des fichiers BAL dans RabbitMQ.
 
+Les lectures de communes disposent d’un [guide de recette isolée](docs/district/README.md)
+et d’un [contrat OpenAPI dédié](src/routes/district/openapi.yaml).
+
 ## Endpoints
 
 - `POST /upload-bal`  
