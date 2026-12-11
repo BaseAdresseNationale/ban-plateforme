@@ -48,7 +48,7 @@ export const exceptionResponse = (
 })
 
 export function createExceptionApi(
-  repository: ExceptionReadRepository & Partial<Pick<ExceptionRepository, 'add'>>,
+  repository: ExceptionReadRepository & Partial<Pick<ExceptionRepository, 'add' | 'remove'>>,
   token: string,
   now: () => Date = () => new Date(),
 ) {
@@ -59,6 +59,16 @@ export function createExceptionApi(
     }
     try {
       const path = request.pathname.replace(/\/$/, '')
+      if (request.method === 'DELETE' && path === exceptionInternalPath && repository.remove) {
+        const result = await repository.remove(request.body)
+        const message =
+          `${result.deletedCount} COG(s) successfully removed` +
+          (result.notFound > 0 ? `, ${result.notFound} not found` : '') +
+          (result.duplicatesInRequest > 0
+            ? `, ${result.duplicatesInRequest} duplicates in request`
+            : '')
+        return exceptionResponse(200, message, result, now)
+      }
       if (request.method === 'POST' && path === exceptionInternalPath && repository.add) {
         const result = await repository.add(request.body)
         const message =

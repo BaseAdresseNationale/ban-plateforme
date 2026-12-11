@@ -6,6 +6,7 @@ import {
   exceptionHasQuery,
   exceptionListQuery,
   exceptionLockQuery,
+  exceptionRemoveQuery,
   insertExceptionEventQuery,
   parseExceptionCog,
   parseExceptionCogs,
@@ -104,5 +105,40 @@ describe('communal transfer exception registry', () => {
     await expect(repository.add(['96001'])).rejects.toThrow('synthetic event failure')
     expect(query).toHaveBeenLastCalledWith('ROLLBACK')
     expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('removes only present codes and uses the same transaction/outbox guarantees', async () => {
+    const query = vi.fn(async (sql: string) => ({
+      rows: sql === exceptionRemoveQuery ? [{ cog: '96001' }] : [],
+    }))
+    const release = vi.fn()
+    const repository = createExceptionRepository({
+      query,
+      connect: vi.fn().mockResolvedValue({ query, release }),
+    })
+    expect(await repository.remove(['96001', '96002', '96001'])).toEqual({
+      deletedCount: 1,
+      notFound: 1,
+      duplicatesInRequest: 1,
+    })
+    expect(query).toHaveBeenCalledWith(exceptionRemoveQuery, [['96001', '96002']])
+    const call = query.mock.calls.find(([sql]) => sql === insertExceptionEventQuery)
+    expect(call).toBeDefined()
+    expect(query).toHaveBeenLastCalledWith('COMMIT')
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('does not notify a missing-code removal and rejects invalid input', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] })
+    const connect = vi.fn().mockResolvedValue({ query, release: vi.fn() })
+    const repository = createExceptionRepository({ query, connect })
+    await expect(repository.remove([])).rejects.toThrow()
+    expect(connect).not.toHaveBeenCalled()
+    expect(await repository.remove(['96001', '96001'])).toEqual({
+      deletedCount: 0,
+      notFound: 1,
+      duplicatesInRequest: 1,
+    })
+    expect(query).not.toHaveBeenCalledWith(insertExceptionEventQuery, expect.anything())
   })
 })

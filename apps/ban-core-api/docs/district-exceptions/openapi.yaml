@@ -4,6 +4,50 @@ info:
   version: 1.0.0
 paths:
   /api/district/authorized/cogs:
+    delete:
+      summary: Retirer des exceptions de transfert d’identifiants
+      description: Jeton client historique requis. Mêmes bornes que l’ajout ; aucun événement pour un code absent.
+      security:
+        - LegacyMachineToken: []
+      requestBody:
+        $ref: "#/paths/~1api~1district~1authorized~1cogs/post/requestBody"
+      responses:
+        "200":
+          description: Enveloppe date/status/message/response ; compteurs deletedCount, notFound, duplicatesInRequest.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, status, message, response]
+                properties:
+                  date:
+                    type: string
+                    format: date-time
+                  status:
+                    const: success
+                  message:
+                    type: string
+                  response:
+                    type: object
+                    required: [deletedCount, notFound, duplicatesInRequest]
+                    properties:
+                      deletedCount:
+                        type: integer
+                        minimum: 0
+                      notFound:
+                        type: integer
+                        minimum: 0
+                      duplicatesInRequest:
+                        type: integer
+                        minimum: 0
+        "400":
+          description: JSON, liste ou COG invalide ; aucune modification.
+        "401":
+          description: Jeton client absent ou invalide.
+        "413":
+          description: Corps supérieur à 64 Kio.
+        "500":
+          description: Erreur générique du service administratif ou du transport interne.
     post:
       summary: Ajouter des exceptions de transfert d’identifiants
       description: Jeton client historique requis, distinct du secret interne. Corps JSON limité à 64 Kio, au maximum 1000 codes. Une réponse ne garantit pas la livraison de sa notification.

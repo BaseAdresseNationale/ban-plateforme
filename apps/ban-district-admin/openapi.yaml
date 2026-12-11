@@ -6,6 +6,22 @@ security:
   - ServiceToken: []
 paths:
   /internal/district/authorized/cogs:
+    delete:
+      summary: Retirer des exceptions et enregistrer leurs notifications dans la même transaction
+      description: Mêmes bornes et validation que l’ajout ; les codes absents ne sont pas un échec.
+      requestBody:
+        $ref: "#/paths/~1internal~1district~1authorized~1cogs/post/requestBody"
+      responses:
+        "200":
+          description: Enveloppe date/status/message/response ; compteurs deletedCount, notFound, duplicatesInRequest.
+        "400":
+          description: JSON, liste ou COG invalide ; aucune modification.
+        "401":
+          description: Jeton interne absent ou invalide.
+        "413":
+          description: Corps supérieur à 64 Kio.
+        "500":
+          description: Échec transactionnel générique ; aucun détail SQL.
     post:
       summary: Ajouter des exceptions et enregistrer leurs notifications dans la même transaction
       description: Liste non vide de 1000 codes maximum, corps JSON limité à 64 Kio.

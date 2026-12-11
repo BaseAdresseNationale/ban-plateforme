@@ -9,7 +9,8 @@ Le diffuseur possède la file de collecte et son binding ; aucun consommateur ro
 signifie conservation de l’outbox, pas succès de notification.
 
 Contrat JSON : `schemaVersion:1`, `eventId` persistant, `producer:"ban-district-admin"`,
-`type:"district.exception.added"`, `occurredAt` UTC, `severity:"info"`, `cog`, `message`.
+`type:"district.exception.added"` ou `"district.exception.removed"`, `occurredAt` UTC,
+`severity:"info"`, `cog`, `message`.
 Une notification correspond à un COG réellement changé, sans identifiant de révision BAL.
 Le consommateur déduplique `(producer,eventId)` et refuse un autre contenu sous la même clé.
 La publication est persistante, mandatory et confirmée ; sa confirmation ne vaut pas
