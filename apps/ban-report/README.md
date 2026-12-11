@@ -18,7 +18,7 @@ La génération Prisma ne se connecte pas à la base.
 ```bash
 # Installation figée et construction des dépendances
 pnpm install --frozen-lockfile
-pnpm db:generate
+pnpm --filter @ban/prisma-client exec prisma generate --config tests/prisma.config.ts
 pnpm build:packages
 pnpm --filter @ban/ban-report build
 # Démarrage HTTP interne sur loopback et port libre, URL affichée
