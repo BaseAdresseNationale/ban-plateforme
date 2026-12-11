@@ -35,7 +35,8 @@ Every property defined in the schemas, including repetitions and properties usin
 | `data` | `donnees` |
 | `event` | `evenement` |
 | `id` | `idCommune`, `idOdonyme` or `idAdresse`, depending on the entity |
-| `labels` | `libelles` |
+| `label` | `libelle` |
+| `alternativeLabels` | `libellesAlternatifs` |
 | `value` | `valeur` |
 | `isoCode` | `codeIso` |
 | `status` | `statut` |
@@ -51,7 +52,7 @@ Every property defined in the schemas, including repetitions and properties usin
 | `historicalDistrictID` | `idCommuneHistorique` |
 | `historicalInseeCode` | `codeINSEECommuneHistorique` |
 | `districtID` | `idCommune` |
-| `geometry` | `geometrie` |
+| `coordinates` | `coordonnees` |
 | `coordinates` | `coordonnees` |
 | `mainToponymID` | `idOdonyme` |
 | `secondaryToponymIDs` | `idsOdonymesComplementaires` |

@@ -6,9 +6,9 @@ Ce prototype utilise **json-schema-static-docs 0.28.1**, **marked** pour l’ape
 
 | Schéma | Modèle BAN | Modèle natif de la bibliothèque |
 | --- | --- | --- |
-| FULL | [Référence adaptée](ban-standard-full-v0.4.schema.html) | [Rendu natif FULL](native/ban-standard-full-v0.4.schema.html) |
-| DIFF | [Référence adaptée](ban-standard-diff-v0.4.schema.html) | [Rendu natif DIFF](native/ban-standard-diff-v0.4.schema.html) |
-| Définitions partagées | [Référence adaptée](ban-standard-definitions-v0.4.schema.html) | [Rendu natif des définitions](native/ban-standard-definitions-v0.4.schema.html) |
+| FULL | [Référence adaptée](ban-standard-full-v0.5.schema.html) | [Rendu natif FULL](native/ban-standard-full-v0.5.schema.html) |
+| DIFF | [Référence adaptée](ban-standard-diff-v0.5.schema.html) | [Rendu natif DIFF](native/ban-standard-diff-v0.5.schema.html) |
+| Définitions partagées | [Référence adaptée](ban-standard-definitions-v0.5.schema.html) | [Rendu natif des définitions](native/ban-standard-definitions-v0.5.schema.html) |
 
 Le rendu natif est conservé sans correction documentaire, dans la langue source (anglais). Les deux rendus sont convertis en HTML et habillés par la même interface.
 

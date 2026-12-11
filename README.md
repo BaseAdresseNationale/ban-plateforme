@@ -598,7 +598,7 @@ et l’[OpenAPI](apps/ban-core-api/openapi.yaml).
 
 ### Exports de propositions
 
-Les exports dédiés utilisent le format NDJSON `ban-change-reports` version 1.0.
+Les exports dédiés utilisent le format NDJSON `ban-change-reports` version 0.5.
 Leur FULL décrit les propositions courantes ; leur DIFF décrit les écarts proposés
 face aux objets BAN actifs. **Ce DIFF n’est pas une fenêtre temporelle** et ne
 doit pas être confondu avec le DIFF des objets BAN.
@@ -690,8 +690,8 @@ L’acceptation initiale de la demande ne prouve pas que le fichier a été prod
 RustFS et crée le bucket configuré, `ban-exports` par défaut. Les paramètres et
 exemples complets sont dans le [guide de l’exporter](apps/ban-core-exporter/README.md)
 et le [contrat HTTP](apps/ban-core-api/openapi.yaml).
-Le contrat NDJSON BAN v0.4 et ses outils sont dans
-[les spécifications d’export](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md).
+Le contrat NDJSON BAN v0.5 et ses outils sont dans
+[les spécifications d’export](apps/ban-core-exporter/specifications/ban-diff/v0.5/README.md).
 
 ## Base PostgreSQL et migrations
 
@@ -823,7 +823,7 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Exchanges, queues et routing keys | [RABBITMQ.md](./RABBITMQ.md) |
 | Contrats HTTP | [OpenAPI de ban-core-api](apps/ban-core-api/openapi.yaml) |
 | Exports BAN FULL/DIFF et stockage | [Guide de l’exporter](apps/ban-core-exporter/README.md) |
-| Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
+| Contrat NDJSON et validation | [Spécifications BAN v0.5](apps/ban-core-exporter/specifications/ban-diff/v0.5/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Modèle des signalements | [Présentation et contrats](apps/ban-core-api/docs/change-reports/README.md) |

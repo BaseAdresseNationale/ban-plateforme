@@ -20,6 +20,17 @@ const address = {
 const toponym = { ...address, labels: [{ isoCode: 'fra', value: 'Rue des Lilas' }], geometry: null }
 
 describe('ban-standard business serialization', () => {
+  it('does not expose object identifiers in conversion errors', () => {
+    try {
+      toBanStandardEntity({ type: 'district' }, { id, labels: [] })
+      expect.fail('Expected a missing-label error')
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error)
+      expect((error as Error).message).toBe('No populated label for district')
+      expect((error as Error).message).not.toContain(id)
+    }
+  })
+
   it.each(['district', 'toponym', 'address'] as const)(
     'uses the envelope INSEE fallback for %s',
     (type) => {
@@ -71,7 +82,10 @@ describe('ban-standard business serialization', () => {
     ]
     const entity = { ...address, labels }
     const before = structuredClone(entity)
-    expect(toBanStandardEntity(header, entity).labels).toEqual([labels[1], labels[3]])
+    expect(toBanStandardEntity(header, entity)).toMatchObject({
+      label: labels[1],
+      alternativeLabels: [labels[3]],
+    })
     expect(entity).toEqual(before)
   })
   it.each(
@@ -84,7 +98,10 @@ describe('ban-standard business serialization', () => {
       [{ isoCode: 'fra' }],
     ].map((labels) => ({ labels })),
   )('keeps an address without populated labels ($labels)', ({ labels }) => {
-    expect(toBanStandardEntity(header, { ...address, labels }).labels).toEqual([])
+    expect(toBanStandardEntity(header, { ...address, labels })).toMatchObject({
+      label: null,
+      alternativeLabels: [],
+    })
   })
   it.each(['district', 'toponym'] as const)(
     'still rejects missing populated labels on %s',
@@ -101,7 +118,7 @@ describe('ban-standard business serialization', () => {
       { ...header, type: 'toponym', data: input },
       banStandardFormatters,
     )
-    expect(row).toMatchObject({ type: 'toponym', data: { id, geometry: null } })
+    expect(row).toMatchObject({ type: 'toponym', data: { id, coordinates: null } })
     expect(input).toEqual(toponym)
   })
   it.each(['created', 'disabled', 'updated'] as const)(
@@ -113,14 +130,14 @@ describe('ban-standard business serialization', () => {
         banStandardFormatters,
       )
       expect(row?.data).toHaveLength(event === 'updated' ? 2 : 1)
-      expect(row?.data.every((state) => state?.geometry === null)).toBe(true)
+      expect(row?.data.every((state) => state?.coordinates === null)).toBe(true)
     },
   )
   it('preserves an explicitly populated Point without changing coordinates', () => {
     const geometry = { type: 'Point', coordinates: [2.35, 48.85] }
     expect(
-      toBanStandardEntity({ ...header, type: 'toponym' }, { ...toponym, geometry }).geometry,
-    ).toEqual(geometry)
+      toBanStandardEntity({ ...header, type: 'toponym' }, { ...toponym, geometry }).coordinates,
+    ).toEqual([{ system: 'EPSG:4326', systemName: 'WGS84', x: 2.35, y: 48.85 }])
   })
 
   it('preserves disabled normalized status, but prioritizes explicit database activity', () => {

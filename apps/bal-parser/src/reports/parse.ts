@@ -374,7 +374,7 @@ const parseJson = (payload: string, ndjson: boolean): ParseResult => {
     const last = entries.at(-1)?.value as { meta?: Record<string, unknown> } | undefined
     if (
       first.meta?.format !== 'ban-change-reports' ||
-      first.meta.formatVersion !== '1.0' ||
+      first.meta.formatVersion !== '0.5' ||
       last?.meta?.note !== 'stream-end'
     ) {
       return failure('invalid_stream', 'Enveloppe de signalements invalide ou incomplète')

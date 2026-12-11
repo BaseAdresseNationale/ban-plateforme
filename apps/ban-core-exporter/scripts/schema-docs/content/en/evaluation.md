@@ -6,9 +6,9 @@ This prototype uses **json-schema-static-docs 0.28.1**, **marked** for HTML prev
 
 | Schema | BAN template | Original library template |
 | --- | --- | --- |
-| FULL | [Adapted reference](ban-standard-full-v0.4.schema.html) | [Original FULL output](native/ban-standard-full-v0.4.schema.html) |
-| DIFF | [Adapted reference](ban-standard-diff-v0.4.schema.html) | [Original DIFF output](native/ban-standard-diff-v0.4.schema.html) |
-| Shared definitions | [Adapted reference](ban-standard-definitions-v0.4.schema.html) | [Original definitions output](native/ban-standard-definitions-v0.4.schema.html) |
+| FULL | [Adapted reference](ban-standard-full-v0.5.schema.html) | [Original FULL output](native/ban-standard-full-v0.5.schema.html) |
+| DIFF | [Adapted reference](ban-standard-diff-v0.5.schema.html) | [Original DIFF output](native/ban-standard-diff-v0.5.schema.html) |
+| Shared definitions | [Adapted reference](ban-standard-definitions-v0.5.schema.html) | [Original definitions output](native/ban-standard-definitions-v0.5.schema.html) |
 
 The original output is retained without documentation fixes, in the source language (English). Both outputs are converted to HTML and use the same interface.
 

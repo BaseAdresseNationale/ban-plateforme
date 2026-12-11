@@ -1,22 +1,22 @@
 [
   {
     "source": "content/fr/index.md",
-    "sha256": "9293e455ff03ae03b3b862a9c59ce0b86613f194b9a9d04d780786b7a4915c5f",
+    "sha256": "c6a17f1ba42032728ff1780c97b31294945c49e133e9adb1603285eb0904f909",
     "translation": "content/en/index.md"
   },
   {
     "source": "evaluation.md",
-    "sha256": "f6f0351a29786ed2e7fa89ff87355dab97a608ac5a99ade5c531bdbe3bc7c60d",
+    "sha256": "b31584783f3ef35e3a16d5b53e573e3b241df9ef35dba4b85691d525328c4f50",
     "translation": "content/en/evaluation.md"
   },
   {
-    "source": "../../specifications/ban-diff/v0.4/specifications/SPECIFICATION_BAN_DIFF_V0.4.md",
-    "sha256": "6ac7f3cc80740b5d15ad96020e6d0256dfa11841ecc8ad9d5d2c039376f9156b",
+    "source": "../../specifications/ban-diff/v0.5/specifications/SPECIFICATION_BAN_DIFF_V0.5.md",
+    "sha256": "db3c6b614b5a27fbc902a27bd6d0936505426a547dbd16fc14e999f61bc70b79",
     "translation": "content/en/specification.md"
   },
   {
-    "source": "../../specifications/ban-diff/v0.4/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md",
-    "sha256": "df62d68ec6f542446aba554f8b1cbfcfb75eb2b3c861ab3b9cea19e1094e7bdc",
+    "source": "../../specifications/ban-diff/v0.5/analyse/CORRESPONDANCES_STANDARD_ADRESSE.md",
+    "sha256": "7d3b886c960d6788f8d51d192eaf26ed2f288ce214ced55e77c30565bfdffa2d",
     "translation": "content/en/correspondances.md"
   }
 ]

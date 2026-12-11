@@ -426,7 +426,7 @@ describe('parseReportImport JSON et NDJSON', () => {
 
   it('réimporte les soumissions des exports dédiés en ignorant leur source historique', () => {
     const payload = [
-      { meta: { note: 'stream-start', format: 'ban-change-reports', formatVersion: '1.0' } },
+      { meta: { note: 'stream-start', format: 'ban-change-reports', formatVersion: '0.5' } },
       { report: { sourceId: 'ancienne-source' }, submission: canonical() },
       { meta: { note: 'stream-end', stats: { count: 1 } } },
     ]
@@ -437,6 +437,10 @@ describe('parseReportImport JSON et NDJSON', () => {
     expect(parsed.sourceId).toBe('fixture-producer')
     expect(parsed.reports).toHaveLength(1)
     expect(parsed.reportRows).toEqual([2])
+    const obsoleteVersion = payload.replace('"formatVersion":"0.5"', '"formatVersion":"1.0"')
+    expect(parseReportImport(command(obsoleteVersion, 'ndjson')).errors[0].code).toBe(
+      'invalid_stream',
+    )
     const incompletePayload = payload.split('\n').slice(0, -1).join('\n')
     const incomplete = parseReportImport(command(incompletePayload, 'ndjson'))
     expect(incomplete.reports).toEqual([])

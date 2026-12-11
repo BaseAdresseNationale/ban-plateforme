@@ -1,4 +1,4 @@
-# FULL and DIFF v0.4 specification
+# FULL and DIFF v0.5 specification
 
 <div class="notice">English documentation translation of the <a href="../fr/specification.html" lang="fr" hreflang="fr">authoritative French specification</a>. In case of a discrepancy, the French version prevails.</div>
 
@@ -23,7 +23,7 @@ The first line is `{ "meta": { "note": "stream-start", ... } }` and the last is 
 
 | Opening | Recommended French equivalent for a CNIG-inspired standard | Type | Rule |
 | --- | --- | --- | --- |
-| `meta.formatVersion` | `metadonnees.versionFormat` | string | `0.4` |
+| `meta.formatVersion` | `metadonnees.versionFormat` | string | `0.5` |
 | `meta.exportType` | `metadonnees.typeExport` | string | `full` or `diff` |
 | `meta.format` | `metadonnees.format` | string | `ban-standard` only |
 | `meta.request.dataTypes` | `metadonnees.requete.typesDonnees` | string[] | Selected types |
@@ -78,81 +78,141 @@ References are checked in the corresponding business registry: references of an 
 
 ## Common fields
 
-| BAN key | Recommended French equivalent for a CNIG-inspired standard | Type | Required | Rule |
-| --- | --- | --- | --- | --- |
-| `labels` | `libelles` | object[] | yes | Array; may be empty for an address, non-empty for a municipality/toponym |
-| `labels[].value` | `libelles[].valeur` | string | yes | Non-empty |
-| `labels[].isoCode` | `libelles[].codeIso` | string | yes | Lowercase ISO 639-3 |
-| `status` | `statut` | string | yes | `active` or `disabled` |
-| `updatedAt` | `dateDerniereMiseAJour` | datetime | yes | Last business modification timestamp |
-| `integratedAt` | `dateIntegrationBAN` | datetime/null | yes | Explicitly supplied first BAN integration timestamp; `null` if unknown, no fallback to a BAL revision timestamp |
-| `meta.insee.cog` | `metadonnees.insee.code` | string | yes | Current INSEE code |
-| `meta.source` | `metadonnees.source` | string | yes | A source; `assemblage` for a composition |
-| `meta.interop.balProvidedKey` | `metadonnees.interop.cleFournieBAL` | string | no | BAL key |
-| `meta.interop.banComputedKey` | `metadonnees.interop.cleCalculeeBAN` | string | no | BAN-computed key |
-| `meta.interop.legacyCsvId` | `metadonnees.interop.idCsvHistorique` | string | no | Legacy CSV identifier |
+| Field in each business state | Type | Rule |
+| --- | --- | --- |
+| `id` | uuid | Stable object identifier |
+| `label` | label/null | First populated label; null only for an address without its own label |
+| `alternativeLabels` | label[] | Remaining labels in their original order; `[]` when none |
+| `label.value`, `alternativeLabels[].value` | string | Non-empty value |
+| `label.isoCode`, `alternativeLabels[].isoCode` | string | Lowercase ISO 639-3 |
+| `status` | string | `active` or `disabled` |
+| `updatedAt` | datetime/null | Supplied modification time; does not trigger a DIFF on its own |
+| `integratedAt` | datetime/null | Explicit first integration time; null when unknown, never inferred from a BAL revision |
+| `meta.insee.cog` | string | INSEE code associated with this business state |
+| `meta.source` | string | Provenance associated with this state; existing source rules are unchanged |
 
-All business metadata is inside the object, never in the envelope. Recalculating a computed key alone does not produce a DIFF event.
+A label contains `value` and `isoCode`. Entries with an absent, null or empty value
+are omitted before separating the main label from alternatives. No translation,
+reordering or deduplication is performed. No address label is generated from its
+number or toponym. A municipality or toponym without a populated label is an
+explicit error. These rules apply to FULL, both DIFF states and report projections.
 
-### Technical changes and triggering an `updated` event
+## Current line metadata
 
-Comparison of exported states ignores the BAN-computed key (`meta.interop.banComputedKey`) and last modification timestamp (`updatedAt`). A municipality configuration change is not published and does not by itself trigger a business event, even if it changes the modification timestamp. A changed timestamp alone is therefore not evidence of a business change.
+Every object line carries one `meta` beside `data`, in FULL and DIFF. This block
+has no before/after states. Only `source` and `insee` remain inside business states;
+`interop` and the enrichments below belong to line metadata.
 
-These exclusions affect only the decision to emit an `updated` event. `created` and `disabled` events are not suppressed by this comparison. If a genuine business change accompanies the recalculation or configuration change, both complete states are published with their respective timestamps and keys. The supplied BAL key, legacy CSV identifier, provenance, status, labels, references and geometry are not excluded from comparison.
+| Metadata | Objects | Type and rule |
+| --- | --- | --- |
+| `meta.labelAFNOR` | All | Normalized current main label; null when absent |
+| `meta.interop.balProvidedKey` | All | Optional BAL-supplied key |
+| `meta.interop.banComputedKey` | All | Optional BAN-computed key |
+| `meta.interop.legacyCsvId` | All | Optional legacy CSV identifier |
+| `meta.cadastreParcelIds` | Address | Supplied cadastral identifiers; empty when unknown |
+| `meta.postalRouting` | Address | Array of `{ postalCode, routingLabel }` pairs; empty when unknown |
 
-A DIFF consumer may retain an older computed key or timestamp when a purely technical change was ignored. Consistency with FULL then concerns active objects and their business content, not equality of these technical fields or byte-for-byte equality. A FULL or the next business change supplies their current values. SQL selection remains temporal; this suppression rule applies after conversion and before closing counters.
+`routingLabel` is null when that postal code's routing label is unknown. A single
+label must not be assigned to several codes without an explicit correspondence.
+`postalCodes` remains part of each business state, so current routing pairs may
+differ from historical postal codes.
 
-During serialization, label entries whose `value` is absent, `null` or an empty string are omitted. Other languages and their ordering are preserved, without automatic translation or replacement with French. An address-specific label is optional: if no non-empty labels remain, `labels` is `[]`. No label is constructed from the toponym name or number. Each present entry must have a non-empty value and a valid language code. For a municipality or toponym, no remaining non-empty label is an explicit error; the object is not skipped. This rule changes neither database data nor historical versions. It also applies to before/after states in a DIFF.
+Published values are read from current tables in one coherent database snapshot
+during generation, without historical selection at `at` or `to`. Detecting a
+metadata-only change still uses the existing SQL before/after states until
+storage is separated.
+Regenerating a historical export may therefore change its enrichments.
+`labelAFNOR` can describe a label newer than the one in `data`. Normalization uses
+the locked rules, the default target length of 32 characters and no targeting-key
+hyphens. When a current row is absent, enrichments remain unknown; historical
+metadata is not silently reused.
+
+This publication policy does not change database historization. Physically
+separating current enrichments is a separate task; no historical purge is included.
+
+### Triggering an `updated` event
+
+SQL selection remains temporal: only changes within `[from,to)` are candidates.
+Comparison ignores `updatedAt` and municipality configuration, but retains changes
+to published enrichments, including a computed key alone. Such an event carries
+current metadata once and may have two identical business states. Intermediate
+changes returning to the same value are consolidated like other changes.
+
+Coordinates are compared after publication rounding to avoid invisible updates.
+`created` and `disabled` are not suppressed by this comparison. Counters describe
+emitted lines only. A change after `to` does not create an event in that window,
+but its current value can enrich a line selected for another change.
+
+## Coordinates and references
+
+A coordinate representation is `{ system, systemName, x, y }`: EPSG identifier,
+human-readable name and numeric ordinates. Each array starts with WGS84
+(`EPSG:4326`, longitude `x`, latitude `y`), followed by supplied projections.
+A reference appears at most once in an array.
+
+Degrees are rounded to seven decimals and metres to two. Numeric JSON values do
+not require trailing zeroes. Stored precision is preserved. Projected coordinates
+come from BAL `x` and `y`: no transformation from WGS84 or invented coordinates.
+An incomplete pair or unidentified reference is an explicit error.
+
+The mainland BAL convention is `EPSG:2154` / `Lambert-93`; New Caledonia uses
+`EPSG:3163` / `RGNC91-93 / Lambert NC`. An explicit
+`ban_enrich_coordinate_system` overrides these conventions, notably for
+`EPSG:10314` / `RGNC15 / Lambert NC15`. Existing BAL-validator conventions are
+retained for the Antilles (`EPSG:5490`), French Guiana (`EPSG:2972`), Réunion
+(`EPSG:2975`), Saint-Pierre-et-Miquelon (`EPSG:4467`) and Mayotte (`EPSG:4471`).
+WGS84 selects the known RGPF 5S, 6S, 7S or 8S zone in French Polynesia; the
+known MOP78 area is recognized in Wallis. Other cases require an explicit reference.
+These input conventions follow the [BAL validator's catalogue](https://github.com/etalab/project-legal/blob/master/projections.json);
+they do not upgrade data to the latest legal datum realization. Accepted identifiers and names
+are defined by the `coordinate` schema. A datum is never upgraded by relabeling.
+
+Older rows without stored projected coordinates publish WGS84 only. The ingestion
+fix retains projections for future imports; it does not recover lost values.
 
 ## District / municipality
 
-| BAN key | Recommended French equivalent for a CNIG-inspired standard | Type | Required | Rule |
-| --- | --- | --- | --- | --- |
-| `id` | `idCommune` | uuid | yes | District’s own identifier |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | no | Historical BAN reference |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | no | Historical INSEE code |
-
-`config` is forbidden.
+Districts contain common fields and optional `historicalDistrictID` and
+`historicalInseeCode`. `config` is not published.
 
 ## Toponym / odonym
 
-| BAN key | Recommended French equivalent for a CNIG-inspired standard | Type | Required | Rule |
-| --- | --- | --- | --- | --- |
-| `id` | `idOdonyme` | uuid | yes | Toponym’s own identifier |
-| `districtID` | `idCommune` | uuid | yes | District reference |
-| `geometry` | `geometrie` | Point/null | yes | `null` if geometry is absent |
-| `geometry.type` | `geometrie.type` | string | if geometry is non-null | `Point` |
-| `geometry.coordinates` | `geometrie.coordonnees` | number[2] | if geometry is non-null | WGS84 `[longitude, latitude]` |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | no | Historical reference |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | no | Historical code |
-
-A missing toponym geometry is accepted for compatibility with historical data; it is represented as `geometry: null`, without omitting the field. This is not a recommendation for new data. The export retains the object without inventing coordinates. A populated geometry MUST be a valid WGS84 `Point`. This tolerance applies to FULL exports and every DIFF state, but not to address positions.
+Toponyms contain common fields, `districtID` and `coordinates`: an array of supplied
+representations, or null when their historical location is unknown. The field
+remains present even when null. Historical municipality references are optional.
+The output `geometry` field is replaced by `coordinates`; projected coordinates
+are not inserted into a GeoJSON object.
 
 ## Address
 
-| BAN key | Recommended French equivalent for a CNIG-inspired standard | Type | Required | Rule |
-| --- | --- | --- | --- | --- |
-| `id` | `idAdresse` | uuid | yes | Address’s own identifier |
-| `districtID` | `idCommune` | uuid | yes | District reference |
-| `mainToponymID` | `idOdonyme` | uuid | yes | Main toponym reference |
-| `secondaryToponymIDs` | `idsOdonymesComplementaires` | uuid[] | yes | Array, empty when none exist |
-| `number` | `numero` | integer | no | Greater than or equal to `0`; see the compatibility note below |
-| `suffix` | `indiceRepetition` | string | no | Non-empty |
-| `certified` | `certification` | boolean | yes | Certification |
-| `positions` | `positions` | object[] | yes | Non-empty; first entry is the main position |
-| `positions[].type` | `positions[].type` | string | yes | English BAN vocabulary, e.g. `entrance` |
-| `positions[].geometry.type` | `positions[].geometrie.type` | string | yes | `Point` |
-| `positions[].geometry.coordinates` | `positions[].geometrie.coordonnees` | number[2] | yes | WGS84 `[longitude, latitude]` |
-| `postalCodes` | `codesPostaux` | string[] | yes | Array, empty if unknown |
-| `historicalDistrictID` | `idCommuneHistorique` | uuid | no | Historical reference |
-| `historicalInseeCode` | `codeINSEECommuneHistorique` | string | no | Historical code |
+| Field | Rule |
+| --- | --- |
+| `districtID` | Municipality UUID |
+| `mainToponymID` | Required main toponym UUID |
+| `secondaryToponymIDs` | UUID array, empty when none |
+| `number` | Optional integer greater than or equal to zero; omitted when absent |
+| `suffix` | Optional non-empty suffix; omitted for absent, null or empty source values |
+| `certified` | Municipal certification boolean |
+| `positions` | Non-empty array; main position first |
+| `positions[].type` | BAN position type, such as `entrance` |
+| `positions[].coordinates` | Coordinate representations of this position; WGS84 required |
+| `postalCodes` | String array, empty when unknown; retained in every state |
+| `historicalDistrictID`, `historicalInseeCode` | Optional historical references |
 
-The address number is optional: an address without a number omits `number`, without substituting `0` or `null`. When present, this field MUST be an integer greater than or equal to `0`; negative numbers are forbidden. The value `0` is accepted only for compatibility with historical data and should not be supplied for new data. It may be forbidden in a later version; no such prohibition applies in v0.4. These rules apply to FULL exports and every DIFF state.
+Representations of the same point remain attached to its position; they do not
+create additional physical positions. Address coordinates cannot be null. Zero
+is a historical number tolerance, discouraged for new data; negative and
+non-integer numbers are forbidden.
 
 ## Constraints and fixtures
 
-References follow the active-view and disabled-record rules above. A FULL contains only `active` objects; a `created` event contains an `active` or `disabled` object, and a `disabled` event contains a `disabled` object. Targeting keys and configuration changes are forbidden. A merger/absorption is decomposed into existing events.
+The active-view and disabled-trace rules above still apply. FULL contains only
+active objects. Mergers use existing events and dependency ordering. Targeting
+keys and configuration are not published.
 
-The v0.4 delivery MUST provide and validate: a fictional FULL, all three events, two consecutive DIFFs, a merger, a historical municipality, an address without a number/suffix, a secondary toponym, and a key recalculation without an event.
-
-The [versioned administrative scenario (French)](../sources/fixtures/administrative/README.md) illustrates these cases using three FULL exports and two successive DIFFs. Contract tests reconstruct the final active view and check references, order, states and counters. This qualifies serialization and stream application without a database; it does not validate a real administrative change or the SQL history functions.
+Fixtures cover a fictional FULL, all three events, consecutive DIFFs, a merger,
+historical municipality, addresses without number/suffix, a secondary toponym and
+a metadata-only update. The administrative scenario reconstructs the active view
+and verifies references, states, ordering and counters. Dedicated PostgreSQL
+qualification checks historical states and current enrichments for all three
+types and their report projections.

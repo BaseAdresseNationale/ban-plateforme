@@ -1,7 +1,8 @@
 import { z } from 'zod'
+
 import { getUUIDv4 } from '@ban/tools'
 
-import { label, banID, pgDateString } from '../api/ban-generic.shema.js'
+import { banID, jsonValueSchema, label, pgDateString } from '../api/ban-generic.shema.js'
 
 const districtConfigSchema = z.object({
   certificate: z.record(z.any()).optional(),
@@ -15,10 +16,12 @@ const districtInseeMetaSchema = z.object({
   mainId: banID,
 })
 
-const districtMetaSchema = z.object({
-  insee: districtInseeMetaSchema.optional(),
-  bal: z.record(z.any()).optional(),
-})
+const districtMetaSchema = z
+  .object({
+    insee: districtInseeMetaSchema.optional(),
+    bal: z.record(z.any()).optional(),
+  })
+  .catchall(jsonValueSchema)
 
 export const banDistrictSchema = z.object({
   id: banID.default(getUUIDv4),
