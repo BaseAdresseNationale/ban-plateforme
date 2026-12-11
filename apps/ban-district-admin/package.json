@@ -9,7 +9,8 @@
     "test": "vitest run",
     "test:postgres": "RUN_DISTRICT_ADMIN_POSTGRES_TESTS=1 vitest run src/district-admin.postgres.test.ts",
     "worker": "tsx src/worker.ts",
-    "dev": "tsx watch src/worker.ts"
+    "dev": "tsx watch src/worker.ts",
+    "http": "tsx src/exception-server.ts"
   },
   "dependencies": {
     "@ban/prisma-client": "workspace:*",

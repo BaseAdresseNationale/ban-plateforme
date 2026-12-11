@@ -1,5 +1,9 @@
 # @ban/ban-core-api
 
+Le [registre d’exceptions de transfert d’identifiants](../ban-district-admin/docs/exceptions.md)
+est exposé par une façade HTTP vers le service administratif. Les contrats publics sont dans
+[OpenAPI](docs/district-exceptions/openapi.yaml), avec leur configuration et recette dans le guide du service.
+
 Service API minimaliste pour envoyer des fichiers BAL dans RabbitMQ.
 
 ## Endpoints

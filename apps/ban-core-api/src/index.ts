@@ -13,6 +13,7 @@ import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 
 import dataRoutes from './routes/data/index.js'
+import { districtExceptionsRouterFromEnvironment } from './routes/district-exceptions/index.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
@@ -36,6 +37,8 @@ app.get('/', (_req, res) => {
 
 app.use('/api/data', dataRoutes)
 app.use('/api/reports', reportRoutes)
+const districtExceptionsRoutes = districtExceptionsRouterFromEnvironment()
+if (districtExceptionsRoutes) app.use('/api/district/authorized/cogs', districtExceptionsRoutes)
 
 // -------------------------
 //-- TEST & INTERNAL ROUTES --
