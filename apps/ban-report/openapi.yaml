@@ -14,8 +14,20 @@ paths:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1warnings-summary
   /internal/alerts/subscribers:
     parameters:
-      - { name: x-ban-account-id, in: header, required: true, schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" }, description: Compte vérifié par la façade authentifiée }
-      - { name: x-ban-account-role, in: header, required: true, schema: { type: string, enum: [user, admin] }, description: Rôle reconstruit par la façade }
+      - {
+          name: x-ban-account-id,
+          in: header,
+          required: true,
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" },
+          description: Compte vérifié par la façade authentifiée,
+        }
+      - {
+          name: x-ban-account-role,
+          in: header,
+          required: true,
+          schema: { type: string, enum: [user, admin] },
+          description: Rôle reconstruit par la façade,
+        }
     post:
       summary: Créer un abonnement
       requestBody:
@@ -40,8 +52,20 @@ paths:
         "500": { description: Service indisponible }
   /internal/alerts/subscription/{id}:
     parameters:
-      - { name: x-ban-account-id, in: header, required: true, schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" }, description: Compte vérifié par la façade authentifiée }
-      - { name: x-ban-account-role, in: header, required: true, schema: { type: string, enum: [user, admin] }, description: Rôle reconstruit par la façade }
+      - {
+          name: x-ban-account-id,
+          in: header,
+          required: true,
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" },
+          description: Compte vérifié par la façade authentifiée,
+        }
+      - {
+          name: x-ban-account-role,
+          in: header,
+          required: true,
+          schema: { type: string, enum: [user, admin] },
+          description: Rôle reconstruit par la façade,
+        }
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       summary: Consulter un abonnement autorisé
