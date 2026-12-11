@@ -70,7 +70,7 @@ changement ne crée pas de notification supplémentaire, mais ses compteurs peuv
 
 ## Recette humaine
 
-Parcours proposé, non exécuté : après migration sur une base de test neuve, la liste est vide.
+Après migration sur une base de test neuve, la liste est vide.
 Dans un second terminal à la racine du worktree, remplacer vous-même `PORT_AFFICHE` par le port
 du serveur administratif. Conserver le même jeton fictif que dans le premier terminal.
 
@@ -170,7 +170,7 @@ en relisant `96001`. Un rejeu ne retire aucun autre code et ne crée aucun nouve
 Le retrait utilise les mêmes validation, transaction, verrou et outbox que l’ajout ; il émet
 `district.exception.removed`, toujours sans révision BAL. La liste publique de registre n’est
 jamais une preuve que les règles de transfert sont déjà raccordées aux futures écritures BAN.
-**État :** parcours humain proposé, non exécuté ; les tests ci-dessous sont séparés.
+L'exécution de ce parcours humain est distincte des suites automatisées ci-dessous.
 
 ## Vérifications automatisées
 
@@ -190,5 +190,68 @@ crée automatiquement un conteneur/base/rôles/ports loopback propres au test et
 identité avant migration et écriture. Le nouveau schéma du registre est testé sur ses
 prérequis minimaux isolés ; la pile complète de migrations BAN/PostGIS n’est pas rejouée ici.
 Le test traverse la vraie façade et le vrai serveur interne ; il couvre refus, bornes,
-rollback de l’outbox, concurrence et rejeu. La livraison réelle au diffuseur et au webhook
-nécessite une qualification de stack supplémentaire.
+rollback de l’outbox, concurrence et rejeu. Il simule la confirmation de publication :
+le parcours entre services suivant vérifie séparément le transport réel.
+
+## Qualification entre worktrees
+
+Le harnais transversal exige un checkout compagnon de `ban-report`, fourni explicitement par
+`BAN_REPORT_COMPANION_DIR`. Ses sources suivies doivent être commitées ; son SHA est affiché.
+Chaque checkout doit déjà disposer de ses dépendances et packages internes construits selon
+son README. Le harnais n'installe rien, ne fusionne aucune branche et ne modifie aucun compagnon.
+Il démarre leurs vrais points d'entrée CLI, sans recopier ni importer le collecteur dans le test.
+
+Dans un terminal à la racine du worktree, remplacer vous-même le chemin compagnon :
+
+```sh
+# Qualification du relais RabbitMQ et du journal réel sur deux conteneurs dédiés
+RUN_DISTRICT_EXCEPTION_REPORT_TESTS=1 \
+BAN_REPORT_COMPANION_DIR='/chemin/absolu/du/checkout-compagnon' \
+pnpm exec tsx --test tests/contracts/district-exceptions.report.mts
+```
+
+Les images `postgres:17-alpine` et `rabbitmq:3.13-management` doivent déjà être présentes dans
+un daemon Docker local Unix. Le harnais crée uniquement ses propres conteneurs avec tmpfs,
+ports loopback libres, base/rôles et vhost/échange/files à noms uniques. Il vérifie leur identité
+avant préparation SQL et retrait. Seules les migrations du registre et du journal sont appliquées,
+sur leurs prérequis minimaux fictifs ; cela ne vérifie pas la pile complète de migrations BAN.
+
+Le parcours traverse la façade HTTP réelle, le serveur administratif, l'outbox et le relais CLI,
+puis le vrai consumer `ban-report` et son journal PostgreSQL. Il vérifie un ajout et un retrait,
+l'absence de fausse révision BAL, l'outbox conservée sans file routable, le rejeu wire dédupliqué
+et le rejeu HTTP sans changement.
+
+Un second compagnon disposant du diffuseur active le dernier étage. Le harnais arrête d'abord
+son collecteur précédent, applique la migration additive de livraison sur les prérequis fictifs
+et lance les vrais serveur et worker du second checkout. Une exception de destination temporaire
+autorise uniquement l'origine loopback et l'adresse IP du récepteur HTTP créé pour ce test.
+Un abonnement technique reçoit explicitement la gravité `info` pour le code fictif `96001`.
+
+```sh
+# Qualification supplémentaire des deux notifications réelles et du rejeu sans doublon
+RUN_DISTRICT_EXCEPTION_REPORT_TESTS=1 \
+BAN_REPORT_COMPANION_DIR='/chemin/absolu/du/checkout-collecteur' \
+BAN_REPORT_WEBHOOK_COMPANION_DIR='/chemin/absolu/du/checkout-diffuseur' \
+pnpm exec tsx --test tests/contracts/district-exceptions.report.mts
+```
+
+Le récepteur doit recevoir deux POST, ajout puis retrait, et répondre `204`. Les états de
+livraison doivent être persistés ; le rejeu du même événement ne doit créer ni second job ni
+troisième POST. Une autre origine privée est refusée lors de la création d'abonnement.
+Sans le second chemin explicite, seul ce dernier scénario est ignoré ; une qualification du
+journal ne vaut donc pas une qualification du webhook.
+
+Pour exécuter les appels `curl` de la recette humaine sur ces ressources préparées, le mode
+suivant conserve les processus après ses assertions. Il affiche les origines et jetons fictifs.
+Dans un second terminal, utiliser les ports affichés pour le parcours précédent ; revenir au
+premier terminal et appuyer sur Entrée pour arrêter les processus et retirer leurs conteneurs.
+
+```sh
+# Préparation automatique des ressources de recette et maintien des serveurs dédiés
+RUN_DISTRICT_EXCEPTION_REPORT_TESTS=1 \
+BAN_REPORT_COMPANION_DIR='/chemin/absolu/du/checkout-compagnon' \
+pnpm exec tsx tests/contracts/district-exceptions.report.mts --review
+```
+
+La façade montée par le harnais est celle de `ban-core-api`, avec son ordre de parseurs ;
+le démarrage de l'application API complète et ses autres services n'est pas exercé ici.
