@@ -455,7 +455,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     await verifyOwner()
     const before = await exportsState()
     await repository().save(id(8), '96001', payload, true)
-    const outbox = createContextOutbox(service!)
+    const outbox = createContextOutbox(servicePool())
     // Les tests précédents ont pu produire d'autres contextes valides ; tous sont fictifs.
     let delivered = 0
     while (
@@ -474,7 +474,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     ).rejects.toThrow('Synthetic broker failure')
     expect(
       (
-        await owner!.query('SELECT revision FROM district_admin.outbox WHERE district_id=$1', [
+        await ownerPool().query('SELECT revision FROM district_admin.outbox WHERE district_id=$1', [
           id(8),
         ])
       ).rows,
@@ -493,7 +493,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
       }),
     ])
     expect(
-      (await owner!.query('SELECT 1 FROM district_admin.outbox WHERE district_id=$1', [id(8)]))
+      (await ownerPool().query('SELECT 1 FROM district_admin.outbox WHERE district_id=$1', [id(8)]))
         .rowCount,
     ).toBe(0)
     expect(await exportsState()).toEqual(before)
@@ -502,7 +502,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
   it('lets concurrent relays claim one pending revision exactly once in that attempt', async () => {
     await repository().save(id(9), '96001', payload, true)
     const delivered: string[] = []
-    const outbox = createContextOutbox(service!)
+    const outbox = createContextOutbox(servicePool())
     const publish = async (update: { districtId: string }) => {
       delivered.push(update.districtId)
       await delay(50)
