@@ -97,4 +97,22 @@ describe('district read repository', () => {
     })
     expect(await repository.findCounts(id)).toBeUndefined()
   })
+  it('keeps the requested UUID spelling in count responses instead of the canonical database value', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValue({ rows: [{ districtID: id, commonToponymCount: '1', addressCount: '2' }] })
+    const repository = createDistrictReadRepository({ query })
+    for (const requested of [
+      id.replaceAll('-', ''),
+      `{${id}}`,
+      'AAAAAAAA-0000-4000-8000-000000096010',
+    ]) {
+      expect(await repository.findCounts(requested)).toEqual({
+        districtID: requested,
+        commonToponymCount: 1,
+        addressCount: 2,
+      })
+      expect(query).toHaveBeenLastCalledWith(districtCountsQuery, [requested])
+    }
+  })
 })

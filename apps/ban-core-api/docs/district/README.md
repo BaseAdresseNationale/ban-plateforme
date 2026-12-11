@@ -20,7 +20,9 @@ Aucune authentification n’est ajoutée à ces handlers de lecture. Les protect
 d’infrastructure éventuelles doivent être conservées au déploiement.
 Le comptage inclut seulement les adresses et toponymes actifs, même si leur commune
 est inactive. Une commune existante vide retourne deux nombres zéro ; une commune
-inconnue retourne 404. Existence et compteurs sont lus dans une même instruction SQL.
+inconnue retourne 404. Le champ `districtID` du comptage conserve exactement
+la graphie UUID reçue (majuscules, sans tirets ou accolades), comme le contrat historique.
+Existence et compteurs sont lus dans une même instruction SQL.
 Aucune écriture de commune, configuration, certification ou donnée historique.
 
 ## Recette humaine sans services métier
