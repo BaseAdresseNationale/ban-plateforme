@@ -62,7 +62,7 @@ export const createReportHandlers = (repository: ReportRepository) => {
       let format: ReportImportFormat
       let buffer: Buffer
       if (req.is('multipart/form-data')) {
-        if (!req.file || !req.file.buffer) return reportError(res, 400, 'A file is required')
+        if (!req.file?.buffer) return reportError(res, 400, 'A file is required')
         const form = req.body as Record<string, unknown>
         if (Object.keys(form).some((key) => key !== 'format')) {
           return reportError(res, 400, 'Unsupported multipart field')
