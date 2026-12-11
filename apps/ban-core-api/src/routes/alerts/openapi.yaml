@@ -110,6 +110,118 @@ paths:
         "409": { description: Clé de rejeu réutilisée avec un contenu différent }
         "413": { description: Corps supérieur à 128 Kio }
         "500": { description: Service ou stockage indisponible }
+  /api/alerts/subscribers:
+    post:
+      summary: Créer un abonnement appartenant au compte technique authentifié
+      security: [{ clientToken: [] }]
+      description: Propriétaire imposé par le compte ; createdByEmail est stocké à null. HTTPS public obligatoire sauf exception serveur exacte. URL immuable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [webhookUrl]
+              properties:
+                webhookUrl: { type: string, format: uri, maxLength: 500 }
+                subscriptionName: { type: [string, "null"], maxLength: 255 }
+                districtsToFollow:
+                  {
+                    type: array,
+                    maxItems: 10000,
+                    items: { type: string, pattern: "^(?:[0-9]{5}|2[AB][0-9]{3})$" },
+                  }
+                statusesToFollow:
+                  {
+                    type: array,
+                    maxItems: 4,
+                    default: [error, warning],
+                    items: { type: string, enum: [success, error, warning, info] },
+                  }
+                createdBy:
+                  {
+                    type: [string, "null"],
+                    description: Si fourni,
+                    doit correspondre au compte authentifié,
+                  }
+                createdByEmail:
+                  { type: [string, "null"], description: Ignoré pour les comptes techniques }
+      responses:
+        "201": { description: Abonnement créé, sans preuve de livraison }
+        "400": { description: Corps invalide ou destination refusée }
+        "401": { description: Compte technique absent ou invalide }
+        "403": { description: Tentative d'usurpation du propriétaire }
+        "409": { description: URL déjà utilisée }
+        "413": { description: Corps supérieur à 128 Kio }
+        "500": { description: Service indisponible }
+    get:
+      summary: Lister ses abonnements ; tous les abonnements pour un administrateur
+      security: [{ clientToken: [] }]
+      parameters:
+        - {
+            name: createdBy,
+            in: query,
+            schema: { type: string, maxLength: 128 },
+            description: Filtre explicite ; un compte user ne peut désigner qu'il lui-même,
+          }
+      responses:
+        "200": { description: Enveloppe historique contenant subscriptions et total }
+        "401": { description: Compte technique absent ou invalide }
+        "403": { description: Filtre propriétaire interdit }
+        "500": { description: Service indisponible }
+  /api/alerts/subscription/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Lire un abonnement dont on est propriétaire, ou administrateur
+      security: [{ clientToken: [] }]
+      responses:
+        "200": { description: Enveloppe historique contenant l'abonnement }
+        "400": { description: UUID invalide }
+        "401": { description: Compte technique absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+    patch:
+      summary: Modifier les champs autorisés d'un abonnement
+      security: [{ clientToken: [] }]
+      description: URL et propriétaire non modifiables, y compris par un administrateur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                subscriptionName: { type: [string, "null"], maxLength: 255 }
+                isActive: { type: boolean }
+                districtsToFollow:
+                  {
+                    type: array,
+                    maxItems: 10000,
+                    items: { type: string, pattern: "^(?:[0-9]{5}|2[AB][0-9]{3})$" },
+                  }
+                statusesToFollow:
+                  {
+                    type: array,
+                    maxItems: 4,
+                    items: { type: string, enum: [success, error, warning, info] },
+                  }
+      responses:
+        "200": { description: Enveloppe historique contenant l'abonnement modifié }
+        "400": { description: UUID, corps ou propriété invalide }
+        "401": { description: Compte technique absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+        "413": { description: Corps supérieur à 128 Kio }
+    delete:
+      summary: Supprimer un abonnement dont on est propriétaire, ou administrateur
+      security: [{ clientToken: [] }]
+      responses:
+        "200": { description: Suppression confirmée, response vide }
+        "400": { description: UUID invalide }
+        "401": { description: Compte technique absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
 components:
   schemas:
     Envelope:

@@ -7,8 +7,15 @@ import { envelope, legacyRevisionEvent } from './legacy.js'
 import { createReadRoutes } from './read-routes.js'
 import type { ReportReader } from './reads.js'
 import type { EventWriter } from './repository.js'
+import { createSubscriptionRoutes } from './subscription-routes.js'
+import type { SubscriptionStore } from './subscriptions.js'
 
-export function createReportApp(writer: EventWriter, token: string, reader?: ReportReader) {
+export function createReportApp(
+  writer: EventWriter,
+  token: string,
+  reader?: ReportReader,
+  options: { subscriptions?: SubscriptionStore } = {},
+) {
   if (!validInternalToken(token)) throw new Error('Invalid internal token configuration')
   const app = express()
   app.disable('x-powered-by')
@@ -60,6 +67,8 @@ export function createReportApp(writer: EventWriter, token: string, reader?: Rep
       }
     },
   )
+  if (options.subscriptions)
+    app.use('/internal/alerts', createSubscriptionRoutes(options.subscriptions))
   if (reader) app.use('/internal/alerts', createReadRoutes(reader))
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status = error && typeof error === 'object' && 'status' in error ? error.status : 400

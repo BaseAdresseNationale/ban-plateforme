@@ -3,10 +3,13 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { ErrorRequestHandler } from 'express'
 import express from 'express'
 
+import { type ReportAccount, authenticateAccount } from './accounts.js'
+
 export interface AlertProxyOptions {
   baseUrl: string
   internalToken: string
   clientTokens: readonly string[]
+  accounts?: readonly ReportAccount[]
   otherInternalTokens?: readonly string[]
   fetch?: typeof globalThis.fetch
   now?: () => Date
@@ -210,6 +213,87 @@ export function createAlertProxy(options: AlertProxyOptions) {
       }
     })
   }
+  for (const [method, path] of [
+    ['post', '/subscribers'],
+    ['get', '/subscribers'],
+    ['get', '/subscription/:id'],
+    ['patch', '/subscription/:id'],
+    ['delete', '/subscription/:id'],
+  ] as const) {
+    router[method](
+      path,
+      (request, response, next) => {
+        const account = authenticateAccount(request.get('authorization'), options.accounts ?? [])
+        if (!account) {
+          response.status(401).json(failure(401, 'Utilisateur non identifié'))
+          return
+        }
+        response.locals.reportAccount = account
+        next()
+      },
+      express.json({ limit: '128kb', strict: true }),
+      async (request, response) => {
+        const account = response.locals.reportAccount as ReportAccount
+        if (request.query.createdBy !== undefined && typeof request.query.createdBy !== 'string') {
+          response.status(400).json(failure(400, 'Données invalides'))
+          return
+        }
+        const target = new URL(
+          `/internal/alerts${path.replace(':id', encodeURIComponent(('id' in request.params ? request.params.id : '') ?? ''))}`,
+          base,
+        )
+        if (typeof request.query.createdBy === 'string')
+          target.searchParams.set('createdBy', request.query.createdBy)
+        try {
+          const result = await internalRequest(
+            target.pathname + target.search,
+            {
+              method: method.toUpperCase(),
+              headers: {
+                'content-type': 'application/json',
+                'x-ban-account-id': account.id,
+                'x-ban-account-role': account.role,
+              },
+              ...(method === 'post' || method === 'patch'
+                ? { body: JSON.stringify(request.body) }
+                : {}),
+            },
+            32 * 1024 * 1024,
+          )
+          if (![200, 201, 400, 401, 403, 404, 409, 500].includes(result.status))
+            throw new Error('Report unavailable')
+          const messages = [
+            'Abonnement créé avec succès',
+            'Abonnements récupérés avec succès',
+            'Abonnement trouvé',
+            'Abonnement modifié avec succès',
+            'Abonnement supprimé avec succès',
+            'Données invalides',
+            'Identifiant invalide',
+            'Utilisateur non identifié',
+            'Propriétaire non autorisé',
+            'Abonnement non trouvé',
+            'URL webhook déjà utilisée',
+            'Destination webhook refusée',
+            'Erreur interne du serveur',
+          ]
+          const body = result.body as typeof result.body & { message?: unknown }
+          if (typeof body.message !== 'string' || !messages.includes(body.message))
+            throw new Error('Invalid report response')
+          const payload =
+            result.status < 300 ? selectSubscriptionResponse(body.response, method, path) : {}
+          response.status(result.status).json({
+            date: body.date,
+            status: result.status < 300 ? 'success' : 'error',
+            message: body.message,
+            response: payload,
+          })
+        } catch {
+          response.status(500).json(failure(500, 'Erreur interne du serveur'))
+        }
+      },
+    )
+  }
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status =
       error && typeof error === 'object' && 'status' in error && error.status === 413 ? 413 : 400
@@ -217,4 +301,46 @@ export function createAlertProxy(options: AlertProxyOptions) {
   }
   router.use(onBodyError)
   return router
+}
+
+function selectSubscriptionResponse(value: unknown, method: string, path: string): unknown {
+  const object = (input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid subscription response')
+    return input as Record<string, unknown>
+  }
+  const row = (input: unknown, creation = false) => {
+    const source = object(input)
+    if (
+      typeof source.id !== 'string' ||
+      typeof source.webhookUrl !== 'string' ||
+      typeof source.isActive !== 'boolean'
+    )
+      throw new Error('Invalid subscription response')
+    const fields = creation
+      ? ['id', 'subscriptionName', 'webhookUrl', 'isActive', 'createdAt']
+      : [
+          'id',
+          'subscriptionName',
+          'webhookUrl',
+          'districtsToFollow',
+          'statusesToFollow',
+          'isActive',
+          'createdBy',
+          'createdByEmail',
+          'createdAt',
+        ]
+    return Object.fromEntries(fields.map((key) => [key, source[key]]))
+  }
+  if (method === 'delete') return {}
+  if (method === 'get' && path === '/subscribers') {
+    const list = object(value)
+    if (!Array.isArray(list.subscriptions) || list.subscriptions.length > 10000)
+      throw new Error('Invalid subscription list')
+    return {
+      subscriptions: list.subscriptions.map((item) => row(item)),
+      total: list.subscriptions.length,
+    }
+  }
+  return row(value, method === 'post')
 }
