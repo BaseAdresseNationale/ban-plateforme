@@ -12,6 +12,7 @@ import { logger } from '@ban/tools'
 import { parseBalForBan } from './parseBalForBan.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { publications, rabbitmqConfig } from './rabbitmq.config.js'
+import { createAlertProxy } from './routes/alerts/index.js'
 import dataRoutes from './routes/data/index.js'
 import healthRoutes from './routes/health/index.js'
 import reportRoutes from './routes/reports/index.js'
@@ -22,6 +23,18 @@ const port = process.env.PORT || 3000
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
+// Les alertes bornent leur propre corps avant le parser historique des autres routes.
+if (process.env.BAN_REPORT_URL) {
+  app.use(
+    '/api/alerts',
+    createAlertProxy({
+      baseUrl: process.env.BAN_REPORT_URL,
+      internalToken: process.env.BAN_REPORT_INTERNAL_TOKEN ?? '',
+      clientTokens:
+        process.env.BAN_API_AUTHORIZED_TOKENS?.split(',').map((token) => token.trim()) ?? [],
+    }),
+  )
+}
 app.use(express.json({ limit: '20mb' }))
 
 const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`

@@ -3,6 +3,14 @@
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
 Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
 
+## Alertes et notifications
+
+La façade HTTP délègue la collecte à `ban-report` lorsque `BAN_REPORT_URL` et
+`BAN_REPORT_INTERNAL_TOKEN` sont configurés. Les jetons clients sont fournis dans
+`BAN_API_AUTHORIZED_TOKENS`, séparément du secret interne. Les contrats sont dans
+[OpenAPI](src/routes/alerts/openapi.yaml), le démarrage et la recette isolée dans
+le [README du microservice](../ban-report/README.md).
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
