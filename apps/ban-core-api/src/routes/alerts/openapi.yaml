@@ -62,6 +62,71 @@ paths:
         "200": { $ref: "#/components/responses/Summary" }
         "400": { description: Limite invalide }
         "500": { description: Service ou stockage indisponible }
+  /api/alerts/statuts-communes:
+    get:
+      summary: Croiser publication BAN, révision Dépôt et alertes de plusieurs communes
+      description: |
+        Lecture publique. Ordre et doublons conservés ; seules les communes valides sont retenues,
+        dans la limite de 1000 entrées valides avant déduplication.
+        Les statistiques et la révision BAN proviennent uniquement de la version Mongo publiée.
+        Un événement de traitement réussi ne prouve pas cette publication.
+      parameters:
+        - name: cogs
+          in: query
+          required: true
+          description: Codes séparés par des virgules ; espaces périphériques ignorés.
+          schema: { type: string }
+          example: "2A999,2B999"
+      responses:
+        "200": { $ref: "#/components/responses/Statuses" }
+        "400": { description: Paramètre absent, aucun code valide ou plus de 1000 communes valides }
+        "500":
+          {
+            description: Stockage,
+            Dépôt ou publication indisponible,
+            ambiguë ou de format incompatible,
+          }
+    post:
+      summary: Lire les mêmes statuts depuis une liste JSON
+      description: |
+        Lecture publique sans écriture métier. Même résultat que GET ; `cogs` est prioritaire
+        sur `communes`, même lorsque ce premier tableau est vide. Les entrées invalides sont
+        ignorées ; 1 à 1000 communes valides avant déduplication sont nécessaires.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cogs:
+                  type: array
+                  items: { type: [string, number] }
+                communes:
+                  type: array
+                  items:
+                    type: object
+                    required: [cog]
+                    properties:
+                      cog: { type: string }
+              anyOf:
+                - required: [cogs]
+                - required: [communes]
+            examples:
+              codes:
+                value: { cogs: ["2A999", "2B999"] }
+              communes:
+                value: { communes: [{ cog: "2A999" }, { cog: "2B999" }] }
+      responses:
+        "200": { $ref: "#/components/responses/Statuses" }
+        "400": { description: Corps invalide, aucun code valide ou plus de 1000 communes valides }
+        "413": { description: Corps supérieur à 128 Kio }
+        "500":
+          {
+            description: Stockage,
+            Dépôt ou publication indisponible,
+            ambiguë ou de format incompatible,
+          }
   /api/alerts/revisions:
     post:
       summary: Enregistrer un événement de révision BAL
@@ -232,6 +297,31 @@ components:
         status: { type: string, enum: [success, error] }
         message: { type: string }
         response: { type: object }
+    CommuneStatus:
+      type: object
+      required: [cog, status, label]
+      additionalProperties: false
+      description: |
+        Les informations optionnelles sont absentes si la commune n'est pas publiée.
+        Les identifiants ou dates de révision manquants d'une commune publiée valent null.
+        Priorité : erreur locale, avertissement local, puis comparaison des révisions.
+        Sans révision courante Dépôt : Aucune révision. Si elle diffère de la publication :
+        En cours pendant la première heure, sinon Erreur. Si elle correspond : dernier
+        événement de cette révision (Erreur/Avertissement), sinon Valide.
+      properties:
+        cog: { type: string }
+        status: { type: string, enum: [success, warning, error] }
+        label: { type: string, enum: [Valide, Avertissement, Erreur, En cours, Aucune révision] }
+        nomCommune: { type: [string, "null"] }
+        dateRevision: { type: [string, "null"] }
+        idRevision: { type: [string, "null"] }
+        nbVoies: { type: integer, minimum: 0 }
+        nbNumeros: { type: integer, minimum: 0 }
+        nbLieuxDits: { type: integer, minimum: 0 }
+        nbNumerosCertifies: { type: integer, minimum: 0 }
+        tauxCertifies:
+          type: [number, "null"]
+          description: Pourcentage arrondi ; null lorsque nbNumeros vaut zéro.
     Revision:
       type: object
       required: [revisionId, status, createdAt]
@@ -245,6 +335,22 @@ components:
         message: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
   responses:
+    Statuses:
+      description: Statuts ordonnés ; absence autoritative Dépôt distincte d'une panne
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Envelope"
+              - properties:
+                  response:
+                    type: object
+                    required: [statuts]
+                    properties:
+                      statuts:
+                        type: array
+                        maxItems: 1000
+                        items: { $ref: "#/components/schemas/CommuneStatus" }
     Summary:
       description: Synthèse des événements, liste vide admise
       content:

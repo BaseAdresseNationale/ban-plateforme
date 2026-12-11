@@ -6,6 +6,8 @@ info:
 security:
   - internalToken: []
 paths:
+  /internal/alerts/statuts-communes:
+    $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1statuts-communes
   /internal/alerts/communes/{cog}/status:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1communes~1{cog}~1status
   /internal/alerts/errors-summary:

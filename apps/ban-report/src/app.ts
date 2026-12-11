@@ -2,11 +2,13 @@ import type { ErrorRequestHandler } from 'express'
 import express from 'express'
 
 import { authorized, validInternalToken } from './auth.js'
+import type { CommuneStatusService } from './commune-status.js'
 import { EventConflict, InvalidEvent, parseEvent } from './event.js'
 import { envelope, legacyRevisionEvent } from './legacy.js'
 import { createReadRoutes } from './read-routes.js'
 import type { ReportReader } from './reads.js'
 import type { EventWriter } from './repository.js'
+import { createStatusRoutes } from './status-routes.js'
 import { createSubscriptionRoutes } from './subscription-routes.js'
 import type { SubscriptionStore } from './subscriptions.js'
 
@@ -14,7 +16,7 @@ export function createReportApp(
   writer: EventWriter,
   token: string,
   reader?: ReportReader,
-  options: { subscriptions?: SubscriptionStore } = {},
+  options: { subscriptions?: SubscriptionStore; statuses?: CommuneStatusService } = {},
 ) {
   if (!validInternalToken(token)) throw new Error('Invalid internal token configuration')
   const app = express()
@@ -70,6 +72,7 @@ export function createReportApp(
   if (options.subscriptions)
     app.use('/internal/alerts', createSubscriptionRoutes(options.subscriptions))
   if (reader) app.use('/internal/alerts', createReadRoutes(reader))
+  if (options.statuses) app.use('/internal/alerts', createStatusRoutes(options.statuses))
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status = error && typeof error === 'object' && 'status' in error ? error.status : 400
     response.status(status === 413 ? 413 : 400).json({ error: 'Invalid event body' })
