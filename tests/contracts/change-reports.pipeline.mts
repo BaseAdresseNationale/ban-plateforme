@@ -337,7 +337,9 @@ test('signalements HTTP vers PostgreSQL et exports via quatre services et Rabbit
       const listed = await request('/api/change-reports?commune_insee=96001&limit=100')
       const items = listed.body.items as { id: string; externalRef: string }[]
       assert.equal(items.length, 8)
-      jsonReportId = items.find((item) => item.externalRef === 'pipeline-json')!.id
+      const jsonReport = items.find((item) => item.externalRef === 'pipeline-json')
+      assert.ok(jsonReport)
+      jsonReportId = jsonReport.id
       await sql.query('UPDATE ban.address SET number=99 WHERE id=$1', [firstAddress])
       const obsolete = await until('report obsolescence', async () => {
         const response = await request(`/api/change-reports/${jsonReportId}`)

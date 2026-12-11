@@ -187,7 +187,8 @@ export const streamArtifact = async <T>(
     // SDK request checksums protect uploads; this full-stream SHA-256 validates downloads.
     const sha256 = hash.digest('hex')
     if (config.storage !== 'local') {
-      const head = await client!.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
+      if (!client || key === undefined) throw new Error('S3 export destination not initialized')
+      const head = await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
       if (head.ContentLength !== size) throw new Error('S3 export size mismatch')
       if (uploaded?.ETag && head.ETag !== uploaded.ETag)
         throw new Error('S3 export ETag changed after upload')
@@ -206,11 +207,14 @@ export const streamArtifact = async <T>(
       await link(`${filePath}.partial`, filePath)
       await unlink(`${filePath}.partial`)
     }
-    if (config.storage === 'local')
-      return { value, output: { storage: 'local', path: filePath!, size, sha256 } }
+    if (config.storage === 'local') {
+      if (filePath === undefined) throw new Error('Local export destination not initialized')
+      return { value, output: { storage: 'local', path: filePath, size, sha256 } }
+    }
+    if (key === undefined) throw new Error('S3 export destination not initialized')
     const remote = {
       bucket: config.bucket,
-      key: key!,
+      key,
       endpoint: config.endpoint,
       size,
       sha256,
@@ -219,21 +223,19 @@ export const streamArtifact = async <T>(
         ? { url: `${config.publicBaseUrl.replace(/\/+$/g, '')}/${key}` }
         : {}),
     }
-    return {
-      value,
-      output:
-        config.storage === 'both'
-          ? { storage: 'both', ...remote, path: filePath! }
-          : { storage: 's3', ...remote },
+    if (config.storage === 'both') {
+      if (filePath === undefined) throw new Error('Local export destination not initialized')
+      return { value, output: { storage: 'both', ...remote, path: filePath } }
     }
+    return { value, output: { storage: 's3', ...remote } }
   } catch (error) {
     fail(error)
     // Destroying the body ends the SDK readers; let in-flight parts settle before
     // aborting, so a late UploadPart cannot recreate parts after cleanup.
     await Promise.allSettled([outputDone, ...completions, ...(uploadDone ? [uploadDone] : [])])
-    if (upload?.uploadId && config.storage !== 'local') {
+    if (upload?.uploadId && client && config.storage !== 'local') {
       try {
-        await client!.send(
+        await client.send(
           new AbortMultipartUploadCommand({
             Bucket: config.bucket,
             Key: key,
