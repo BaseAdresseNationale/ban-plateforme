@@ -48,17 +48,22 @@ export function parseImportArguments(argv: readonly string[]) {
       values.set(key, value)
     }
   }
-  if (
-    ['--datanova', '--areas', '--source-srid', '--expect-database'].some((key) => !values.has(key))
-  )
-    throw new ArgumentsError('Missing required import options')
+  const datanova = values.get('--datanova')
+  const areas = values.get('--areas')
   const srid = values.get('--source-srid')
+  const database = values.get('--expect-database')
+  if (
+    datanova === undefined ||
+    areas === undefined ||
+    srid === undefined ||
+    database === undefined
+  ) {
+    throw new ArgumentsError('Missing required import options')
+  }
   const delimiter = values.get('--delimiter') ?? ';'
-  if (!['2154', '4326'].includes(srid!) || ![';', ','].includes(delimiter)) {
+  if ((srid !== '2154' && srid !== '4326') || (delimiter !== ';' && delimiter !== ',')) {
     throw new ArgumentsError('Unsupported source projection or CSV delimiter')
   }
-  const datanova = values.get('--datanova')!
-  const areas = values.get('--areas')!
   if ([datanova, areas].some((value) => /^[a-z][a-z0-9+.-]*:\/\//i.test(value))) {
     throw new ArgumentsError('Local input files are required')
   }
@@ -69,7 +74,7 @@ export function parseImportArguments(argv: readonly string[]) {
     apply,
     sourceSrid: Number(srid) as 2154 | 4326,
     delimiter: delimiter as ';' | ',',
-    database: values.get('--expect-database')!,
+    database,
   }
 }
 
@@ -132,7 +137,8 @@ async function openSource(filename: string): Promise<OpenedSource> {
 
 function databaseIdentity(value: string | undefined, expected: string) {
   try {
-    const url = new URL(value ?? '')
+    if (value === undefined) throw new Error('Invalid destination')
+    const url = new URL(value)
     const database = decodeURIComponent(url.pathname.slice(1))
     const user = decodeURIComponent(url.username)
     if (
@@ -146,7 +152,7 @@ function databaseIdentity(value: string | undefined, expected: string) {
     ) {
       throw new Error('Invalid destination')
     }
-    return { database, user, url: value! }
+    return { database, user, url: value }
   } catch {
     throw new ArgumentsError('PG_URL must match the expected database and explicitly name its user')
   }
@@ -214,7 +220,7 @@ export async function runImportCommand(
       },
       { apply: options.apply, signal: dependencies.signal },
     )
-    result = { exitCode: 0, output: JSON.stringify({ status: 'success', ...report }) + '\n' }
+    result = { exitCode: 0, output: `${JSON.stringify({ status: 'success', ...report })}\n` }
   } catch (error) {
     const uncertain = error instanceof PostalReferenceError && error.kind === 'publication-unknown'
     const interrupted = !uncertain && dependencies.signal?.aborted
@@ -241,13 +247,12 @@ export async function runImportCommand(
           : 1
     result = {
       exitCode,
-      output:
-        JSON.stringify({
-          status: 'error',
-          kind,
-          message,
-          ...(uncertain && dependencies.signal?.aborted ? { interrupted: true } : {}),
-        }) + '\n',
+      output: `${JSON.stringify({
+        status: 'error',
+        kind,
+        message,
+        ...(uncertain && dependencies.signal?.aborted ? { interrupted: true } : {}),
+      })}\n`,
     }
   } finally {
     for (const input of opened) input.stream.destroy()
@@ -259,16 +264,15 @@ export async function runImportCommand(
       const primary = JSON.parse(result.output) as Record<string, unknown>
       result =
         result.exitCode !== 0
-          ? { ...result, output: JSON.stringify({ ...primary, cleanupFailed: true }) + '\n' }
+          ? { ...result, output: `${JSON.stringify({ ...primary, cleanupFailed: true })}\n` }
           : {
               exitCode: 1,
-              output:
-                JSON.stringify({
-                  status: 'error',
-                  kind: 'cleanup',
-                  message: 'Import completed but resource cleanup failed',
-                  applied: primary.applied,
-                }) + '\n',
+              output: `${JSON.stringify({
+                status: 'error',
+                kind: 'cleanup',
+                message: 'Import completed but resource cleanup failed',
+                applied: primary.applied,
+              })}\n`,
             }
     }
   }

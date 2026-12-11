@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -30,7 +31,7 @@ const geo = JSON.stringify({
   ],
 })
 const database = 'ban_postal_cli_unit'
-const env = { PG_URL: 'postgresql://cli_test:fake@127.0.0.1:1/' + database }
+const env = { PG_URL: `postgresql://cli_test:fake@127.0.0.1:1/${database}` }
 
 async function fixture() {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'ban-postal-cli-unit-'))
@@ -163,7 +164,7 @@ describe('postal import command', () => {
     {},
     { PG_URL: 'https://example.test/ban' },
     { PG_URL: 'postgresql://cli_test:fake@127.0.0.1:1/other' },
-    { PG_URL: 'postgresql://127.0.0.1:1/' + database },
+    { PG_URL: `postgresql://127.0.0.1:1/${database}` },
   ])('rejects mismatching configuration before loading a pool %#', async (configuration) => {
     const files = await fixture()
     const db = runtime()
@@ -236,7 +237,8 @@ describe('postal import command', () => {
     const files = await fixture()
     for (const commit of [false, true]) {
       const db = runtime()
-      const implementation = db.query.getMockImplementation()!
+      const implementation = db.query.getMockImplementation()
+      assert.ok(implementation)
       db.query.mockImplementation(async (sql, values) => {
         if (commit ? sql === 'COMMIT' : sql.includes('RETURNING 1')) {
           throw new Error('private database and password')
@@ -270,7 +272,8 @@ describe('postal import command', () => {
       const files = await fixture()
       const db = runtime()
       const controller = new AbortController()
-      const implementation = db.query.getMockImplementation()!
+      const implementation = db.query.getMockImplementation()
+      assert.ok(implementation)
       db.query.mockImplementation(async (sql, values) => {
         if (sql === 'COMMIT') {
           if (scenario !== 'cleanup') controller.abort('SIGINT')
