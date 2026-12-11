@@ -30,7 +30,7 @@ type S3StorageConfig = {
   forcePathStyle: boolean
   publicBaseUrl?: string
 }
-type ExportStorageConfig = LocalStorageConfig | S3StorageConfig
+export type ExportStorageConfig = LocalStorageConfig | S3StorageConfig
 
 const trimSlashes = (value: string) => value.replace(/^\/+|\/+$/g, '')
 
@@ -62,24 +62,27 @@ export const getExportStorageConfig = (): ExportStorageConfig => {
   return { storage: 'local' }
 }
 
+export interface ExportArtifact {
+  token: string
+  exportType: DataExportType
+  fileName: string
+  format: string
+  referenceMonth: string
+  referenceDate: string
+}
+
 /** One producer, bounded fan-out: every destination acknowledges each chunk. */
-export const streamExport = async <T>(
-  {
-    token,
-    exportType,
-    params,
-  }: {
-    token: string
-    exportType: DataExportType
-    params: DataExportParams
-  },
+export const streamArtifact = async <T>(
+  { token, exportType, fileName: name, format, referenceMonth, referenceDate }: ExportArtifact,
   produce: (output: Writable, signal: AbortSignal) => Promise<T>,
   config = getExportStorageConfig(),
 ): Promise<{
   value: T
   output: ExportStorageOutput
 }> => {
-  const name = getExportFileName(token, exportType, params)
+  if (!/^[A-Za-z0-9_+.-]+\.ndjson$/.test(name) || name.length > 255) {
+    throw new Error('Invalid export artifact filename')
+  }
   const controller = new AbortController()
   const sinks: Writable[] = []
   const completions: Promise<void>[] = []
@@ -140,8 +143,8 @@ export const streamExport = async <T>(
     if (config.storage !== 'local') {
       key = [
         config.prefix,
-        getExportReferenceMonth(exportType, params),
-        ...(exportType === 'diff' ? [`diff_${getExportReferenceDate(exportType, params)}`] : []),
+        referenceMonth,
+        ...(exportType === 'diff' ? [`diff_${referenceDate}`] : []),
         name,
       ]
         .map(trimSlashes)
@@ -168,7 +171,7 @@ export const streamExport = async <T>(
           Body: body,
           ContentType: 'application/x-ndjson',
           ChecksumAlgorithm: 'SHA256',
-          Metadata: { token, 'export-type': exportType, format: BAN_EXPORT_FORMAT },
+          Metadata: { token, 'export-type': exportType, format },
         },
       })
       uploadDone = upload.done()
@@ -184,7 +187,7 @@ export const streamExport = async <T>(
     // SDK request checksums protect uploads; this full-stream SHA-256 validates downloads.
     const sha256 = hash.digest('hex')
     if (config.storage !== 'local') {
-      if (!client) throw new Error('Missing S3 export client')
+      if (!client || key === undefined) throw new Error('S3 export destination not initialized')
       const head = await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }))
       if (head.ContentLength !== size) throw new Error('S3 export size mismatch')
       if (uploaded?.ETag && head.ETag !== uploaded.ETag)
@@ -192,7 +195,7 @@ export const streamExport = async <T>(
       for (const [field, expected] of Object.entries({
         token,
         'export-type': exportType,
-        format: BAN_EXPORT_FORMAT,
+        format,
       })) {
         if (head.Metadata?.[field] !== expected)
           throw new Error(`S3 export metadata mismatch: ${field}`)
@@ -205,10 +208,10 @@ export const streamExport = async <T>(
       await unlink(`${filePath}.partial`)
     }
     if (config.storage === 'local') {
-      if (!filePath) throw new Error('Missing local export path')
+      if (filePath === undefined) throw new Error('Local export destination not initialized')
       return { value, output: { storage: 'local', path: filePath, size, sha256 } }
     }
-    if (!key) throw new Error('Missing S3 export key')
+    if (key === undefined) throw new Error('S3 export destination not initialized')
     const remote = {
       bucket: config.bucket,
       key,
@@ -221,7 +224,7 @@ export const streamExport = async <T>(
         : {}),
     }
     if (config.storage === 'both') {
-      if (!filePath) throw new Error('Missing local export path')
+      if (filePath === undefined) throw new Error('Local export destination not initialized')
       return { value, output: { storage: 'both', ...remote, path: filePath } }
     }
     return { value, output: { storage: 's3', ...remote } }
@@ -230,7 +233,7 @@ export const streamExport = async <T>(
     // Destroying the body ends the SDK readers; let in-flight parts settle before
     // aborting, so a late UploadPart cannot recreate parts after cleanup.
     await Promise.allSettled([outputDone, ...completions, ...(uploadDone ? [uploadDone] : [])])
-    if (upload?.uploadId && config.storage !== 'local' && client) {
+    if (upload?.uploadId && client && config.storage !== 'local') {
       try {
         await client.send(
           new AbortMultipartUploadCommand({
@@ -253,3 +256,30 @@ export const streamExport = async <T>(
     client?.destroy()
   }
 }
+
+/** Existing BAN exports retain their naming, metadata and storage contract. */
+export const streamExport = <T>(
+  {
+    token,
+    exportType,
+    params,
+  }: {
+    token: string
+    exportType: DataExportType
+    params: DataExportParams
+  },
+  produce: (output: Writable, signal: AbortSignal) => Promise<T>,
+  config = getExportStorageConfig(),
+) =>
+  streamArtifact(
+    {
+      token,
+      exportType,
+      fileName: getExportFileName(token, exportType, params),
+      format: BAN_EXPORT_FORMAT,
+      referenceMonth: getExportReferenceMonth(exportType, params),
+      referenceDate: getExportReferenceDate(exportType, params),
+    },
+    produce,
+    config,
+  )

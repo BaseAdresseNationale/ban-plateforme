@@ -1,6 +1,6 @@
 # API des signalements
 
-L’API des signalements reçoit des propositions et permet de les consulter. Elle ne valide
+Le lot Step 18.c.1 reçoit des propositions et permet de les consulter. Il ne valide
 pas ces propositions et ne les applique jamais aux objets BAN. Les anciens endpoints
 BAL et FULL/DIFF BAN conservent leur contrat.
 
@@ -32,7 +32,7 @@ L'entrée historique du service charge la configuration du projet et nécessite 
 RabbitMQ pour les endpoints BAL existants. Pour les signalements, `202` correspond à
 une demande durable en PostgreSQL. Le relay, le parser et le writer doivent tourner
 pour terminer les imports ; une indisponibilité RabbitMQ ne transforme pas cette
-acceptation en succès métier. Les exports dédiés nécessitent un raccordement distinct.
+acceptation en succès métier. Le worker exporter est nécessaire aux exports dédiés.
 
 ## Tokens et droits
 
@@ -43,8 +43,8 @@ ni dans les paramètres d'URL. Un token absent, invalide ou révoqué renvoie `4
 un droit manquant renvoie `403`. Une source inactive invalide tous ses tokens.
 
 - `submit` autorise le dépôt JSON et les imports de fichiers.
-- `read` autorise la lecture des signalements de tous les producteurs.
-- Les suivis d'import sont réservés au producteur propriétaire, même avec
+- `read` autorise la lecture des signalements de tous les producteurs et les exports.
+- Les suivis d'import et d'export sont réservés au producteur propriétaire, même avec
   le droit `read`. Une demande d'un autre producteur renvoie `404`.
 
 La source principale provient du token. `author` en JSON et `ban_report_author` en
@@ -167,6 +167,22 @@ entre deux pages ; il ne s'agit pas d'une photographie transactionnelle.
 
 Les statuts métier de ce lot sont `pending`, `obsolete` et `conflict`. Les erreurs
 techniques d'import ne sont pas des décisions de refus du producteur.
+
+## Demander un export dédié
+
+- `GET /api/data/change-reports/full/{dep}` : photographie courante des signalements.
+- `GET /api/data/change-reports/diff/{dep}` : propositions comparées aux objets BAN actifs.
+- `GET /api/change-reports/exports/{exportId}` : suivi privé du producteur demandeur.
+
+Ces routes exigent `read`. Le chemin accepte de 1 à 10 codes département séparés par des
+virgules. Les paramètres temporels `from`, `to`, `at` et les autres requêtes non
+documentées sont refusés. Le DIFF ne représente pas une période de changements.
+
+La réponse initiale `202` contient `id`, `exportType` et `status = pending`. Le suivi
+évolue vers `processing`, `success` ou `error`. À réussite, utiliser `report.output`
+pour localiser le fichier ; ne pas reconstruire son chemin ou sa clé de stockage.
+La cadence d'exploitation convenue est un FULL le premier lundi du mois et un DIFF
+chaque lundi ; les routes restent utilisables à la demande.
 
 ## Tester
 
