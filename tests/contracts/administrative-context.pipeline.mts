@@ -137,7 +137,7 @@ test('livraison administrative réelle sur ressources jetables', {
     ['/var/lib/rabbitmq'],
     ['RABBITMQ_DEFAULT_USER=synthetic', 'RABBITMQ_DEFAULT_PASS=synthetic-only'],
   )
-  pool = new Pool({
+  const testPool = new Pool({
     host: '127.0.0.1',
     port: pgPort,
     database,
@@ -145,6 +145,7 @@ test('livraison administrative réelle sur ressources jetables', {
     password: 'synthetic-only',
     connectionTimeoutMillis: 1000,
   })
+  pool = testPool
   const waitUntil = async (probe: () => Promise<boolean>) => {
     for (let attempt = 0; attempt < 300; attempt++) {
       try {
@@ -156,7 +157,7 @@ test('livraison administrative réelle sur ressources jetables', {
     }
     throw new Error('Owned administrative pipeline resource did not become ready')
   }
-  await waitUntil(async () => Boolean(await pool!.query('SELECT 1')))
+  await waitUntil(async () => Boolean(await testPool.query('SELECT 1')))
   assert.deepEqual(
     (await pool.query('SELECT current_database() AS db,current_user AS role')).rows,
     [{ db: database, role: 'admin_pipeline_owner' }],
@@ -188,9 +189,12 @@ test('livraison administrative réelle sur ressources jetables', {
   const repository = createDistrictRepository(pool)
   await repository.save(districtId, '96001', administrativeUpdate, true)
   const outbox = createContextOutbox(pool)
-  mongo = new MongoClient(`mongodb://127.0.0.1:${mongoPort}`, { serverSelectionTimeoutMS: 1000 })
+  const testMongo = new MongoClient(`mongodb://127.0.0.1:${mongoPort}`, {
+    serverSelectionTimeoutMS: 1000,
+  })
+  mongo = testMongo
   await waitUntil(async () => {
-    await mongo!.connect()
+    await testMongo.connect()
     return true
   })
   const collection = mongo.db(database).collection('administrativeContexts')
@@ -322,7 +326,8 @@ test('livraison administrative réelle sur ressources jetables', {
     })),
   })
   await waitUntil(async () => Boolean(enriched))
-  const documents = getBanObjectsFromBalRows(enriched!.rows, 'fra')
+  assert.ok(enriched)
+  const documents = getBanObjectsFromBalRows(enriched.rows, 'fra')
   assert.equal(documents.districts[districtId].administrativeContext.context.population, 42)
   assert.equal(documents.districts[districtId].administrativeContext.revision, 3)
   assert.equal((await pool.query('SELECT 1 FROM district_admin.outbox')).rowCount, 0)
