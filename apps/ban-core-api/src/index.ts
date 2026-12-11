@@ -1,18 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import rascal, { type BrokerAsPromised } from 'rascal'
+
 import express from 'express'
 import multer from 'multer'
+import rascal, { type BrokerAsPromised } from 'rascal'
 
 import type { BalRow } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
 import { parseBalForBan } from './parseBalForBan.js'
-import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
-
+import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import dataRoutes from './routes/data/index.js'
+import healthRoutes from './routes/health/index.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
@@ -34,16 +35,13 @@ app.get('/', (_req, res) => {
   res.send('Welcome to the BAN Core API')
 })
 
+app.use('/', healthRoutes)
 app.use('/api/data', dataRoutes)
 app.use('/api/reports', reportRoutes)
 
 // -------------------------
 //-- TEST & INTERNAL ROUTES --
 //-------------------------
-
-app.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok' })
-})
 
 app.post('/upload-bal', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).send('No file uploaded')

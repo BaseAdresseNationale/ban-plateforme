@@ -279,6 +279,31 @@ L’API utilise généralement `http://localhost:3000`. Un service doit être v�
 par ses logs et ses points de contrôle : le lanceur ne garantit pas à lui seul
 la disponibilité de tous les consommateurs ni la réussite d’un import BAL.
 
+### Vérifier l’API
+
+Dans un **nouveau terminal à la racine**, avec `ban-core-api` démarré :
+
+```sh
+# Vérification de la réponse HTTP du processus API
+curl --fail http://localhost:3000/ping
+curl --fail http://localhost:3000/health
+```
+
+Résultats attendus : `pong`, puis `{"status":"ok"}`. Ces routes vérifient la
+réponse de l’API ; elles ne certifient ni la disponibilité des bases et du broker,
+ni la complétude d’un traitement BAL. Adaptez le port si nécessaire.
+
+Pour consulter les contrats HTTP, lancez dans ce terminal :
+
+```sh
+# Ouverture de l’aperçu local OpenAPI, sans démarrage des services métier
+pnpm --filter @ban/ban-core-api docs:dev
+```
+
+Ouvrez l’URL affichée dans le navigateur ; arrêt de l’aperçu avec `Ctrl+C`.
+Le [guide de l’API](apps/ban-core-api/README.md) décrit également la validation
+et la génération de cette documentation.
+
 ### Démarrage quotidien et arrêt
 
 Après une modification des dépendances ou du schéma Prisma, reprenez les étapes
@@ -751,4 +776,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | Contrat NDJSON et validation | [Spécifications BAN v0.4](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md) |
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
-
+| Santé et aperçu des contrats HTTP | [Guide de ban-core-api](apps/ban-core-api/README.md) |
