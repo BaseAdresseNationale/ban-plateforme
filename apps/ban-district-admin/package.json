@@ -14,6 +14,7 @@
     "worker": "tsx src/worker.ts",
     "dev": "tsx watch src/worker.ts",
     "http": "tsx src/exception-server.ts",
+    "exceptions:worker": "tsx src/exception-relay.ts",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {

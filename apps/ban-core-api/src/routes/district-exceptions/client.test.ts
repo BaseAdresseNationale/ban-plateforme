@@ -79,4 +79,49 @@ describe('fixed administrative HTTP client', () => {
     const fetcher = vi.fn().mockResolvedValue(new Response('x'.repeat(2 * 1024 * 1024 + 1)))
     await expect(createExceptionServiceClient(configuration, fetcher)()).rejects.toThrow()
   })
+
+  it('uses its own service token for writes and only returns the expected counters', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      Response.json(
+        envelope({
+          insertedCount: 1,
+          alreadyExist: 0,
+          duplicatesInRequest: 1,
+          private: 'discarded',
+        }),
+        { status: 201 },
+      ),
+    )
+    const result = await createExceptionServiceClient(configuration, fetcher)(undefined, {
+      method: 'POST',
+      body: ['96001', '96001'],
+    })
+    expect(result.code).toBe(201)
+    expect(result.body).toMatchObject({
+      response: { insertedCount: 1, alreadyExist: 0, duplicatesInRequest: 1 },
+    })
+    expect(JSON.stringify(result.body)).not.toContain('private')
+    expect(fetcher).toHaveBeenCalledWith(
+      'http://synthetic.invalid/internal/district/authorized/cogs',
+      expect.objectContaining({
+        method: 'POST',
+        body: '["96001","96001"]',
+        headers: { authorization: `Token ${token}`, 'content-type': 'application/json' },
+      }),
+    )
+  })
+
+  it.each([
+    { insertedCount: -1, alreadyExist: 0, duplicatesInRequest: 0 },
+    { insertedCount: 0.5, alreadyExist: 0, duplicatesInRequest: 0 },
+    { insertedCount: 1 },
+  ])('refuses invalid administrative write counters', async (response) => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json(envelope(response), { status: 201 }))
+    await expect(
+      createExceptionServiceClient(configuration, fetcher)(undefined, {
+        method: 'POST',
+        body: ['96001'],
+      }),
+    ).rejects.toThrow()
+  })
 })

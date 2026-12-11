@@ -60,9 +60,18 @@ describe('OpenAPI export contract', () => {
     ]) {
       expect(resolved.paths?.[pathName]).toEqual(expected.paths?.[pathName])
     }
-    expect('components' in resolved ? resolved.components : undefined).toEqual(
-      'components' in expected ? expected.components : undefined,
-    )
+    const components = 'components' in resolved ? resolved.components : undefined
+    expect(components).toBeDefined()
+    const { securitySchemes, ...exportComponents } = components ?? {}
+    expect(exportComponents).toEqual('components' in expected ? expected.components : undefined)
+
+    const exceptionsFamily = parser.$refs.get(
+      path.join(rootDir, 'docs/district-exceptions/openapi.yaml'),
+    ) as { components: { securitySchemes: unknown } }
+    expect(securitySchemes).toEqual(exceptionsFamily.components.securitySchemes)
+    expect(securitySchemes).toMatchObject({
+      LegacyMachineToken: { type: 'apiKey', in: 'header', name: 'Authorization' },
+    })
   })
   it('documents the async export request routes', async () => {
     const { openApi } = await readContractFiles()

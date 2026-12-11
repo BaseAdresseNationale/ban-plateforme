@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 
-import type { ExceptionReadRepository } from './exceptions.js'
+import type { ExceptionReadRepository, ExceptionRepository } from './exceptions.js'
 import { InvalidExceptionInput } from './exceptions.js'
 
 export const exceptionInternalPath = '/internal/district/authorized/cogs'
@@ -14,7 +14,7 @@ export const parseExceptionToken = (value: string | undefined) => {
 
 export const isExceptionAuthorized = (authorization: string | undefined, token: string) => {
   const match = /^Token ([A-Za-z0-9_-]{32,128})$/i.exec(authorization ?? '')
-  if (!match) return false
+  if (!match || match[0] !== authorization) return false
   const expected = Buffer.from(token)
   const supplied = Buffer.from(match[1])
   return expected.length === supplied.length && timingSafeEqual(expected, supplied)
@@ -48,7 +48,7 @@ export const exceptionResponse = (
 })
 
 export function createExceptionApi(
-  repository: ExceptionReadRepository,
+  repository: ExceptionReadRepository & Partial<Pick<ExceptionRepository, 'add'>>,
   token: string,
   now: () => Date = () => new Date(),
 ) {
@@ -59,6 +59,16 @@ export function createExceptionApi(
     }
     try {
       const path = request.pathname.replace(/\/$/, '')
+      if (request.method === 'POST' && path === exceptionInternalPath && repository.add) {
+        const result = await repository.add(request.body)
+        const message =
+          `${result.insertedCount} COG(s) successfully authorized` +
+          (result.alreadyExist > 0 ? `, ${result.alreadyExist} already existed` : '') +
+          (result.duplicatesInRequest > 0
+            ? `, ${result.duplicatesInRequest} duplicates in request`
+            : '')
+        return exceptionResponse(201, message, result, now)
+      }
       if (request.method === 'GET' && path === exceptionInternalPath) {
         return exceptionResponse(
           200,
