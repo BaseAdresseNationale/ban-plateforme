@@ -110,6 +110,7 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
       [id(96002), 'Fictive B', '96002', false, true, '(,)'],
       [id(96003), 'Fictive A', '96003', false, true, null],
       [id(96004), 'Inactive fictive', '96001', true, false, 'empty'],
+      ['aaaaaaaa-0000-4000-8000-000000096010', 'Autre fictive', '96010', true, true, null],
     ]
     for (const [uuid, text, cog, main, active, range] of seeds) {
       await pool.query(
@@ -119,7 +120,9 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
           uuid,
           JSON.stringify({ isoCode: 'fra', value: text }),
           JSON.stringify({ certificate: 'ALL' }),
-          JSON.stringify({ insee: { cog, mainCog: '96001', isMain: main } }),
+          JSON.stringify({
+            insee: { cog, mainCog: cog === '96010' ? cog : '96001', isMain: main },
+          }),
           range,
           active,
         ],
@@ -211,5 +214,20 @@ describe.skipIf(!enabled)('district PostgreSQL contract on a disposable containe
       addressCount: 0,
     })
     expect(await repository().findCounts(id(96999))).toBeUndefined()
+  })
+  it('preserves the request UUID spelling in the count envelope for all PostgreSQL UUID forms', async () => {
+    for (const requested of [id(96001).replaceAll('-', ''), `{${id(96001)}}`]) {
+      expect(await repository().findCounts(requested)).toEqual({
+        districtID: requested,
+        commonToponymCount: 1,
+        addressCount: 2,
+      })
+    }
+    const uppercase = 'AAAAAAAA-0000-4000-8000-000000096010'
+    expect(await repository().findCounts(uppercase)).toEqual({
+      districtID: uppercase,
+      commonToponymCount: 0,
+      addressCount: 0,
+    })
   })
 })

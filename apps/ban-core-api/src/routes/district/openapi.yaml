@@ -18,7 +18,7 @@ paths:
         - name: districtID
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema: { type: string }
       responses:
         "200":
           description: Commune trouvée.
@@ -74,6 +74,7 @@ paths:
       description: |
         La commune doit exister mais peut être inactive. Les deux compteurs portent
         exclusivement sur les objets enfants actifs. Une commune vide retourne deux zéros.
+        districtID conserve la graphie UUID reçue, y compris sans tirets, entre accolades ou en majuscules.
         Aucun jeton requis par ce handler. Les paramètres query sont ignorés.
       tags: [Communes]
       security: []
@@ -81,7 +82,7 @@ paths:
         - name: districtID
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema: { type: string }
       responses:
         "200":
           description: Compteurs disponibles.
@@ -105,7 +106,7 @@ components:
       additionalProperties: false
       required: [districtID, commonToponymCount, addressCount]
       properties:
-        districtID: { type: string, format: uuid }
+        districtID: { type: string }
         commonToponymCount: { type: integer, minimum: 0 }
         addressCount: { type: integer, minimum: 0 }
     Envelope:

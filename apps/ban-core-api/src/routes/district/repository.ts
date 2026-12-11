@@ -72,7 +72,7 @@ export function createDistrictReadRepository(sql: DistrictSql): DistrictReadRepo
       const row = rows[0]
       return row
         ? {
-            districtID: row.districtID as string,
+            districtID: id,
             commonToponymCount: Number(row.commonToponymCount),
             addressCount: Number(row.addressCount),
           }
