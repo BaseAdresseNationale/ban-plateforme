@@ -13,12 +13,16 @@ import { parseBalForBan } from './parseBalForBan.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 import dataRoutes from './routes/data/index.js'
+import { createDistrictReadRouter } from './routes/district/index.js'
+import { createDistrictReadRepository } from './routes/district/repository.js'
 import healthRoutes from './routes/health/index.js'
 import reportRoutes from './routes/reports/index.js'
 
 const upload = multer({ dest: 'uploads/' })
 const app = express()
 const port = process.env.PORT || 3000
+// Les imports historiques ont déjà chargé la configuration et le pool partagé.
+const { pgPool } = await import('@ban/api')
 
 let broker: Awaited<ReturnType<typeof BrokerAsPromised.create>>
 
@@ -37,6 +41,7 @@ app.get('/', (_req, res) => {
 
 app.use('/', healthRoutes)
 app.use('/api/data', dataRoutes)
+app.use('/api/district', createDistrictReadRouter(createDistrictReadRepository(pgPool)))
 app.use('/api/reports', reportRoutes)
 
 // -------------------------

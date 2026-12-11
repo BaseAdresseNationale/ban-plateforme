@@ -3,6 +3,9 @@
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
 Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
 
+Les lectures de communes disposent d’un [guide de recette isolée](docs/district/README.md)
+et d’un [contrat OpenAPI dédié](src/routes/district/openapi.yaml).
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

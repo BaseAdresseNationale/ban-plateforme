@@ -1,0 +1,113 @@
+openapi: 3.1.0
+info:
+  title: Lecture des communes BAN
+  version: 1.0.0
+paths:
+  /api/district/{districtID}:
+    get:
+      summary: Lire une commune par UUID BAN
+      description: |
+        Retourne aussi les communes inactives. Aucun jeton requis par ce handler.
+        La configuration et la plage de validité interne sont exclues.
+        Une syntaxe UUID invalide conserve le statut historique 500 après cast PostgreSQL paramétré.
+        Les formes PostgreSQL sans tirets ou entre accolades restent acceptées.
+        Les paramètres query ne modifient pas cette lecture.
+      tags: [Communes]
+      security: []
+      parameters:
+        - name: districtID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Commune trouvée.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      response:
+                        $ref: "#/components/schemas/District"
+        "404":
+          $ref: "#/components/responses/Unknown"
+        "500":
+          $ref: "#/components/responses/Failure"
+  /api/district/cog/{cog}:
+    get:
+      summary: Lire les communes correspondant à un COG ou un COG de rattachement
+      description: |
+        Retourne un tableau, y compris les communes inactives et rattachées via mainCog.
+        Tri décroissant sur isActive puis isMain, enfin croissant sur le premier libellé.
+        Aucun jeton requis par ce handler. Un code absent de la base retourne 404.
+        Les paramètres query ne modifient pas cette lecture.
+      tags: [Communes]
+      security: []
+      parameters:
+        - name: cog
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Communes trouvées.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      response:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/District"
+        "404":
+          $ref: "#/components/responses/Unknown"
+        "500":
+          $ref: "#/components/responses/Failure"
+components:
+  schemas:
+    Envelope:
+      type: object
+      required: [date, status, message, response]
+      properties:
+        date: { type: string, format: date-time }
+        status: { type: string, enum: [success, error] }
+        message: { type: string }
+        response: {}
+    District:
+      type: object
+      additionalProperties: false
+      required: [id, labels, updateDate, meta, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        labels:
+          type: array
+          items:
+            type: object
+            properties:
+              isoCode: { type: string }
+              value: { type: string }
+        updateDate: { type: string, format: date-time }
+        meta: {}
+        isActive: { type: boolean }
+        lastRecordDate:
+          type: [string, "null"]
+          format: date-time
+          description: Borne basse de validité ; propriété absente si la plage est absente.
+  responses:
+    Unknown:
+      description: Identifiant inconnu ; enveloppe error avec message Request ID unknown et response vide.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+    Failure:
+      description: Erreur interne ; message Internal server error, aucun détail PostgreSQL.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
