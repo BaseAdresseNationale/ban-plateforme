@@ -170,3 +170,7 @@ La recette utilise le montage réduit documenté, pas l'intégralité BAL/export
 Lectures également exécutées séparément : commune et avertissements `200`, commune
 absente `404`, limite négative `400`. Les suites ciblées comptent 39 unités du
 microservice, 28 de l'API et un contrat de topologie partagée réussis.
+
+La suite `pnpm --filter @ban/prisma-client test` vérifie également l'ordre
+additif du journal et les empreintes des migrations historiques. Elle ne se
+connecte à aucune base ; le parcours d'intégration reste explicitement activable.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import test from 'node:test'
 
 const read = (name) =>
@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 14)
+  assert.equal(names.length, 15)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -39,7 +39,11 @@ test('preparation migrations sort before the first consumers without renaming hi
     names.indexOf('0005a_export_metadata_helpers') <
       names.indexOf('0006_normalize_export_filter_arguments'),
   )
-  assert.equal(names.at(-1), '0011_cache_diff_district_metadata')
+  assert.equal(
+    names.indexOf('0017_ban_report_events'),
+    names.indexOf('0011_cache_diff_district_metadata') + 1,
+  )
+  assert.equal(names.at(-1), '0017_ban_report_events')
 })
 
 test('new index prerequisites provide UUID GiST support and the restored baseline index', () => {
@@ -80,4 +84,12 @@ test('final metadata migration is atomic and leaves all optimized functions unto
     sql.replace(/--[^\n]*/g, ''),
     /\b(DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE)\b/i,
   )
+})
+
+test('report journal is additive and retains stable event identity', () => {
+  const sql = read('0017_ban_report_events')
+  assert.match(sql, /CREATE SCHEMA IF NOT EXISTS ban_report/)
+  assert.match(sql, /CREATE TABLE ban_report.event/)
+  assert.match(sql, /PRIMARY KEY \(producer, event_id\)/)
+  assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /\b(DROP|ALTER|UPDATE|DELETE|TRUNCATE)\b/i)
 })
