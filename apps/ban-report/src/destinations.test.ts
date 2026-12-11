@@ -22,6 +22,11 @@ it('rejects all nonpublic IPv4/IPv6 including encapsulation and special ranges',
     '2001:db8::1',
     '3fff::1',
     '5f00::1',
+    '4000::1',
+    '6000::1',
+    'a000::1',
+    'f000::1',
+    '1000::1',
   ]) {
     await expect(policy(`https://${ip.includes(':') ? `[${ip}]` : ip}/hook`)).rejects.toThrow(
       'refused',

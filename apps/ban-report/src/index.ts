@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 
 import { createReportApp } from './app.js'
 import { reportConfiguration } from './config.js'
+import { enqueueDeliveries } from './deliveries.js'
 import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
 import { createReportReader } from './reads.js'
 import { createEventRepository } from './repository.js'
@@ -17,7 +18,7 @@ export async function startReportServer(environment = process.env) {
   const database = (await import('@ban/prisma-client')).pool
   try {
     const app = createReportApp(
-      createEventRepository(database),
+      createEventRepository(database, { enqueue: enqueueDeliveries }),
       config.token,
       createReportReader(database),
       { subscriptions: createSubscriptionStore(database, destination) },

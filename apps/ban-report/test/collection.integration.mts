@@ -1,7 +1,7 @@
 // Parcours transversal : transaction PostgreSQL, frontière HTTP et consommation RabbitMQ réelles.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
@@ -17,11 +17,15 @@ import { reportTopology } from '@ban/rabbitmq/report'
 import { createAlertProxy } from '../../ban-core-api/src/routes/alerts/index.js'
 import { createReportApp } from '../src/app.js'
 import { createEventConsumer } from '../src/consumer.js'
+import { createDeliveryStore, enqueueDeliveries, runDeliveryBatch } from '../src/deliveries.js'
+import { createDestinationPolicy } from '../src/destinations.js'
 import { EventConflict } from '../src/event.js'
 import { publishConfirmed } from '../src/publication.js'
 import { createReportRabbitConfig } from '../src/rabbitmq.config.js'
 import { createReportReader } from '../src/reads.js'
 import { createEventRepository } from '../src/repository.js'
+import { createSubscriptionStore } from '../src/subscriptions.js'
+import { createWebhookSender } from '../src/webhook.js'
 
 if (process.env.RUN_BAN_REPORT_INTEGRATION_TESTS !== '1')
   throw new Error('Explicit integration activation required')
@@ -45,6 +49,7 @@ const password = 'fictional-test-only-password'
 let database: Pool | undefined
 let broker: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
 const servers: ReturnType<ReturnType<typeof express>['listen']>[] = []
+let reviewTimer: ReturnType<typeof setInterval> | undefined
 
 async function until(check: () => Promise<boolean>, maximum = 45_000) {
   const deadline = Date.now() + maximum
@@ -142,7 +147,52 @@ try {
       'utf8',
     ),
   )
-  const writer = createEventRepository(db)
+  await db.query(`CREATE TABLE ban.subscribers (id uuid PRIMARY KEY,"subscriptionName" varchar(255),
+    "webhookUrl" varchar(500) UNIQUE NOT NULL,"districtsToFollow" varchar(255)[] DEFAULT '{}',
+    "statusesToFollow" varchar(255)[] DEFAULT '{error,warning}',"isActive" boolean NOT NULL DEFAULT true,
+    "createdBy" varchar(255),"createdByEmail" varchar(255),"createdAt" timestamptz NOT NULL)`)
+  await db.query(
+    await readFile(
+      new URL(
+        '../../../packages/prisma-client/prisma/migrations/0019_ban_report_delivery/migration.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  )
+  const writer = createEventRepository(db, { enqueue: enqueueDeliveries })
+  const received: { body: unknown; headers: Record<string, unknown> }[] = []
+  let failSink = false,
+    redirectSink = false,
+    redirected = 0
+  const sink = express()
+  sink.use(express.json({ limit: '128kb' }))
+  sink.post('/hook', (request, response) => {
+    received.push({ body: request.body, headers: request.headers })
+    if (redirectSink) response.redirect(307, '/redirected')
+    else response.status(failSink ? 503 : 204).end()
+  })
+  sink.post('/redirected', (_request, response) => {
+    redirected++
+    response.status(204).end()
+  })
+  const sinkUrl = await listen(sink)
+  const policy = createDestinationPolicy([{ origin: sinkUrl, addresses: ['127.0.0.1'] }])
+  const subscriptions = createSubscriptionStore(db, policy)
+  const deliveryStore = createDeliveryStore(db),
+    sender = createWebhookSender(policy)
+  const userToken = 'u'.repeat(36),
+    otherToken = 'o'.repeat(36),
+    adminToken = 'a'.repeat(36)
+  const accounts = [
+    ['owner', userToken, 'user'],
+    ['other', otherToken, 'user'],
+    ['admin', adminToken, 'admin'],
+  ].map(([id, token, role]) => ({
+    id,
+    role: role as 'user' | 'admin',
+    tokenSha256: createHash('sha256').update(token).digest('hex'),
+  }))
   const event = {
     schemaVersion: 1 as const,
     eventId: 'fictional-event',
@@ -166,11 +216,18 @@ try {
     'PASS PostgreSQL: atomic replay, conflict and operational event without fake revision',
   )
 
-  const reportUrl = await listen(createReportApp(writer, token, createReportReader(db)))
+  const reportUrl = await listen(
+    createReportApp(writer, token, createReportReader(db), { subscriptions }),
+  )
   const publicApp = express()
   publicApp.use(
     '/api/alerts',
-    createAlertProxy({ baseUrl: reportUrl, internalToken: token, clientTokens: [clientToken] }),
+    createAlertProxy({
+      baseUrl: reportUrl,
+      internalToken: token,
+      clientTokens: [clientToken],
+      accounts,
+    }),
   )
   publicApp.use(express.json({ limit: '20mb' }))
   const publicUrl = await listen(publicApp)
@@ -234,15 +291,161 @@ try {
     'PASS HTTP: public facade, separate internal token, refusal and stable receipt on replay',
   )
 
+  const subscriptionCall = async (
+    method: string,
+    path: string,
+    body?: unknown,
+    accountToken = userToken,
+  ) =>
+    fetch(`${publicUrl}/api/alerts${path}`, {
+      method,
+      headers: {
+        authorization: `Token ${accountToken}`,
+        'content-type': 'application/json',
+        'x-ban-account-id': 'forged',
+        'x-ban-account-role': 'admin',
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  const created = await subscriptionCall('POST', '/subscribers', {
+    webhookUrl: `${sinkUrl}/hook`,
+    districtsToFollow: ['96001'],
+    statusesToFollow: ['info'],
+  })
+  assert.equal(created.status, 201)
+  const subscriptionId = ((await created.json()) as { response: { id: string } }).response.id
+  assert.equal((await subscriptionCall('GET', '/subscribers')).status, 200)
+  assert.equal((await subscriptionCall('GET', `/subscription/${subscriptionId}`)).status, 200)
+  assert.equal(
+    (await subscriptionCall('GET', `/subscription/${subscriptionId}`, undefined, otherToken))
+      .status,
+    404,
+  )
+  assert.equal(
+    (await subscriptionCall('GET', `/subscription/${subscriptionId}`, undefined, adminToken))
+      .status,
+    200,
+  )
+  for (const body of [{ createdBy: 'another' }, { webhookUrl: 'https://changed.example.test' }]) {
+    assert.equal(
+      (await subscriptionCall('PATCH', `/subscription/${subscriptionId}`, body, adminToken)).status,
+      400,
+    )
+  }
+  assert.equal(
+    (
+      await subscriptionCall('POST', '/subscribers', {
+        webhookUrl: `${sinkUrl}/hook`,
+        createdBy: 'another',
+      })
+    ).status,
+    403,
+  )
+  const notification = { ...event, eventId: 'delivery-fixture', cog: '96001' }
+  const journal = await writer.append(notification)
+  await writer.append(notification)
+  assert.equal(
+    (
+      await db.query('SELECT count(*)::int AS n FROM ban_report.delivery WHERE event_id=$1', [
+        journal.id,
+      ])
+    ).rows[0].n,
+    1,
+  )
+  const [claimedA, claimedB] = await Promise.all([deliveryStore.claim(), deliveryStore.claim()])
+  const claims = [claimedA, claimedB].filter((value) => value !== undefined)
+  assert.equal(claims.length, 1)
+  const claimed = claims[0]
+  assert.ok(claimed)
+  await deliveryStore.finish(claimed, await sender(claimed))
+  assert.equal(received.length, 1)
+  assert.equal(received[0].headers.authorization, undefined)
+  assert.equal(received[0].headers['x-ban-account-id'], undefined)
+  assert.equal(
+    (await db.query('SELECT state FROM ban_report.delivery WHERE event_id=$1', [journal.id]))
+      .rows[0].state,
+    'delivered',
+  )
+  await writer.append({ ...notification, eventId: 'delivery-retry-fixture' })
+  failSink = true
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await db.query(
+      "UPDATE ban_report.delivery SET available_at=clock_timestamp() WHERE state='pending'",
+    )
+    assert.equal(await runDeliveryBatch(deliveryStore, sender), 1)
+  }
+  const terminal = (
+    await db.query(
+      "SELECT state,attempts,last_reason FROM ban_report.delivery WHERE state='failed'",
+    )
+  ).rows[0]
+  assert.deepEqual(terminal, { state: 'failed', attempts: 5, last_reason: 'http_failure' })
+  failSink = false
+  redirectSink = true
+  await writer.append({ ...notification, eventId: 'delivery-redirect-fixture' })
+  await runDeliveryBatch(deliveryStore, sender)
+  assert.equal(redirected, 0)
+  assert.equal(
+    (await subscriptionCall('PATCH', `/subscription/${subscriptionId}`, { isActive: false }))
+      .status,
+    200,
+  )
+  await runDeliveryBatch(deliveryStore, sender)
+  assert.equal(
+    (await db.query("SELECT count(*)::int AS n FROM ban_report.delivery WHERE state='cancelled'"))
+      .rows[0].n,
+    1,
+  )
+  const rollbackWriter = createEventRepository(db, {
+    enqueue: async () => {
+      throw new Error('synthetic enqueue failure')
+    },
+  })
+  await assert.rejects(
+    rollbackWriter.append({ ...notification, eventId: 'rollback-delivery-fixture' }),
+  )
+  assert.equal(
+    (
+      await db.query(
+        "SELECT count(*)::int AS n FROM ban_report.event WHERE event_id='rollback-delivery-fixture'",
+      )
+    ).rows[0].n,
+    0,
+  )
+  assert.equal((await subscriptionCall('DELETE', `/subscription/${subscriptionId}`)).status, 200)
+  assert.equal((await subscriptionCall('GET', `/subscription/${subscriptionId}`)).status, 404)
+  console.info(
+    'PASS subscriptions/delivery: five routes, owner/admin, atomic jobs, concurrent claim, retry limit, no redirect, cancellation, rollback',
+  )
+
   const review = process.argv.includes('--review')
   if (review) {
+    reviewTimer = setInterval(() => {
+      void runDeliveryBatch(deliveryStore, sender).catch(() =>
+        console.error('Delivery fixture failed'),
+      )
+    }, 1000)
+    redirectSink = false
     console.info(`URL de recette : ${publicUrl}`)
+    console.info(`URL webhook fictif : ${sinkUrl}/hook`)
+    console.info(`Jeton abonnement fictif : ${userToken}`)
+    console.info('Les requêtes reçues par le webhook sont comptées et affichées sans contenu.')
+    let lastReceived = received.length
+    sink.use((_request, _response, next) => next())
+    const observed = setInterval(() => {
+      if (received.length !== lastReceived) {
+        console.info(`Webhooks reçus : ${received.length}`)
+        lastReceived = received.length
+      }
+    }, 1000)
+
     console.info(`Jeton client fictif : ${clientToken}`)
     const terminal = createInterface({ input: process.stdin, output: process.stdout })
     await new Promise<void>((done) =>
       terminal.question('Entrée pour arrêter et nettoyer les ressources dédiées.\n', () => done()),
     )
     terminal.close()
+    clearInterval(observed)
   }
 
   if (!review) {
@@ -331,6 +534,7 @@ try {
     )
   }
 } finally {
+  clearInterval(reviewTimer)
   for (const server of servers) await new Promise<void>((done) => server.close(() => done()))
   if (broker) await broker.shutdown()
   if (database) await database.end()
