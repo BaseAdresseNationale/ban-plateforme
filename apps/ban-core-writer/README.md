@@ -17,3 +17,13 @@ l’atomicité d’une écriture couvrant les deux bases.
 La commande `test:prisma` reste une intégration explicite : elle charge une
 configuration locale et interroge PostgreSQL. Ne pas l’utiliser comme suite
 unitaire ni avec une base personnelle ou partagée.
+
+## Interprétation de la sentinelle BAL
+
+La comparaison du numéro à la sentinelle `99999` utilise explicitement la base
+16 pour un préfixe hexadécimal `0x` ou `0X`, et la base 10 sinon, après les
+éventuels espaces et signe. Elle conserve ainsi le comportement historique
+de `parseInt` sans base, y compris les suffixes non numériques ignorés.
+Ce choix préserve la sélection des objets et des écritures ; il ne constitue
+pas une validation des formats
+de numéros acceptables, qui relève d’un changement distinct.

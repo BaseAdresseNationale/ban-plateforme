@@ -139,13 +139,13 @@ try {
           .replace(/;$/, '')
       const query = inline(migration),
         originalQuery = inline(reference)
-      const oldPlan = read('EXPLAIN (FORMAT JSON) ' + originalQuery)[0]
+      const oldPlan = read(`EXPLAIN (FORMAT JSON) ${originalQuery}`)[0]
       report.pendingCase = {
         dateName,
         filterName,
-        optimizedPlan: read('EXPLAIN (FORMAT JSON) ' + query)[0],
+        optimizedPlan: read(`EXPLAIN (FORMAT JSON) ${query}`)[0],
       }
-      const execution = read('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + query)[0]
+      const execution = read(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`)[0]
       const actual = read(
         `SELECT COALESCE(json_agg(to_jsonb(r)),'[]'::json) FROM (${query}) r(type,nodekey,data);`,
       )
@@ -187,6 +187,6 @@ try {
   const after = read(inspect)
   report.candidateCatalogUnchanged = JSON.stringify(after) === JSON.stringify(before)
   report.finishedAt = new Date().toISOString()
-  fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  fs.writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
   assert.deepEqual(after, before, 'Candidate function/registry changed during read-only experiment')
 }

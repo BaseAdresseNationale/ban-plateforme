@@ -19,7 +19,7 @@ const proposed = definitions(migration)
 assert.deepEqual([...proposed.keys()], names)
 export const newSql = [...proposed.values()].map((f) => f.sql).join('\n')
 const previous = definitions(
-  read('0006_normalize_export_filter_arguments') + '\n' + read('0010_complete_export_metadata'),
+  `${read('0006_normalize_export_filter_arguments')}\n${read('0010_complete_export_metadata')}`,
 )
 export const oldSql = names.map((name) => previous.get(name).sql).join('\n')
 export const prerequisites =

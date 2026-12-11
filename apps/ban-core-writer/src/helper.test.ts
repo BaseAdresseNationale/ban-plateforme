@@ -60,4 +60,26 @@ describe('BAL object construction', () => {
       log.mockRestore()
     }
   })
+  it.each([
+    { numero: '0', addresses: 1 },
+    { numero: '12', addresses: 1 },
+    { numero: '99999', addresses: 0 },
+    { numero: '0x1869F', addresses: 0 },
+    { numero: ' \t+0X1869f', addresses: 0 },
+    { numero: '099999', addresses: 0 },
+    { numero: '99999suffix', addresses: 0 },
+    { numero: '0b11', addresses: 1 },
+  ])('preserves fallback address classification for $numero', ({ numero, addresses }) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const result = getBanObjectsFromBalRows(
+        [{ ...row, commune_insee: '96001', numero }],
+        'fra',
+        false,
+      )
+      expect(Object.keys(result.addresses)).toHaveLength(addresses)
+    } finally {
+      log.mockRestore()
+    }
+  })
 })

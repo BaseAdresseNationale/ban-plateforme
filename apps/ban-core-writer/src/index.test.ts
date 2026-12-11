@@ -97,4 +97,26 @@ describe('writer message completion', () => {
     expect(mocks.postgres).not.toHaveBeenCalled()
     expect(mocks.mongo).not.toHaveBeenCalled()
   })
+  it.each([
+    { numero: '0', postgresWrites: 1 },
+    { numero: '12', postgresWrites: 1 },
+    { numero: '99999', postgresWrites: 0 },
+    { numero: '0x1869F', postgresWrites: 0 },
+    { numero: ' \t+0X1869f', postgresWrites: 0 },
+    { numero: '099999', postgresWrites: 0 },
+    { numero: '99999suffix', postgresWrites: 0 },
+    { numero: '0b11', postgresWrites: 1 },
+  ])('preserves persistence selection for $numero', async ({ numero, postgresWrites }) => {
+    const handle = await listener()
+    const ack = vi.fn()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await handle({}, { ...content, rows: [{ ...row, commune_insee: '96001', numero }] }, ack)
+      expect(mocks.postgres).toHaveBeenCalledTimes(postgresWrites)
+      expect(mocks.mongo).toHaveBeenCalledOnce()
+      expect(ack).toHaveBeenCalledExactlyOnceWith()
+    } finally {
+      log.mockRestore()
+    }
+  })
 })

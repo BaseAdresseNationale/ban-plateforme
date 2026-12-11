@@ -11,7 +11,7 @@ function validate(lines) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ban-empty-validator-'))
   try {
     const file = path.join(dir, 'stream.ndjson')
-    fs.writeFileSync(file, lines.map((v) => JSON.stringify(v)).join('\n') + '\n')
+    fs.writeFileSync(file, `${lines.map((v) => JSON.stringify(v)).join('\n')}\n`)
     return spawnSync(process.execPath, [validator, file], { encoding: 'utf8' })
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })

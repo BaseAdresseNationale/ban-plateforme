@@ -101,7 +101,7 @@ export function writePackage(payload, output) {
   const sql = render(payload)
   // Un dossier nouveau uniquement : aucun écrasement d'un export existant.
   fs.mkdirSync(output, { mode: 0o700 })
-  fs.writeFileSync(path.join(output, 'data.json'), JSON.stringify(payload, null, 2) + '\n', {
+  fs.writeFileSync(path.join(output, 'data.json'), `${JSON.stringify(payload, null, 2)}\n`, {
     flag: 'wx',
     mode: 0o600,
   })
