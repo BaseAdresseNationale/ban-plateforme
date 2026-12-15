@@ -270,6 +270,14 @@ exécute le bootstrap Prisma : reconnaissance de la baseline, migrations restant
 et génération du client. Ce contrôle de présence n’est pas un audit complet
 de compatibilité du schéma.
 
+Avant toute commande Docker, l’initialisation refuse un conflit entre les valeurs
+exportées dans le terminal et celles de `.env` pour `PG_CONTAINER_NAME`, `PG_HOST`,
+`PG_PORT`, `PG_DB`, `PG_USER`, `PG_PASSWORD`, `PG_URI` ou `PG_URL`. Le diagnostic
+nomme les variables concernées sans afficher leurs valeurs. Retirez les exports
+contradictoires ou corrigez intentionnellement `.env` après vérification de la cible,
+puis relancez. Des valeurs identiques sont acceptées. Pour le lancement de
+développement et des artefacts, les variables déjà exportées restent prioritaires.
+
 Pour une base existante ou restaurée, choisissez d’abord le parcours du
 [guide des migrations](packages/prisma-client/migration.md) et du
 [guide après restauration](documentation/postgresql/mise-a-niveau-apres-restauration.md).

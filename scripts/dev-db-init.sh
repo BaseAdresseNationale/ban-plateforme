@@ -21,9 +21,10 @@ ROOTPATH="$SCRIPTPATH/.."
 
 # 1) Chargement du .env à la racine
 if [ -f "$ROOTPATH/.env" ]; then
-  env_exports=$(node "$SCRIPTPATH/load-env.mjs" "$ROOTPATH/.env")
-  eval "$env_exports"
-  unset env_exports
+  # Refus des cibles contradictoires avant toute commande Docker ou PostgreSQL.
+  eval "$(node "$SCRIPTPATH/load-env.mjs" "$ROOTPATH/.env" \
+    PG_CONTAINER_NAME PG_HOST PG_PORT PG_DB PG_USER PG_PASSWORD PG_URI PG_URL \
+    || printf '\nexit 1\n')"
 else
   echo "⚠️  Aucun fichier .env trouvé à la racine ($ROOTPATH/.env)."
   echo "   Veuillez lancer pnpm env:setup depuis la racine du dépôt."
