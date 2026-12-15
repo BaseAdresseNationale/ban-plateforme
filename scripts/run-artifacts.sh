@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPTPATH="$( cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 ; pwd -P )"
+
 ### === Vérification des prérequis ===
 check_command() { if ! command -v "$1" &> /dev/null; then echo "❌ '$1' requis. Installez-le : $2"; exit 1; fi; }
 check_command gh "https://cli.github.com/"
@@ -267,7 +269,7 @@ else
 
 
   echo "🚀 Lancement des services BAN en local..."
-  find "$SERVICE_DIR" -mindepth 2 -maxdepth 2 -type d -name dist | while read dist; do
+  find "$SERVICE_DIR/apps" -mindepth 2 -maxdepth 2 -type d -name dist | while read dist; do
     svc=$(basename "$(dirname "$dist")")
     parent=$(basename "$(dirname "$(dirname "$dist")")")
     echo "▶️ $parent/$svc"

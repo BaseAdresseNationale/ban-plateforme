@@ -761,6 +761,21 @@ Il utilise `.env.docker` en mode Docker et `.env` en mode local ; ces fichiers
 doivent désigner l’infrastructure choisie. Ils ne sont pas interchangeables avec
 la configuration des conteneurs de développement.
 
+Pour le parcours local, choisissez `2) Local` : l’infrastructure reste lancée
+avec Docker, puis le lanceur recherche les dossiers `.services/apps/<service>/dist`.
+Chaque application trouvée est démarrée en arrière-plan avec `node dist/index.js`,
+depuis son dossier `.services/apps/<service>`. Les packages et les dossiers `dist`
+imbriqués dans les dépendances ne sont pas lancés comme applications.
+
+Pour fixer ces choix sans sélection interactive, dans un terminal à la racine,
+remplacez `ID_DU_RUN` par un identifiant GitHub Actions et `CHEMIN_ENV` par votre
+fichier de configuration dédié :
+
+```sh
+# Téléchargement des artefacts et lancement local avec la configuration choisie
+bash scripts/run-artifacts.sh --mode local --run ID_DU_RUN --env-file CHEMIN_ENV
+```
+
 `.artifacts/` et `.services/` sont recréés à chaque lancement. N’y conservez pas
 de données à préserver. Le référentiel Gazetteer doit être rendu disponible
 à l’emplacement attendu par le service extrait : `/app/data/gazetteer.sqlite`
