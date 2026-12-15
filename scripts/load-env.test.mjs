@@ -26,3 +26,17 @@ test('dotenv values preserve external configuration, spaces, apostrophes and lit
     '$(printf injected) $HOME \\ backtick `printf injected`',
   ])
 })
+
+test('selected dotenv conflicts are rejected without revealing values', () => {
+  assert.throws(
+    () =>
+      environmentExports('PG_PASSWORD=file-secret\n', { PG_PASSWORD: 'shell-secret' }, [
+        'PG_PASSWORD',
+      ]),
+    { message: 'Conflit entre le terminal et .env pour : PG_PASSWORD.' },
+  )
+  assert.throws(() => environmentExports('PG_DB=fixture\n', { PG_DB: '' }, ['PG_DB']), /PG_DB/)
+  assert.equal(environmentExports('PG_DB=fixture\n', { PG_DB: 'fixture' }, ['PG_DB']), '')
+  assert.equal(environmentExports('PG_DB=fixture\n', {}, ['PG_DB']), "export PG_DB='fixture'")
+  assert.equal(environmentExports('PG_DB=fixture\n', { PG_DB: 'external' }), '')
+})

@@ -150,9 +150,7 @@ fi
 ### === Chargement et résolution de l'environnement ===
 echo "📖 Chargement des variables depuis $ENV_FILE"
 # Charger dotenv sans exécuter son contenu ni écraser l'environnement fourni.
-env_exports=$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE")
-eval "$env_exports"
-unset env_exports
+eval "$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE" || printf '\nexit 1\n')"
 
 # Defaults based on mode for hosts
 if [ "$START_MODE" = "docker" ]; then
