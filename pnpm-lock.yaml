@@ -223,8 +223,8 @@ importers:
         specifier: ^7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react@19.2.7)(react-dom@19.2.1(react@19.2.1))(react@19.2.1)(typescript@5.9.3))(typescript@5.9.3)
       dotenv:
-        specifier: ^17.2.1
-        version: 17.2.2
+        specifier: ^18.0.10
+        version: 18.0.10
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -285,7 +285,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       papaparse:
         specifier: ^5.7.2
         version: 5.7.2
@@ -313,7 +313,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -374,7 +374,7 @@ importers:
         version: link:../../packages/prisma-client
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -408,7 +408,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -433,7 +433,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       '@etalab/adresses-util':
         specifier: ^0.8.2
         version: 0.8.2
@@ -451,7 +451,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -466,7 +466,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -478,7 +478,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -490,7 +490,7 @@ importers:
         version: link:../../packages/config
       '@ban/rabbitmq':
         specifier: workspace:*
-        version: file:packages/rabbitmq(amqplib@0.10.8)
+        version: link:../../packages/rabbitmq
       '@nivalis/normadresse':
         specifier: ^2.0.1
         version: 2.0.1(typescript@5.9.3)
@@ -523,8 +523,8 @@ importers:
   packages/config:
     dependencies:
       dotenv:
-        specifier: ^16.3.1
-        version: 16.6.1
+        specifier: ^18.0.10
+        version: 18.0.10
       zod:
         specifier: ^3.22.4
         version: 3.25.76
@@ -554,8 +554,8 @@ importers:
   packages/rabbitmq:
     dependencies:
       dotenv:
-        specifier: ^17.2.1
-        version: 17.2.2
+        specifier: ^18.0.10
+        version: 18.0.10
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -682,9 +682,6 @@ packages:
   '@ban-team/gazetteer@3.2.0':
     resolution: {integrity: sha512-9YWOJbUu2FBEncqLYKBPVKKOF8oTY1TNADsxPUrKZC3IRM2czEngU9QeajV151PbdySy0pAm1UqcmSfZniwcsQ==}
     engines: {node: '>= 16'}
-
-  '@ban/rabbitmq@file:packages/rabbitmq':
-    resolution: {directory: packages/rabbitmq, type: directory}
 
   '@biomejs/biome@2.6.7':
     resolution: {integrity: sha512-2bT1FE6FvZZgPLFw4BjcDyRwG8Ry9zYla4X+Lw8oj2SxvqiXHiYkkEpjcrsWQrik6iYHygAa/D67YxLbVz9P1Q==}
@@ -1843,17 +1840,14 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  dotenv@16.6.1:
-    resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
-    engines: {node: '>=12'}
-
-  dotenv@17.2.2:
-    resolution: {integrity: sha512-Sf2LSQP+bOlhKWWyhFsn0UsfdK/kCWRv1iuA2gXAwt3dyNabr6QSj00I2V10pidqz69soatm9ZwZvpQMTIOd5Q==}
-    engines: {node: '>=12'}
-
   dotenv@17.4.2:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
+
+  dotenv@18.0.10:
+    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
+    engines: {node: '>=12'}
+    hasBin: true
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -3538,14 +3532,6 @@ snapshots:
       - bluebird
       - supports-color
 
-  '@ban/rabbitmq@file:packages/rabbitmq(amqplib@0.10.8)':
-    dependencies:
-      dotenv: 17.4.2
-      rascal: 20.1.1(amqplib@0.10.8)
-    transitivePeerDependencies:
-      - amqplib
-      - supports-color
-
   '@biomejs/biome@2.6.7':
     optionalDependencies:
       '@biomejs/cli-android-arm64': 2.6.7
@@ -4613,11 +4599,9 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  dotenv@16.6.1: {}
-
-  dotenv@17.2.2: {}
-
   dotenv@17.4.2: {}
+
+  dotenv@18.0.10: {}
 
   dunder-proto@1.0.1:
     dependencies:
