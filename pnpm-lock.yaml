@@ -297,8 +297,8 @@ importers:
         version: 9.0.1
     devDependencies:
       '@types/papaparse':
-        specifier: ^5.3.16
-        version: 5.5.2
+        specifier: ^5.5.3
+        version: 5.5.3
       '@types/uuid':
         specifier: ^10.0.0
         version: 10.0.0
@@ -352,8 +352,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.0
       '@types/papaparse':
-        specifier: ^5.3.16
-        version: 5.5.2
+        specifier: ^5.5.3
+        version: 5.5.3
       '@types/uuid':
         specifier: ^10.0.0
         version: 10.0.0
@@ -1543,8 +1543,8 @@ packages:
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
 
-  '@types/papaparse@5.5.2':
-    resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
+  '@types/papaparse@5.5.3':
+    resolution: {integrity: sha512-sIPjMQNgLRk4ZaZHRDv89N9h3017DEVqSLqwjbkvh5Jdv+hgotdaT2U/wRSDbNCqWKOFm8pPWYPBJe3UaxV2mQ==}
 
   '@types/pg-cursor@2.7.2':
     resolution: {integrity: sha512-m3xT8bVFCvx98LuzbvXyuCdT/Hjdd/v8ml4jL4K1QF70Y8clOfCFdgoaEB1FWdcSwcpoFYZTJQaMD9/GQ27efQ==}
@@ -4407,7 +4407,7 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
-  '@types/papaparse@5.5.2':
+  '@types/papaparse@5.5.3':
     dependencies:
       '@types/node': 26.6.12
 
