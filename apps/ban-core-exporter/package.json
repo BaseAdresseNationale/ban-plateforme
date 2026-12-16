@@ -26,7 +26,7 @@
   "devDependencies": {
     "@gouvfr/dsfr": "1.15.4",
     "ajv": "8.18.0",
-    "handlebars": "4.7.9",
+    "handlebars": "4.7.10",
     "json-schema-static-docs": "0.28.1",
     "marked": "18.1.1"
   }
