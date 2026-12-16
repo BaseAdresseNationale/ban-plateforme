@@ -389,8 +389,8 @@ importers:
         specifier: 8.18.0
         version: 8.18.0
       handlebars:
-        specifier: 4.7.9
-        version: 4.7.9
+        specifier: 4.7.10
+        version: 4.7.10
       json-schema-static-docs:
         specifier: 0.28.1
         version: 0.28.1
@@ -2085,8 +2085,8 @@ packages:
   grammex@3.1.12:
     resolution: {integrity: sha512-6ufJOsSA7LcQehIJNCO7HIBykfM7DXQual0Ny780/DEcJIpBlHRvcqEBWGPYd7hrXL2GJ3oJI1MIhaXjWmLQOQ==}
 
-  handlebars@4.7.9:
-    resolution: {integrity: sha512-4E71E0rpOaQuJR2A3xDZ+GM1HyWYv1clR58tC8emQNeQe3RH7MAzSbat+V0wG78LQBo6m6bzSG/L4pBuCsgnUQ==}
+  handlebars@4.7.10:
+    resolution: {integrity: sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg==}
     engines: {node: '>=0.4.7'}
     hasBin: true
 
@@ -4908,7 +4908,7 @@ snapshots:
 
   grammex@3.1.12: {}
 
-  handlebars@4.7.9:
+  handlebars@4.7.10:
     dependencies:
       minimist: 1.2.8
       neo-async: 2.6.2
@@ -5047,7 +5047,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.18.0)
       extend: 3.0.2
       fast-glob: 3.3.3
-      handlebars: 4.7.9
+      handlebars: 4.7.10
       jsonpointer: 5.0.1
       lodash: 4.17.23
       make-dir: 3.1.0
