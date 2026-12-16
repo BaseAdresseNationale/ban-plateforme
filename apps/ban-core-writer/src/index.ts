@@ -4,9 +4,10 @@ import { MongoClient } from 'mongodb'
 import { env } from '@ban/config'
 import { getPrismaClient, writeInMongoDb, writeInPgDb, type MongoCollections } from '@ban/api'
 import type { BalMessage } from '@ban/rabbitmq'
+import { hasCompleteBanIds } from '@ban/shared-lib'
 import { logger } from '@ban/tools'
 
-import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBanObjectsFromBalRows } from './helper.js'
+import { getBanObjectsFromBalRows } from './helper.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const prismaPg = getPrismaClient()
@@ -41,17 +42,7 @@ async function main() {
         const parsed: BalMessage = typeof content === 'string' ? JSON.parse(content) : content
 
         // Contrôle la présence d'ID sur l'ensemble de la donnée // TODO: améliorer cette logique et la passer dans ID-Fix/Ban-Parser ?
-        const isWithIds = parsed.rows.every(
-          (row) =>
-            row.id_ban_commune &&
-            row.id_ban_toponyme &&
-            // Détecter le préfixe conserve le comportement historique de parseInt sans base.
-            // Si numero, autre que EMPTY_TOPONYM_BAL_IDENTIFIER, id_ban_adresse doit être présent aussi :
-            (!row.numero ||
-              (parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) !==
-                EMPTY_TOPONYM_BAL_IDENTIFIER &&
-                row.id_ban_adresse)),
-        )
+        const isWithIds = hasCompleteBanIds(parsed.rows)
 
         // TODO : Identifier les events de la publication via une route `delta-report`
 
