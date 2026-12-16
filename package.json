@@ -48,7 +48,7 @@
     "@clack/prompts": "1.9.0",
     "@types/node": "^26.6.12",
     "@types/pg-cursor": "^2.7.2",
-    "@types/rascal": "^10.2.1",
+    "@types/rascal": "^10.2.2",
     "prisma": "^7.10.1",
     "tsconfig-paths": "^4.2.0",
     "tsup": "^8.5.0",

@@ -257,8 +257,8 @@ importers:
         specifier: ^2.7.2
         version: 2.7.2
       '@types/rascal':
-        specifier: ^10.2.1
-        version: 10.2.1
+        specifier: ^10.2.2
+        version: 10.2.2
       prisma:
         specifier: ^7.10.1
         version: 7.10.1(@types/node@26.6.12)(@types/react@19.2.7)(react-dom@19.2.1(react@19.2.1))(react@19.2.1)(typescript@5.8.3)
@@ -561,8 +561,8 @@ importers:
         version: 20.1.1(amqplib@0.10.8)
     devDependencies:
       '@types/rascal':
-        specifier: ^10.2.1
-        version: 10.2.1
+        specifier: ^10.2.2
+        version: 10.2.2
 
   packages/shared-lib: {}
 
@@ -1558,8 +1558,8 @@ packages:
   '@types/range-parser@1.2.7':
     resolution: {integrity: sha512-hKormJbkJqzQGhziax5PItDUTMAM9uE2XXQmM37dyd4hVM+5aVl7oVxMVUiVQn2oCQFN/LKCZdvSM0pFRqbSmQ==}
 
-  '@types/rascal@10.2.1':
-    resolution: {integrity: sha512-q9hxMIzsryvDYODmbeKzh2uGWQtjLxy6Kc5J483uEdx7CW56Qz1j6JpNVJb5FB/ji2HRPiWUPCnjTxPYtN5IkQ==}
+  '@types/rascal@10.2.2':
+    resolution: {integrity: sha512-pdUBXlOwjr1MCwFe6+rFI1oVi7T/97hJZB+LUfFIKPDsqc+0Voo9OXqeNtGBoir7sZWcpyzynBTxBFk48dnFZA==}
 
   '@types/react@19.2.7':
     resolution: {integrity: sha512-MWtvHrGZLFttgeEj28VXHxpmwYbor/ATPYbBfSFZEIRK0ecCFLl2Qo55z52Hss+UV9CRN7trSeq1zbgx7YDWWg==}
@@ -4426,7 +4426,7 @@ snapshots:
 
   '@types/range-parser@1.2.7': {}
 
-  '@types/rascal@10.2.1':
+  '@types/rascal@10.2.2':
     dependencies:
       '@types/amqplib': 0.10.7
       '@types/node': 26.6.12
