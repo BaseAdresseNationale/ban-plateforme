@@ -1,0 +1,80 @@
+import { createHmac } from 'node:crypto'
+
+import { getBalObjectIds, hasCompleteBanIds } from '@ban/shared-lib'
+
+import { InvalidTargetKeyInput } from './errors.js'
+
+export interface LegacyDeprecatedRow extends Record<string, unknown> {
+  ban_enrich_legacy_deprecated_id_district?: string
+  ban_enrich_legacy_deprecated_id_toponym?: string
+  ban_enrich_legacy_deprecated_id_address?: string
+}
+
+/** BAN/ID-Fix's historical six-character HMAC fallback, extended to successive collisions. */
+const historicalCollisionCode = (identity: string, attempt: number): string =>
+  createHmac('sha256', 'ban')
+    .update(attempt === 0 ? identity : `${identity}:${attempt}`)
+    .digest('hex')
+    .slice(0, 6)
+
+/** BAL-local deprecated lookup IDs; this does not reserve or alter any interop/target key. */
+export const assignLegacyDeprecatedIds = (
+  rows: Record<string, unknown>[],
+  collisionCode = historicalCollisionCode,
+): LegacyDeprecatedRow[] => {
+  const isWithIds = hasCompleteBanIds(rows)
+  const owners = new Map<string, string>()
+  const assigned = new Map<string, string>()
+  const select = (kind: string, identity: string, candidate: string): string => {
+    const object = `${kind}:${identity}`
+    const previous = assigned.get(object)
+    if (previous !== undefined) return previous
+    let selected = candidate
+    for (let attempt = 0; owners.has(selected) && owners.get(selected) !== object; attempt++) {
+      if (kind === 'district' || attempt >= 64) throw new InvalidTargetKeyInput()
+      const code = collisionCode(identity, attempt)
+      if (!/^[a-z0-9]{6}$/.test(code)) throw new InvalidTargetKeyInput()
+      const parts = candidate.split('_')
+      parts[1] = code
+      selected = parts.join('_')
+    }
+    owners.set(selected, object)
+    assigned.set(object, selected)
+    return selected
+  }
+  return rows.map((row): LegacyDeprecatedRow => {
+    const ids = getBalObjectIds(row, isWithIds)
+    const interop = row.ban_enrich_retained_cle_interop
+    if (typeof interop !== 'string' || interop.split('_').length < 3) {
+      throw new InvalidTargetKeyInput()
+    }
+    const source = { ...row }
+    delete source.ban_enrich_legacy_deprecated_id_district
+    delete source.ban_enrich_legacy_deprecated_id_toponym
+    delete source.ban_enrich_legacy_deprecated_id_address
+    return {
+      ...source,
+      ...(ids.idDistrict
+        ? {
+            ban_enrich_legacy_deprecated_id_district: select(
+              'district',
+              ids.idDistrict,
+              String(row.commune_insee).toLowerCase(),
+            ),
+          }
+        : {}),
+      ...(ids.idCommonToponym
+        ? {
+            ban_enrich_legacy_deprecated_id_toponym: select(
+              'toponym',
+              ids.idCommonToponym,
+              interop.split('_').slice(0, 2).join('_'),
+            ),
+          }
+        : {}),
+      ...(ids.idAddress
+        ? { ban_enrich_legacy_deprecated_id_address: select('address', ids.idAddress, interop) }
+        : {}),
+    }
+  })
+}

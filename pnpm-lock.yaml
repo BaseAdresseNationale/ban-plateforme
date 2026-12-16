@@ -231,6 +231,9 @@ importers:
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -260,8 +263,8 @@ importers:
         specifier: ^0.8.2
         version: 0.8.2
       '@nivalis/normadresse':
-        specifier: ^2.0.1
-        version: 2.0.1(typescript@5.8.3)
+        specifier: 3.2.0
+        version: 3.2.0(typescript@5.8.3)
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
@@ -344,15 +347,28 @@ importers:
       '@ban/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@ban/prisma-client':
+        specifier: workspace:*
+        version: link:../../packages/prisma-client
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
       '@nivalis/normadresse':
-        specifier: ^2.0.1
-        version: 2.0.1(typescript@5.8.3)
+        specifier: 3.2.0
+        version: 3.2.0(typescript@5.8.3)
+      pg:
+        specifier: ^8.16.3
+        version: 8.16.3
       rascal:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.15.5
 
   packages/api:
     dependencies:
@@ -1006,6 +1022,11 @@ packages:
 
   '@nivalis/normadresse@2.0.1':
     resolution: {integrity: sha512-8SyUu2Ko2/8Ug/nmsxvNInsQyAyBe14AORYhKCweBtyo+bYMHEa/oD1UgD1a0qtZueAa81SaW+GfDFigqhIJrA==}
+    peerDependencies:
+      typescript: ^5
+
+  '@nivalis/normadresse@3.2.0':
+    resolution: {integrity: sha512-uGA/lSVZgkpRtYQHBxrbjuzcjBaDDtivIBJEQf2Lfxu3zrAPWWvcO4vCBX2nc4COpalKnrJKXUq7Ez/XyohLCQ==}
     peerDependencies:
       typescript: ^5
 
@@ -3796,6 +3817,10 @@ snapshots:
     dependencies:
       csv-parse: 6.2.1
       es-toolkit: 1.45.1
+      typescript: 5.8.3
+
+  '@nivalis/normadresse@3.2.0(typescript@5.8.3)':
+    dependencies:
       typescript: 5.8.3
 
   '@nodelib/fs.scandir@2.1.5':
