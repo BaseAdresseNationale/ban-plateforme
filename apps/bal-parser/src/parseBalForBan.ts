@@ -1,54 +1,73 @@
 import Papa from 'papaparse'
+import { validate as isUuid } from 'uuid'
 
 import type { BalCsvRow, BalRow } from '@ban/rabbitmq'
 
-export async function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStream | string) {
-  const parsedRows: BalRow[] = []
-  let rowCount = 0
+const toponymColumn = /^toponyme(?:_[a-z]{3})?$/
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      Papa.parse<BalCsvRow>(fileStreamOrCsvContent, {
-        worker: true,
-        header: true,
-        delimiter: ';',
-        skipEmptyLines: true,
-        beforeFirstChunk: (chunk) => {
-          if (typeof chunk !== 'string') {
-            return chunk
-          }
-          // Remove BOM (Byte Order Mark) if present
-          // This is useful if the CSV file starts with a BOM character
-          // which can happen with some CSV exports
-          // https://stackoverflow.com/questions/1293147/remove-bom-from-string-in-javascript
-          return chunk.replace(/^\uFEFF/, '')
-        },
-        step: (results, _parser) => {
-          const row = results.data
-          parsedRows.push({
-            __balRowIndex: rowCount, // Add row index to each row
-            ...row,
-          })
-          rowCount++ // Increment row count for each row
-        },
-        complete: (_result) => {
-          console.log(rowCount, 'lignes parsées') // TODO: Only for debug
-          if (rowCount === 0) {
-            console.error('Aucune ligne parsée. Vérifiez le fichier CSV.')
-            reject(new Error('Aucune ligne parsée'))
-            return
-          }
-          resolve()
-        },
-        error: reject,
-      })
-    })
-  } catch (error) {
-    console.error('Erreur lors du parsing du fichier CSV:', error)
-    throw error
+function normalizeBal15Row(row: BalCsvRow, fields: string[], index: number): BalRow {
+  const fail = (field: string) => {
+    throw new Error(`BAL 1.5 : ${field} invalide à la ligne BAL ${index + 1}`)
   }
+  for (const field of ['id_ban_commune', 'id_ban_toponyme']) {
+    if (typeof row[field] !== 'string' || !isUuid(row[field])) fail(field)
+  }
+  if (typeof row.toponyme !== 'string' || !row.toponyme.trim()) fail('toponyme')
+  const number = Number(row.numero)
+  if (
+    typeof row.numero !== 'string' ||
+    !/^\d+$/.test(row.numero) ||
+    !Number.isInteger(number) ||
+    number < 1 ||
+    number > 99_999
+  ) {
+    fail('numero')
+  }
+  if (
+    number !== 99_999 &&
+    (typeof row.id_ban_adresse !== 'string' || !isUuid(row.id_ban_adresse))
+  ) {
+    fail('id_ban_adresse')
+  }
+  const normalized: BalRow = { ...row }
+  for (const field of fields) {
+    if (toponymColumn.test(field)) normalized[field.replace(/^toponyme/, 'voie_nom')] = row[field]
+  }
+  return normalized
+}
 
-  return parsedRows
+export function parseBalForBan(fileStreamOrCsvContent: NodeJS.ReadableStream | string) {
+  const parsedRows: BalRow[] = []
+  return new Promise<BalRow[]>((resolve, reject) => {
+    Papa.parse<BalCsvRow>(fileStreamOrCsvContent, {
+      worker: true,
+      header: true,
+      delimiter: ';',
+      skipEmptyLines: true,
+      beforeFirstChunk: (chunk) => chunk.replace(/^\uFEFF/, ''),
+      step: (results, parser) => {
+        try {
+          const fields = results.meta.fields || []
+          const bal15 = fields.some((field) => toponymColumn.test(field))
+          if (bal15 && results.errors.length) {
+            throw new Error(`BAL 1.5 : CSV invalide à la ligne BAL ${parsedRows.length + 1}`)
+          }
+          const row = bal15
+            ? normalizeBal15Row(results.data, fields, parsedRows.length)
+            : results.data
+          parsedRows.push({ __balRowIndex: parsedRows.length, ...row })
+        } catch (error) {
+          reject(error)
+          parser.abort()
+        }
+      },
+      complete: () => {
+        if (parsedRows.length === 0) reject(new Error('Aucune ligne parsée'))
+        else resolve(parsedRows)
+      },
+      error: reject,
+    })
+  })
 }
 
 export default parseBalForBan
