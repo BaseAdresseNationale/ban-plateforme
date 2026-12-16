@@ -229,8 +229,8 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       pg-cursor:
-        specifier: ^2.17.0
-        version: 2.17.0(pg@8.23.1)
+        specifier: ^2.22.1
+        version: 2.22.1(pg@8.23.1)
       pg-pool:
         specifier: ^3.10.1
         version: 3.10.1(pg@8.23.1)
@@ -379,8 +379,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/tools
       pg-cursor:
-        specifier: ^2.17.0
-        version: 2.17.0(pg@8.23.1)
+        specifier: ^2.22.1
+        version: 2.22.1(pg@8.23.1)
     devDependencies:
       '@gouvfr/dsfr':
         specifier: 1.15.4
@@ -2764,8 +2764,8 @@ packages:
   pg-connection-string@2.14.1:
     resolution: {integrity: sha512-qR3kGNPBLpCNtz0evbKA0Y/MRFXwSSdT+pTJvYp/bXTcReZbvX1kzF0IyTc1QnxqF7AZbOeBhNL8R5mYQZV/MA==}
 
-  pg-cursor@2.17.0:
-    resolution: {integrity: sha512-2Uio3Xfl5ldwJfls+RgGL+YbPcKQncWACWjYQFqlamvHZ4HJFjZhhZBbqd7jQ2LIkZYSvU90bm2dNW0rno+QFQ==}
+  pg-cursor@2.22.1:
+    resolution: {integrity: sha512-X10ldv3wwBONQkOSwgWEbaEITMGLd92V2Zd+xsFPhDt3nhhU3hpAT08SERBChnIFmomczLax6lKXLJrHPPXfxA==}
     peerDependencies:
       pg: ^8
 
@@ -5711,7 +5711,7 @@ snapshots:
 
   pg-connection-string@2.14.1: {}
 
-  pg-cursor@2.17.0(pg@8.23.1):
+  pg-cursor@2.22.1(pg@8.23.1):
     dependencies:
       pg: 8.23.1
 
