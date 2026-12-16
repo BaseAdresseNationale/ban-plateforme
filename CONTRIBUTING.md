@@ -97,7 +97,7 @@ d’initialisation vérifié, le contrôle complet pourra devenir bloquant dans 
 ## Tests et qualité sur GitHub
 
 Le workflow [Tests and code quality](.github/workflows/code-quality.yml)
-s’exécute sur les pull requests avec Node.js 24 et le pnpm verrouillé dans le
+s’exécute sur les pull requests avec Node.js 26 LTS et le pnpm verrouillé dans le
 manifeste. Ses trois jobs indépendants affichent des résultats distincts :
 
 - **Biome** : tests des conventions, lint et formatage non correctifs de

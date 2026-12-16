@@ -3,7 +3,7 @@
 Le générateur de documentation ne requiert ni
 `.env`, ni PostgreSQL, ni RabbitMQ, ni S3. Il ne lance pas le microservice.
 
-Depuis la racine du dépôt, avec Node.js 24 et pnpm 10 :
+Depuis la racine du dépôt, avec Node.js 26 LTS et pnpm 10 :
 
 ```sh
 pnpm install --frozen-lockfile
