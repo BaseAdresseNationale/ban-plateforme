@@ -18,6 +18,8 @@ allowBuilds:
   sqlite3: true
 
 overrides:
+  # Dépendance des tests amont, inutilisée par le générateur documentaire.
+  "json-schema-static-docs@0.28.1>rimraf": "-"
   "@eslint/plugin-kit@<0.3.4": ">=0.3.4"
   vite@>=7.0.0 <=7.0.6: ">=7.0.7 <8"
   vite@>=7.0.0 <=7.0.7: ">=7.0.8 <8"
