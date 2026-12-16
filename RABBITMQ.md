@@ -139,10 +139,6 @@ ban-core-api
     publient bal.uploaded -> ban.pipeline
     payload : { id, payload, filename }
 
-  routes internes /upload-bal et /send-bal
-    publient bal.parsed -> ban.pipeline
-    payload : { id, rows }
-
 bal-parser
   queue : ban.parser
   consomme bal.uploaded

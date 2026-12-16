@@ -93,7 +93,6 @@ describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, 
         dataRoutes,
         reportRoutes,
         publications: {
-          default: 'parsed',
           legacyBalUploaded: 'legacy-upload',
           balUploaded: 'upload',
         },
@@ -135,6 +134,15 @@ describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, 
     })
     assert.equal(response.status, 202)
     assert.deepEqual(await response.json(), { status: 'queued', source: 'text' })
+    assert.equal(publications.length, 1)
+    for (const route of ['/upload-bal', '/send-bal']) {
+      const removed = await fetch(`${base}${route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: 'fictive;csv',
+      })
+      assert.equal(removed.status, 404)
+    }
     assert.equal(publications.length, 1)
   })
   it('returns documented HTTP errors and masks an underlying Mongo diagnostic', async () => {

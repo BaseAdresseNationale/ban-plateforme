@@ -9,7 +9,6 @@ import type { CoreAppOptions } from './app.js'
 import { createCoreApp } from './app.js'
 import { readCoreApiConfig } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
-import { parseBalForBan } from './parseBalForBan.js'
 
 type LegacyRuntime = Pick<
   CoreAppOptions,
@@ -106,7 +105,6 @@ export async function startCoreApi(runtime: Runtime = {}) {
     const app = createCoreApp({
       ...legacy,
       lookup: createLookupReader(createMongoLookupStore(mongo.db)),
-      parseBalForBan,
       report,
       uploadDirectory: runtime.uploadDirectory,
     })

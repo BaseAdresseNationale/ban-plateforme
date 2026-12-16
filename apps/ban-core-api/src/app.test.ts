@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -24,12 +24,11 @@ const setup = async () => {
     lookup: vi.fn().mockResolvedValue(payloads.district),
     dataRoutes,
     reportRoutes,
-    parseBalForBan: vi.fn().mockResolvedValue([{ __balRowIndex: 0 }]),
     publish: vi.fn().mockResolvedValue(undefined),
-    publications: { default: 'parsed', legacyBalUploaded: 'legacy-upload', balUploaded: 'upload' },
+    publications: { legacyBalUploaded: 'legacy-upload', balUploaded: 'upload' },
     uploadDirectory: directory,
   }
-  return { app: createCoreApp(options), options }
+  return { app: createCoreApp(options), options, directory }
 }
 describe('standard API app assembly', () => {
   it('mounts lookup beside existing export and report routers', async () => {
@@ -60,13 +59,11 @@ describe('standard API app assembly', () => {
       }),
     )
   })
-  it('keeps BAL parsing publication separate from raw BAL upload', async () => {
-    const { app, options } = await setup()
-    expect((await request(app, '/send-bal', 'POST', 'fictive;csv')).status).toBe(200)
-    expect(options.parseBalForBan).toHaveBeenCalledWith('fictive;csv')
-    expect(options.publish).toHaveBeenCalledWith(
-      'parsed',
-      expect.objectContaining({ rows: [{ __balRowIndex: 0 }] }),
-    )
+  it.each(['/send-bal', '/upload-bal'])('does not reintroduce retired %s', async (url) => {
+    const { app, options, directory } = await setup()
+    expect((await request(app, url, 'POST', 'fictive;csv')).status).toBe(404)
+    expect(options.publish).not.toHaveBeenCalled()
+    expect(options.lookup).not.toHaveBeenCalled()
+    expect(await readdir(directory)).toEqual([])
   })
 })

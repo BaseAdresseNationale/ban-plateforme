@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
 
 import type { Router } from 'express'
@@ -14,9 +13,8 @@ export interface CoreAppOptions {
   lookup: LookupReader
   dataRoutes: Router
   reportRoutes: Router
-  parseBalForBan: (input: NodeJS.ReadableStream | string) => Promise<unknown[]>
   publish: (publication: string, message: unknown) => Promise<unknown>
-  publications: { default: string; legacyBalUploaded: string; balUploaded: string }
+  publications: { legacyBalUploaded: string; balUploaded: string }
   uploadDirectory?: string
   report?: (event: string) => void
 }
@@ -29,11 +27,6 @@ export const createCoreApp = (options: CoreAppOptions) => {
   app.use(express.json({ limit: '20mb' }))
   const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`
 
-  const createParsedBalMessage = (rows: unknown[]) => ({
-    id: createBalId(),
-    rows,
-  })
-
   app.get('/', (_req, res) => {
     res.send('Welcome to the BAN Core API')
   })
@@ -42,45 +35,6 @@ export const createCoreApp = (options: CoreAppOptions) => {
   app.use('/api/data', options.dataRoutes)
   app.use('/api/reports', options.reportRoutes)
   app.use('/api/lookup/v1', createLookupRoutes(options.lookup))
-
-  // -------------------------
-  //-- TEST & INTERNAL ROUTES --
-  //-------------------------
-
-  app.post('/upload-bal', upload.single('file'), async (req, res) => {
-    if (!req.file) return res.status(400).send('No file uploaded')
-
-    try {
-      const fileStream = fsSync.createReadStream(req.file.path, { encoding: 'utf8' })
-      const rows = await options.parseBalForBan(fileStream)
-      await options.publish(options.publications.default, createParsedBalMessage(rows))
-
-      report('bal-parsed-published')
-      res.status(200).json({ status: 'ok' })
-    } catch {
-      report('bal-parsing-or-publication-failed')
-      res.status(500).json({ error: 'Erreur traitement BAL' })
-    } finally {
-      await fs.unlink(req.file.path)
-    }
-  })
-
-  app.post('/send-bal', express.text(), async (req, res) => {
-    // get the body from the request
-    // Assuming the body is sent as JSON
-    const body = req.body
-
-    try {
-      const rows = await options.parseBalForBan(body)
-
-      await options.publish(options.publications.default, createParsedBalMessage(rows))
-
-      res.status(200).json({ status: 'ok' })
-    } catch {
-      report('bal-parsing-or-publication-failed')
-      res.status(500).json({ error: 'Erreur traitement BAL en Body' })
-    }
-  })
 
   app.post('/bal/file', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).send('No file uploaded')
