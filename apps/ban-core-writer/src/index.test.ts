@@ -97,22 +97,84 @@ describe('writer message completion', () => {
     expect(mocks.postgres).not.toHaveBeenCalled()
     expect(mocks.mongo).not.toHaveBeenCalled()
   })
+
   it.each([
-    { numero: '0', postgresWrites: 1 },
-    { numero: '12', postgresWrites: 1 },
-    { numero: '99999', postgresWrites: 0 },
-    { numero: '0x1869F', postgresWrites: 0 },
-    { numero: ' \t+0X1869f', postgresWrites: 0 },
-    { numero: '099999', postgresWrites: 0 },
-    { numero: '99999suffix', postgresWrites: 0 },
-    { numero: '0b11', postgresWrites: 1 },
-  ])('preserves persistence selection for $numero', async ({ numero, postgresWrites }) => {
+    { name: 'toponym only', rows: [], addresses: 0 },
+    { name: 'mixed BAL', rows: [row], addresses: 1 },
+  ])('persists stable identifiers for a $name BAL', async ({ rows, addresses }) => {
+    const handle = await listener()
+    const ack = vi.fn()
+    await handle(
+      {},
+      {
+        ...content,
+        rows: [
+          ...rows,
+          { ...row, id_ban_toponyme: 'empty-toponym', id_ban_adresse: undefined, numero: '99999' },
+        ],
+      },
+      ack,
+    )
+    expect(mocks.postgres).toHaveBeenCalledOnce()
+    const objects = mocks.postgres.mock.calls[0][1]
+    expect(Object.keys(objects.districts)).toEqual(['district'])
+    expect(Object.keys(objects.commonToponyms)).toContain('empty-toponym')
+    expect(Object.keys(objects.addresses)).toHaveLength(addresses)
+    if (addresses) expect(Object.keys(objects.addresses)).toEqual(['address'])
+    expect(mocks.mongo).toHaveBeenCalledExactlyOnceWith(expect.anything(), objects, content.id)
+    expect(mocks.postgres.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.mongo.mock.invocationCallOrder[0],
+    )
+    expect(mocks.mongo.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it.each([
+    { name: 'district', fields: { id_ban_commune: undefined, numero: '99999' } },
+    { name: 'toponym', fields: { id_ban_toponyme: undefined, numero: '99999' } },
+    { name: 'address', fields: { id_ban_adresse: undefined, numero: '1' } },
+  ])('keeps the Mongo fallback when the $name identifier is missing', async ({ fields }) => {
+    const handle = await listener()
+    const ack = vi.fn()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await handle(
+        {},
+        {
+          ...content,
+          rows: [
+            { ...row, commune_insee: '96001' },
+            { ...row, commune_insee: '96001', ...fields },
+          ],
+        },
+        ack,
+      )
+      expect(mocks.postgres).not.toHaveBeenCalled()
+      expect(mocks.mongo).toHaveBeenCalledOnce()
+      const objects = mocks.mongo.mock.calls[0][1]
+      expect(Object.keys(objects.districts)).toEqual(['no-id-district--96001'])
+      expect(ack).toHaveBeenCalledExactlyOnceWith()
+    } finally {
+      log.mockRestore()
+    }
+  })
+  it.each([
+    { numero: '0', postgresWrites: 1, addresses: 1 },
+    { numero: '12', postgresWrites: 1, addresses: 1 },
+    { numero: '99999', postgresWrites: 1, addresses: 0 },
+    { numero: '0x1869F', postgresWrites: 1, addresses: 0 },
+    { numero: ' \t+0X1869f', postgresWrites: 1, addresses: 0 },
+    { numero: '099999', postgresWrites: 1, addresses: 0 },
+    { numero: '99999suffix', postgresWrites: 1, addresses: 0 },
+    { numero: '0b11', postgresWrites: 1, addresses: 1 },
+  ])('keeps number classification for $numero', async ({ numero, postgresWrites, addresses }) => {
     const handle = await listener()
     const ack = vi.fn()
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       await handle({}, { ...content, rows: [{ ...row, commune_insee: '96001', numero }] }, ack)
       expect(mocks.postgres).toHaveBeenCalledTimes(postgresWrites)
+      expect(Object.keys(mocks.postgres.mock.calls[0][1].addresses)).toHaveLength(addresses)
       expect(mocks.mongo).toHaveBeenCalledOnce()
       expect(ack).toHaveBeenCalledExactlyOnceWith()
     } finally {
