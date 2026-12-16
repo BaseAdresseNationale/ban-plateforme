@@ -13,7 +13,7 @@
   "dependencies": {
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "papaparse": "^5.4.1",
+    "papaparse": "^5.7.2",
     "rascal": "^20.1.1",
     "uuid": "^9.0.0"
   },
