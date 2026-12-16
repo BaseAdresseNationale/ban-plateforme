@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -6,7 +7,6 @@ import {
   rabbitExchanges,
   rabbitQueues,
   routingKeys,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const commandsExchangeName = rabbitExchanges.commands
@@ -14,7 +14,6 @@ const pipelineExchangeName = rabbitExchanges.pipeline
 const parserQueueName = rabbitQueues.service('parser')
 
 export const publications = {
-  default: 'default',
   legacyBalUploaded: routingKeys.balUploaded,
   balUploaded: 'balUploaded',
   exportRequested: 'exportRequested',
@@ -23,12 +22,6 @@ export const publications = {
 const balUploadedPublication = {
   exchange: pipelineExchangeName,
   routingKey: routingKeys.balUploaded,
-  options: publishOptions,
-} as const
-
-const balParsedPublication = {
-  exchange: pipelineExchangeName,
-  routingKey: routingKeys.balParsed,
   options: publishOptions,
 } as const
 
@@ -60,7 +53,6 @@ export const rabbitmqConfig = {
         },
       },
       publications: {
-        [publications.default]: { ...balParsedPublication },
         [publications.legacyBalUploaded]: { ...balUploadedPublication },
         [publications.balUploaded]: { ...balUploadedPublication },
         [publications.exportRequested]: { ...exportRequestedPublication },

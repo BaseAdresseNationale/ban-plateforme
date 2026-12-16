@@ -630,9 +630,9 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 
-Les routes internes `/upload-bal` et `/send-bal` analysent déjà le CSV dans l’API
-et publient directement `bal.parsed` : elles contournent l’étape `bal-parser`.
-Elles ne doivent pas être confondues avec le parcours `/bal/file` et `/bal/text`.
+Seules `/bal/file` et `/bal/text` reçoivent les BAL. L’API transmet le CSV brut ;
+son analyse reste dans `bal-parser`. Les anciennes routes de démonstration
+`/upload-bal` et `/send-bal` ne sont plus montées et répondent 404.
 
 ### Limites actuelles à connaître
 

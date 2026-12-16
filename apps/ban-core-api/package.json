@@ -28,7 +28,6 @@
     "mongodb": "catalog:",
     "multer": "^2.5.0",
     "nanoid": "^6.0.2",
-    "papaparse": "catalog:",
     "pg": "catalog:",
     "rascal": "catalog:",
     "uuid": "catalog:"
@@ -37,7 +36,6 @@
     "@apidevtools/swagger-parser": "13.1.0",
     "@types/express": "^5.0.3",
     "@types/multer": "^2.3.0",
-    "@types/papaparse": "catalog:",
     "swagger-ui-dist": "5.36.0"
   }
 }
