@@ -2,16 +2,20 @@ packages:
   - apps/*
   - packages/*
 
-ignoredBuiltDependencies:
-  - core-js-pure
+engineStrict: true
+injectWorkspacePackages: true
+virtualStoreType: project
+syncInjectedDepsAfterScripts:
+  - build
 
-inject-workspace-packages: true
-
-onlyBuiltDependencies:
-  - "@prisma/engines"
-  - esbuild
-  - prisma
-  - sqlite3
+allowBuilds:
+  "@gouvfr/dsfr": false
+  "@scarf/scarf": false
+  "@prisma/engines": true
+  core-js-pure: false
+  esbuild: true
+  prisma: true
+  sqlite3: true
 
 overrides:
   "@eslint/plugin-kit@<0.3.4": ">=0.3.4"

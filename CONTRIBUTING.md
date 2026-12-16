@@ -4,6 +4,33 @@ Le monorepo utilise **Biome 2.6.7**, verrouillé dans pnpm, pour le lint, le
 formatage et le tri des imports. TypeScript et les tests restent nécessaires
 pour vérifier les types et les comportements.
 
+## Versions et dépendances
+
+Node.js est verrouillé dans `.nvmrc` et pnpm dans le champ `packageManager`
+du manifeste racine. Les guides indiquent leurs majeures : Node.js 26 LTS et pnpm 12.
+Les plages `engines` précisent les versions compatibles ; les références exactes
+sélectionnent les versions utilisées pour construire et tester.
+
+La CI lit ces deux références, et `scripts/node-version.sh` fournit la version
+Node.js exacte aux images générées par les workflows et lanceurs. Pour actualiser
+Node.js, modifier `.nvmrc` ; pour pnpm, modifier `packageManager` puis
+régénérer le lockfile avec la version choisie. Adapter les contraintes `engines`
+si nécessaire et relancer les contrôles. Les comptes rendus de tests conservent
+les versions complètes réellement utilisées.
+
+Le fichier `.nvmrc` contient uniquement une version Node.js complète
+(`majeure.mineure.correctif`). Avec nvm, `nvm install` et `nvm use` lisent
+cette référence depuis la racine du dépôt. Les autres gestionnaires compatibles
+peuvent utiliser le même fichier.
+
+La configuration du workspace est dans `pnpm-workspace.yaml` ; `.npmrc` est réservé
+aux réglages de registre et d’authentification, sans secret versionné.
+
+`allowBuilds` autorise uniquement les scripts nécessaires à Prisma, esbuild et SQLite.
+Les copies injectées des packages internes sont synchronisées après leur compilation.
+L’installation conserve un store virtuel local au projet. Les protections de pnpm,
+dont le délai par défaut de 24 heures après publication d’une dépendance, restent actives.
+
 ## Conventions communes
 
 - Deux espaces, guillemets simples en JavaScript/TypeScript, fins de ligne LF,
