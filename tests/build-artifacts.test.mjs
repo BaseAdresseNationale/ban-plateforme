@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const repository = fileURLToPath(new URL('../', import.meta.url))
+const env = {
+  ...process.env,
+  CI: 'true',
+  NODE_OPTIONS: '',
+  PG_URL: 'postgresql://127.0.0.1:1/ban_artifact_smoke?schema=ban',
+}
+
+function run(command, args, { failure = false, ...options } = {}) {
+  const result = spawnSync(command, args, {
+    cwd: repository,
+    env,
+    encoding: 'utf8',
+    timeout: 120_000,
+    maxBuffer: 8 * 1024 * 1024,
+    ...options,
+  })
+  assert.ifError(result.error)
+  if (!failure) assert.equal(result.status, 0, result.stderr || result.stdout)
+  return result
+}
+
+function productionEntries(entries) {
+  return entries.filter(
+    (entry) =>
+      /\.(test|spec)\./.test(entry) ||
+      /\/(src|test|tests|__tests__|fixtures|generated|documentation|docs|schema-docs)\//.test(
+        entry,
+      ) ||
+      /\/(AGENTS\.md|tsconfig[^/]*\.json)$/.test(entry),
+  )
+}
+
+test('production rebuilds remove stale tests while test type errors remain blocking', async (t) => {
+  const application = path.join(repository, 'apps/ban-core-api')
+  const probe = path.join(application, `src/artifact-type-probe-${process.pid}.test.ts`)
+  const stale = path.join(application, 'dist/obsolete-artifact-probe.test.js')
+  await writeFile(probe, "export const deliberatelyInvalid: number = 'synthetic type error'\n", {
+    flag: 'wx',
+  })
+  t.after(() => rm(probe, { force: true }))
+  await mkdir(path.dirname(stale), { recursive: true })
+  await writeFile(stale, 'stale compiled test')
+
+  const checked = run('pnpm', ['--filter', '@ban/ban-core-api', 'typecheck'], {
+    failure: true,
+  })
+  assert.notEqual(checked.status, 0)
+  assert.match(checked.stdout + checked.stderr, /artifact-type-probe-/)
+  assert.match(checked.stdout + checked.stderr, /TS2322/)
+
+  run('pnpm', ['--filter', '@ban/ban-core-api', 'build'])
+  await assert.rejects(readFile(stale), { code: 'ENOENT' })
+  await assert.rejects(
+    readFile(path.join(application, 'dist', path.basename(probe).replace(/\.ts$/, '.js'))),
+    { code: 'ENOENT' },
+  )
+  assert.ok((await readFile(path.join(application, 'dist/index.js'), 'utf8')).length)
+})
+
+test('actual workspace archives exclude development content and preserve Prisma operations', async (t) => {
+  const output = await mkdtemp(path.join(os.tmpdir(), 'ban-artifact-pack-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  // Documentation generation may precede packaging in a developer checkout.
+  run('pnpm', ['--filter', '@ban/ban-core-api', 'docs:build'])
+  run('pnpm', ['--filter', '@ban/ban-core-exporter', 'docs:build'])
+
+  const projects = []
+  for (const category of ['apps', 'packages']) {
+    for (const component of await readdir(path.join(repository, category))) {
+      const directory = path.join(repository, category, component)
+      try {
+        const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'))
+        projects.push({ category, component, manifest })
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
+      }
+    }
+  }
+  const privatePackages = new Set(
+    projects.filter(({ manifest }) => manifest.private).map(({ manifest }) => manifest.name),
+  )
+  for (const { category, component, manifest } of projects) {
+    const packed = path.join(output, category, component)
+    await mkdir(packed, { recursive: true })
+    const deployment =
+      manifest.private ||
+      Object.keys(manifest.dependencies ?? {}).some((name) => privatePackages.has(name))
+    if (deployment) {
+      // Private workspace dependencies are deployable, but pnpm refuses public packing.
+      const target = path.join(packed, 'deploy')
+      run('pnpm', [
+        'deploy',
+        '--filter',
+        `./${category}/${component}`,
+        '--prod',
+        '--legacy',
+        target,
+      ])
+      run('tar', ['-C', target, '-czf', path.join(packed, 'artifact.tgz'), '.'])
+    } else {
+      run('pnpm', ['--filter', `./${category}/${component}`, 'pack', '--pack-destination', packed])
+    }
+    const archives = (await readdir(packed)).filter((name) => name.endsWith('.tgz'))
+    assert.equal(archives.length, 1, manifest.name)
+    const listing = run('tar', ['-tzf', path.join(packed, archives[0])])
+      .stdout.trim()
+      .split('\n')
+      .map((name) => (name.startsWith('./') ? `package/${name.slice(2)}` : name))
+      .filter((name) => !name.includes('/node_modules/'))
+    assert.ok(listing.includes('package/dist/index.js'), manifest.name)
+    assert.deepEqual(productionEntries(listing), [], manifest.name)
+    if (manifest.name === '@ban/prisma-client') {
+      assert.ok(listing.includes('package/prisma.config.ts'))
+      assert.ok(listing.includes('package/prisma/schema.prisma'))
+      assert.ok(listing.includes('package/scripts/bootstrap.sh'))
+      const sourceMigrations = await readdir(
+        path.join(repository, category, component, 'prisma/migrations'),
+        { recursive: true },
+      )
+      const expected = sourceMigrations
+        .filter((name) => name.endsWith('migration.sql'))
+        .map((name) => `package/prisma/migrations/${name}`)
+        .sort()
+      assert.ok(expected.length > 0)
+      assert.deepEqual(listing.filter((name) => name.endsWith('/migration.sql')).sort(), expected)
+    }
+  }
+})
+
+test('an isolated production deployment imports its built Prisma client without source files', async (t) => {
+  const output = await mkdtemp(path.join(os.tmpdir(), 'ban-artifact-deploy-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  const target = path.join(output, 'exporter')
+  run('pnpm', ['deploy', '--filter', './apps/ban-core-exporter', '--prod', '--legacy', target])
+  assert.ok((await readFile(path.join(target, 'dist/index.js'), 'utf8')).length)
+  await assert.rejects(readFile(path.join(target, 'dist/schema-docs/index.html')), {
+    code: 'ENOENT',
+  })
+  run(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `import assert from 'node:assert/strict';
+       import { pool, getPrismaClient, Prisma } from '@ban/prisma-client';
+       assert.equal(pool.totalCount, 0);
+       assert.equal(typeof Prisma.sql, 'function');
+       const client = getPrismaClient();
+       assert.equal(typeof client.address.findMany, 'function');
+       await client.$disconnect();
+       assert.equal(pool.totalCount, 0);
+       await pool.end();`,
+    ],
+    { cwd: target },
+  )
+})

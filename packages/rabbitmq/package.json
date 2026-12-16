@@ -5,9 +5,10 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts",
+    "build": "tsup src/index.ts --format esm --dts --clean",
     "dev": "tsup src/index.ts --format esm --dts --watch",
-    "test": "vitest run src"
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
@@ -15,5 +16,8 @@
   },
   "devDependencies": {
     "@types/rascal": "^10.2.2"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

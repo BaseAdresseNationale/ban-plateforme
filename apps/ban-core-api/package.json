@@ -4,16 +4,19 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "!dist/docs",
+    "!dist/schema-docs"
   ],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "test": "vitest run src",
     "lint": "biome lint",
     "docs:check": "node --import tsx src/documentation/openapi.ts check",
     "docs:build": "node --import tsx src/documentation/openapi.ts build",
-    "docs:dev": "node --import tsx src/documentation/preview.ts"
+    "docs:dev": "node --import tsx src/documentation/preview.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/api": "workspace:*",

@@ -53,8 +53,29 @@ une version native sans cette API ne peut pas le remplacer directement.
   avertissement pendant la migration. Leur correction et leur éventuel passage
   en erreur se décident app par app, sans masquer les diagnostics.
 
-Les suites Vitest ciblent `src` pour exécuter les tests sources une seule fois,
-sans redécouvrir leurs copies JavaScript générées dans `dist`.
+## Compilation et paquets de production
+
+Les applications compilées par TypeScript utilisent `tsconfig.build.json` pour
+émettre uniquement le code de production. `tsconfig.json` conserve toutes les
+sources, y compris les tests : après `pnpm build`, `pnpm typecheck` les vérifie
+sans produire de fichiers, en utilisant les déclarations des packages construits.
+Les suites Vitest exécutent ensuite directement les tests de `src`.
+
+Chaque build remplace son propre `dist` ; ce dossier est une sortie compilée,
+pas un emplacement pour des données applicatives. Les packages tsup partent de
+leur entrée publique et nettoient également leurs anciennes sorties.
+`pnpm build:check` contrôle les entrées produites et refuse les tests ou outils
+de développement compilés.
+
+Les champs `files` des manifestes limitent le contenu des paquets et déploiements
+aux sorties utiles. Les sites documentaires générés sont exclus des paquets de
+production, même après une prévisualisation locale. Le package Prisma conserve
+son schéma, ses migrations, sa configuration et son script de bootstrap.
+
+`pnpm test:artifacts` exige un workspace déjà construit. Il vérifie les vrais
+paquets ou dossiers de déploiement, le retrait des anciennes sorties de tests,
+le maintien du contrôle de leurs types et l'import du client Prisma emballé,
+sans connexion à une base ni démarrage d'application.
 
 ## Travailler sur une app
 
@@ -66,6 +87,8 @@ pnpm check apps/ban-core-writer/src
 pnpm check:fix apps/ban-core-writer/src
 pnpm test:quality
 pnpm build
+pnpm typecheck
+pnpm test:artifacts
 ```
 
 `check:fix` applique seulement les corrections considérées sûres par Biome.
@@ -140,8 +163,9 @@ manifeste. Ses trois jobs indépendants affichent des résultats distincts :
 - **Tests des scripts** : découverte des fichiers `*.test.mjs` de `scripts/`,
   hors `*.postgres.test.mjs` et conventions déjà testées par Biome.
   Cela inclut les tests de l’assistant `.env` et des outils sans services réels.
-- **Tests du workspace** : génération du client Prisma, compilation de toutes
-  les applications et dépendances, puis suites `test` des packages du workspace.
+- **Tests du workspace** : génération du client Prisma, contrôle des types des
+  sources et tests, compilation des sorties de production, suites `test` et
+  vérification des véritables archives et déploiements du workspace.
 
 Le dernier job reçoit uniquement des valeurs fictives pointant sur le loopback.
 Les migrations ne sont pas exécutées ; la génération Prisma lit le schéma local.
