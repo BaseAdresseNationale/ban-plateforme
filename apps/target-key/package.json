@@ -14,6 +14,6 @@
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@nivalis/normadresse": "^2.0.1",
-    "rascal": "^20.1.1"
+    "rascal": "^22.0.0"
   }
 }
