@@ -89,3 +89,5 @@ jobs:
         run: pnpm build
       - name: Run workspace test suites
         run: pnpm test
+      - name: Check generated exporter documentation
+        run: pnpm --filter @ban/ban-core-exporter docs:check

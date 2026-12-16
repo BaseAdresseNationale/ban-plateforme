@@ -30,6 +30,10 @@ les liens/ancres des deux langues, la couverture des traductions, les sections e
 littéraux techniques des guides, et les copies exactes des schémas sources. Les
 ancres défectueuses du rendu natif sont conservées pour la comparaison.
 
+La suite `check.test.mjs` utilise le lanceur de tests intégré à Node.js.
+Le job CI « Tests du workspace » exécute aussi `docs:check` à chaque PR :
+une erreur de génération ou une assertion non satisfaite fait échouer le contrôle.
+
 ## Ce qui est généré
 
 Le dossier ignoré `apps/ban-core-exporter/dist/schema-docs/` contient :
