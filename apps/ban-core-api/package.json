@@ -22,7 +22,7 @@
     "@ban/tools": "workspace:*",
     "express": "^5.3.0",
     "mongodb": "^7.10.0",
-    "multer": "^2.0.2",
+    "multer": "^2.5.0",
     "nanoid": "^5.1.6",
     "papaparse": "^5.4.1",
     "pg": "^8.23.1",
