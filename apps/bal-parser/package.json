@@ -15,7 +15,7 @@
     "@ban/rabbitmq": "workspace:*",
     "papaparse": "^5.7.2",
     "rascal": "^20.1.1",
-    "uuid": "^9.0.0"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/papaparse": "^5.5.3",
