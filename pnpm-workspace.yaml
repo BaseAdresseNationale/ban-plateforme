@@ -45,3 +45,5 @@ overrides:
   "brace-expansion@>=1 <1.1.22": ">=1.1.22 <2"
   "brace-expansion@>=2 <2.1.8": ">=2.1.8 <3"
   "brace-expansion@>=5 <5.1.4": ">=5.1.4 <6"
+  "picomatch@>=2 <2.3.2": ">=2.3.2 <3"
+  "picomatch@>=4 <4.0.7": ">=4.0.7 <5"
