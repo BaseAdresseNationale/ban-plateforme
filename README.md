@@ -708,6 +708,24 @@ et le [contrat HTTP](apps/ban-core-api/openapi.yaml).
 Le contrat NDJSON BAN v0.4 et ses outils sont dans
 [les spécifications d’export](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md).
 
+### Configuration S3 locale et anciens noms MinIO
+
+RustFS utilise les variables `RUSTFS_*` et le nom de service `rustfs`. Avant de
+redémarrer une installation configurée avec les anciens noms, reporter les
+valeurs dans la configuration suivante et conserver le volume RustFS existant :
+
+| Ancienne configuration | Configuration RustFS |
+| --- | --- |
+| `MINIO_ROOT_USER` | `RUSTFS_ACCESS_KEY` |
+| `MINIO_ROOT_PASSWORD` | `RUSTFS_SECRET_KEY` |
+| `MINIO_API_PORT` | `RUSTFS_API_PORT` |
+| `MINIO_CONSOLE_PORT` | `RUSTFS_CONSOLE_PORT` |
+| `http://minio:9000` dans le réseau Compose | `http://rustfs:9000` |
+
+Les anciens noms ne sont plus pris en charge. Sans valeurs `RUSTFS_*` explicites,
+les identifiants locaux par défaut de Compose sont `rustfsadmin`. Les variables
+`EXPORT_S3_*` restent les paramètres du client S3, également utilisé avec RustFS.
+
 ## Base PostgreSQL et migrations
 
 Prisma exécute des migrations SQL qui peuvent créer des fonctions, triggers,
