@@ -44,6 +44,44 @@ describe('BAL object construction', () => {
     )
   })
 
+  it.each([undefined, 'unused-address'])(
+    'keeps a toponym without creating an address for address ID %s',
+    (id_ban_adresse) => {
+      const result = getBanObjectsFromBalRows([{ ...row, numero: '99999', id_ban_adresse }], 'fra')
+      expect(Object.keys(result.districts)).toEqual(['district'])
+      expect(Object.keys(result.commonToponyms)).toEqual(['toponym'])
+      expect(result.addresses).toEqual({})
+    },
+  )
+
+  it('keeps identifiers and all address positions alongside a toponym without address', () => {
+    const result = getBanObjectsFromBalRows(
+      [
+        row,
+        { ...row, long: '3' },
+        {
+          ...row,
+          id_ban_toponyme: 'empty-toponym',
+          id_ban_adresse: undefined,
+          voie_nom: 'Lieu fictif',
+          numero: '99999',
+        },
+      ],
+      'fra',
+    )
+    expect(Object.keys(result.districts)).toEqual(['district'])
+    expect(Object.keys(result.commonToponyms)).toEqual(['toponym', 'empty-toponym'])
+    expect(Object.keys(result.addresses)).toEqual(['address'])
+    expect(result.addresses.address.positions).toEqual([
+      expect.objectContaining({
+        geometry: expect.objectContaining({ coordinates: ['2.5', '48.5'] }),
+      }),
+      expect.objectContaining({
+        geometry: expect.objectContaining({ coordinates: ['3', '48.5'] }),
+      }),
+    ])
+  })
+
   it('preserves fallback identifiers and the toponym-only sentinel', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {

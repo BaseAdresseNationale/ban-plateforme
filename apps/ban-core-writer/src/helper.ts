@@ -26,6 +26,11 @@ type BalEntity = Record<string, unknown> & {
 
 export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
+export const isToponymWithoutAddress = (row: BalRow) =>
+  // Détecter le préfixe conserve le comportement historique de parseInt sans base.
+  !!row.numero &&
+  parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) === EMPTY_TOPONYM_BAL_IDENTIFIER
+
 const getLabelsFromRow =
   (row: BalRow, defaultIsoCode: string = 'fra') =>
   (colName: string) => {
@@ -85,7 +90,7 @@ export const getBanObjectsFromBalRows = (
     if (isWithId) {
       if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune
       if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme
-      if (row.id_ban_adresse) rowIds.idAddress = row.id_ban_adresse
+      if (row.id_ban_adresse && !isToponymWithoutAddress(row)) rowIds.idAddress = row.id_ban_adresse
     } else {
       // - District : Code INSEE
       if (row.commune_insee) rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
@@ -95,12 +100,7 @@ export const getBanObjectsFromBalRows = (
           rowIds.idDistrict?.split('--')[1]
         }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      // Détecter le préfixe conserve le comportement historique de parseInt sans base.
-      if (
-        row.numero &&
-        parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) !==
-          EMPTY_TOPONYM_BAL_IDENTIFIER
-      )
+      if (row.numero && !isToponymWithoutAddress(row))
         rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
           rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
         }--${row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`
