@@ -64,6 +64,12 @@ Les dépendances sont figées et ajoutées uniquement en développement :
 la palette et la typographie ; ce POC ne constitue pas une certification de
 conformité DSFR ou RGAA. La bibliothèque documentaire est sous GPL-3.0.
 
+La résolution pnpm retire `rimraf` de `json-schema-static-docs` 0.28.1 : cette
+dépendance sert uniquement aux tests amont, pas à la génération. Le script local
+nettoie sa sortie avec `node:fs/promises`. Lors d'une mise à jour de la bibliothèque,
+revérifier cet usage et relancer `docs:check`, qui reconstruit les pages et contrôle
+également leur régénération sans toucher aux dossiers voisins.
+
 ## Convention de langue
 
 Les annotations standard `title` et `description` sont en anglais. Leur version
