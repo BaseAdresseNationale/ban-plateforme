@@ -1,6 +1,6 @@
 # Conventions et qualité du code
 
-Le monorepo utilise **Biome 2.6.7**, verrouillé dans pnpm, pour le lint, le
+Le monorepo utilise **Biome 2.6.11**, verrouillé dans pnpm, pour le lint, le
 formatage et le tri des imports. TypeScript et les tests restent nécessaires
 pour vérifier les types et les comportements.
 

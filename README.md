@@ -410,7 +410,7 @@ Dans un terminal intégré ouvert à cette racine, vérifiez la version du proje
 pnpm exec biome --version
 ```
 
-Le résultat attendu est `2.6.7`. L’extension de l’éditeur utilise le Biome du
+Le résultat attendu est `2.6.11`. L’extension de l’éditeur utilise le Biome du
 projet ; aucune installation globale n’est nécessaire. Les règles communes
 proviennent de [`biome.json`](./biome.json).
 
