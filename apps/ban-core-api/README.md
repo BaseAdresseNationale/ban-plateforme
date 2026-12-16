@@ -1,7 +1,9 @@
 # @ban/ban-core-api
 
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
-Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
+Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV brut
+au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
+sont plus montées et répondent 404.
 
 ## Documentation des API
 
