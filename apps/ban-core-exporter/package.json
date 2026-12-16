@@ -28,6 +28,6 @@
     "ajv": "8.20.0",
     "handlebars": "4.7.10",
     "json-schema-static-docs": "0.28.1",
-    "marked": "18.1.1"
+    "marked": "18.4.1"
   }
 }
