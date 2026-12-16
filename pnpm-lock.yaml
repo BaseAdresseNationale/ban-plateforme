@@ -235,8 +235,8 @@ importers:
         specifier: ^3.14.0
         version: 3.14.0(pg@8.23.1)
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -290,8 +290,8 @@ importers:
         specifier: ^5.7.2
         version: 5.7.2
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
       uuid:
         specifier: ^14.0.3
         version: 14.0.3
@@ -336,8 +336,8 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
       uuid:
         specifier: ^14.0.3
         version: 14.0.3
@@ -416,8 +416,8 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
     devDependencies:
       '@types/pg':
         specifier: ^8.23.1
@@ -438,8 +438,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1(typescript@5.9.3)
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
 
   apps/merger:
     dependencies:
@@ -450,8 +450,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/rabbitmq
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
 
   apps/old-district:
     dependencies:
@@ -465,8 +465,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/rabbitmq
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
 
   apps/orchestrator:
     dependencies:
@@ -477,8 +477,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/rabbitmq
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
 
   apps/target-key:
     dependencies:
@@ -492,8 +492,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1(typescript@5.9.3)
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
 
   packages/api:
     dependencies:
@@ -554,8 +554,8 @@ importers:
         specifier: ^18.0.10
         version: 18.0.10
       rascal:
-        specifier: ^20.1.1
-        version: 20.1.1(amqplib@0.10.8)
+        specifier: ^22.0.0
+        version: 22.0.0(amqplib@0.10.8)
     devDependencies:
       '@types/rascal':
         specifier: ^10.2.2
@@ -671,10 +671,6 @@ packages:
   '@aws/lambda-invoke-store@0.3.0':
     resolution: {integrity: sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==}
     engines: {node: '>=18.0.0'}
-
-  '@babel/runtime-corejs3@7.28.2':
-    resolution: {integrity: sha512-FVFaVs2/dZgD3Y9ZD+AKNKjyGKzwu0C54laAXWUXgLcVXcCX6YZ6GhK2cp7FogSN2OA0Fu+QT8dP3FUdo9ShSQ==}
-    engines: {node: '>=6.9.0'}
 
   '@ban-team/gazetteer@3.2.0':
     resolution: {integrity: sha512-9YWOJbUu2FBEncqLYKBPVKKOF8oTY1TNADsxPUrKZC3IRM2czEngU9QeajV151PbdySy0pAm1UqcmSfZniwcsQ==}
@@ -1722,9 +1718,6 @@ packages:
     resolution: {integrity: sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==}
     engines: {node: '>= 0.6'}
 
-  core-js-pure@3.44.0:
-    resolution: {integrity: sha512-gvMQAGB4dfVUxpYD0k3Fq8J+n5bB6Ytl15lqlZrOIXFzxOhtPaObfkQGHtMRdyjIf7z2IeNULwi1jEwyS+ltKQ==}
-
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
     engines: {node: '>= 8'}
@@ -2151,9 +2144,6 @@ packages:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
     engines: {node: '>=8'}
 
-  individual@2.0.0:
-    resolution: {integrity: sha512-pWt8hBCqJsUWI/HtcfWod7+N9SgAqyPEaF7JQjwzjn5vGrpg6aQ5qeAFQ7dx//UH4J1O+7xqew+gCeeFt6xN/g==}
-
   infer-owner@1.0.4:
     resolution: {integrity: sha512-IClj+Xz94+d7irH5qRyfJonOdfTzuDaifE6ZPWfx0N0+/ATZCbuTPq2prFl526urkQd90WyUKIh1DfBQ2hMz9A==}
 
@@ -2267,6 +2257,9 @@ packages:
   lodash@4.17.23:
     resolution: {integrity: sha512-LgVTMpQtIopCi79SJeDiP0TfWi5CNEc/L/aRdTh3yIvmZXTnheWpKjSZhnvMl8iXbC1tFg9gdHHDMLoV7CnG+w==}
 
+  lodash@4.18.1:
+    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
+
   long@4.0.0:
     resolution: {integrity: sha512-XsP+KhQif4bjX1kbuSiySJFNAehNxgLb6hPRGJ9QsUr8ajHkuXGdrHmFUTUUXhDwVX2R5bY4JNZEwbUiMhV+MA==}
 
@@ -2275,6 +2268,10 @@ packages:
 
   lru-cache@11.2.7:
     resolution: {integrity: sha512-aY/R+aEsRelme17KGQa/1ZSIpLpNYYrhcrepKTZgE+W3WM16YMCaPwOHLHsmopZHELU0Ojin1lPVxKR0MihncA==}
+    engines: {node: 20 || >=22}
+
+  lru-cache@11.6.0:
+    resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
     engines: {node: 20 || >=22}
 
   lru-cache@6.0.0:
@@ -2765,9 +2762,9 @@ packages:
     resolution: {integrity: sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg==}
     engines: {node: '>= 0.6'}
 
-  rascal@20.1.1:
-    resolution: {integrity: sha512-7seygN1P9tHSNQRAEzJbwrFpByH5KAzqV50WxrcfVBkyQW80WeSk8P4mpoGDn7c61q98mCKW8XjfthkcQHFJAg==}
-    engines: {node: '>=14'}
+  rascal@22.0.0:
+    resolution: {integrity: sha512-KsljWp0ErcmneKJcyb8Y0YuDpcabukFtnvBoMk95k5i6GWQTbemNCuXE45IHhDnFx4abaLNfUJbIWQ+u4M5D9g==}
+    engines: {node: '>=22'}
     peerDependencies:
       amqplib: '>=0.5.5'
 
@@ -2849,14 +2846,8 @@ packages:
   run-parallel@1.2.0:
     resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
 
-  rust-result@1.0.0:
-    resolution: {integrity: sha512-6cJzSBU+J/RJCF063onnQf0cDUOHs9uZI1oroSGnHOph+CQTIJ5Pp2hK5kEQq1+7yE/EEWfulSNXAQ2jikPthA==}
-
   safe-buffer@5.2.1:
     resolution: {integrity: sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==}
-
-  safe-json-parse@4.0.0:
-    resolution: {integrity: sha512-RjZPPHugjK0TOzFrLZ8inw44s9bKox99/0AZW9o/BEQVrJfhI+fIHMErnPyRa89/yRXUUr93q+tiN6zhoVV4wQ==}
 
   safe-regex2@5.1.2:
     resolution: {integrity: sha512-tAtCGFPPP02VroDVzp4daGi6bC7jWG+41D47GKf18FeH/ubvKQHT9VmhAkvtjNOmJwqtApzWeUpEhkyEYULvmw==}
@@ -3148,11 +3139,6 @@ packages:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
-  uuid@8.3.2:
-    resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
-    hasBin: true
-
   valibot@1.4.2:
     resolution: {integrity: sha512-gjdCvJ6d3RyHAneqxMYMW9QMCwYMb3jpOO0IyHZV1bnRHFBHrX3VkIILt5XYR0WhwHiH7Mty8ovuPZ/O3gamrg==}
     peerDependencies:
@@ -3279,9 +3265,6 @@ packages:
 
   written-number@0.9.1:
     resolution: {integrity: sha512-tl2EquIdCYnEeGu3p71GRsEJSqnD15CXjVtR6Hl0AFO0PrQ+SATIe3Sf4phaaKwLIuGRzWmA4+sThjJCZqwK1A==}
-
-  xregexp@5.1.2:
-    resolution: {integrity: sha512-6hGgEMCGhqCTFEJbqmWrNIPqfpdirdGWkqshu7fFZddmTSfgv5Sn9D2SaKloR79s5VUiUlpwzg3CM3G6D3VIlw==}
 
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
@@ -3510,10 +3493,6 @@ snapshots:
       tslib: 2.8.1
 
   '@aws/lambda-invoke-store@0.3.0': {}
-
-  '@babel/runtime-corejs3@7.28.2':
-    dependencies:
-      core-js-pure: 3.44.0
 
   '@ban-team/gazetteer@3.2.0':
     dependencies:
@@ -4504,8 +4483,6 @@ snapshots:
 
   cookie@0.7.2: {}
 
-  core-js-pure@3.44.0: {}
-
   cross-spawn@7.0.6:
     dependencies:
       path-key: 3.1.1
@@ -4971,8 +4948,6 @@ snapshots:
   indent-string@4.0.0:
     optional: true
 
-  individual@2.0.0: {}
-
   infer-owner@1.0.4:
     optional: true
 
@@ -5065,11 +5040,15 @@ snapshots:
 
   lodash@4.17.23: {}
 
+  lodash@4.18.1: {}
+
   long@4.0.0: {}
 
   long@5.3.2: {}
 
   lru-cache@11.2.7: {}
+
+  lru-cache@11.6.0: {}
 
   lru-cache@6.0.0:
     dependencies:
@@ -5540,19 +5519,16 @@ snapshots:
 
   range-parser@1.2.1: {}
 
-  rascal@20.1.1(amqplib@0.10.8):
+  rascal@22.0.0(amqplib@0.10.8):
     dependencies:
       amqplib: 0.10.8
       async: 3.2.6
-      debug: 4.4.1
+      debug: 4.4.3
       forward-emitter: 0.1.1
       generic-pool: 3.9.0
-      lodash: 4.17.23
-      lru-cache: 7.18.3
-      safe-json-parse: 4.0.0
+      lodash: 4.18.1
+      lru-cache: 11.6.0
       stashback: 2.0.1
-      uuid: 8.3.2
-      xregexp: 5.1.2
     transitivePeerDependencies:
       - supports-color
 
@@ -5661,15 +5637,7 @@ snapshots:
     dependencies:
       queue-microtask: 1.2.3
 
-  rust-result@1.0.0:
-    dependencies:
-      individual: 2.0.0
-
   safe-buffer@5.2.1: {}
-
-  safe-json-parse@4.0.0:
-    dependencies:
-      rust-result: 1.0.0
 
   safe-regex2@5.1.2:
     dependencies:
@@ -5810,7 +5778,7 @@ snapshots:
 
   stashback@2.0.1:
     dependencies:
-      debug: 4.4.1
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -6010,8 +5978,6 @@ snapshots:
 
   uuid@14.0.3: {}
 
-  uuid@8.3.2: {}
-
   valibot@1.4.2(typescript@5.9.3):
     optionalDependencies:
       typescript: 5.9.3
@@ -6079,10 +6045,6 @@ snapshots:
   wrappy@1.0.2: {}
 
   written-number@0.9.1: {}
-
-  xregexp@5.1.2:
-    dependencies:
-      '@babel/runtime-corejs3': 7.28.2
 
   xtend@4.0.2: {}
 

@@ -26,7 +26,7 @@
     "nanoid": "^6.0.2",
     "papaparse": "^5.7.2",
     "pg": "^8.23.1",
-    "rascal": "^20.1.1",
+    "rascal": "^22.0.0",
     "uuid": "^14.0.3"
   },
   "devDependencies": {

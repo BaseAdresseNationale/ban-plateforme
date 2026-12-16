@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "dotenv": "^18.0.10",
-    "rascal": "^20.1.1"
+    "rascal": "^22.0.0"
   },
   "devDependencies": {
     "@types/rascal": "^10.2.2"

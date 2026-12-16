@@ -19,7 +19,7 @@
     "@ban/tools": "workspace:*",
     "mongodb": "^7.10.0",
     "pg": "^8.23.1",
-    "rascal": "^20.1.1"
+    "rascal": "^22.0.0"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"
