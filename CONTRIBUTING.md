@@ -49,6 +49,9 @@ dont le délai par défaut de 24 heures après publication d’une dépendance, 
   avertissement pendant la migration. Leur correction et leur éventuel passage
   en erreur se décident app par app, sans masquer les diagnostics.
 
+Les suites Vitest ciblent `src` pour exécuter les tests sources une seule fois,
+sans redécouvrir leurs copies JavaScript générées dans `dist`.
+
 ## Travailler sur une app
 
 Installer l’extension VS Code recommandée **Biome** pour activer formatage,
