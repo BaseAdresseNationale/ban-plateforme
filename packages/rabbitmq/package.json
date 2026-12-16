@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts",
     "dev": "tsup src/index.ts --format esm --dts --watch",
-    "test": "vitest run"
+    "test": "vitest run src"
   },
   "dependencies": {
     "dotenv": "^17.2.1",

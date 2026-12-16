@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run",
+    "test": "vitest run src",
     "test:storage:s3": "node scripts/test-storage-s3.mjs",
     "docs:build": "node scripts/schema-docs/build.mjs",
     "docs:preview": "pnpm run docs:build && node scripts/schema-docs/serve.mjs",
