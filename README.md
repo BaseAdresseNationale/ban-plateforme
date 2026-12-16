@@ -25,8 +25,12 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 
 ### 1. Préparer les outils et récupérer le projet
 
-Prérequis : **Node.js 24 ou supérieur**, **pnpm 10.12.4** selon le manifeste,
+Prérequis : **Node.js 26 LTS**, **pnpm 10.12.4** selon le manifeste,
 Docker avec Compose et un terminal Bash pour les scripts de lancement.
+Les versions exactes de référence sont inscrites dans `.nvmrc` pour Node.js
+et dans le champ `packageManager` du `package.json` racine pour pnpm. La CI et les
+images générées utilisent ces références.
+
 Docker Desktop convient sur macOS ; sous Windows, utiliser un environnement Bash
 adapté, par exemple WSL, avec Docker accessible.
 
@@ -44,6 +48,21 @@ branche avant de poursuivre :
 ```sh
 # Sélection de la version courante
 git switch main
+```
+
+Si vous utilisez nvm, chargez la référence Node.js dans ce terminal :
+
+```sh
+# Installation de la référence si nécessaire
+nvm install
+# Sélection de la référence pour ce terminal
+nvm use
+```
+
+Avec un autre gestionnaire, sélectionnez la version indiquée dans `.nvmrc`.
+Installez ensuite les dépendances :
+
+```sh
 # Installation des dépendances verrouillées
 pnpm install --frozen-lockfile
 ```
