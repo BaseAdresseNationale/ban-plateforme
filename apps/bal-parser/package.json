@@ -18,7 +18,6 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@types/papaparse": "^5.5.3",
-    "@types/uuid": "^10.0.0"
+    "@types/papaparse": "^5.5.3"
   }
 }
