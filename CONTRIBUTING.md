@@ -31,6 +31,10 @@ Les copies injectées des packages internes sont synchronisées après leur comp
 L’installation conserve un store virtuel local au projet. Les protections de pnpm,
 dont le délai par défaut de 24 heures après publication d’une dépendance, restent actives.
 
+La version de TypeScript doit respecter les contraintes des bibliothèques et du
+générateur de déclarations tsup. Celui-ci utilise l’API JavaScript du compilateur ;
+une version native sans cette API ne peut pas le remplacer directement.
+
 ## Conventions communes
 
 - Deux espaces, guillemets simples en JavaScript/TypeScript, fins de ligne LF,
