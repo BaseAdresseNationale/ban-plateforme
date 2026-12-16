@@ -98,6 +98,7 @@ describe('shared RabbitMQ topology', () => {
       balBeautified: 'bal.enriched.beautifier',
       balEnrichedTargetKey: 'bal.enriched.target-key',
       balEnrichedOldDistrict: 'bal.enriched.old-district',
+      balEnrichedPostalCode: 'bal.enriched.postal-code',
       balEnrichedAll: 'bal.enriched.*',
       balReady: 'bal.ready',
       exportRequested: 'export.requested',

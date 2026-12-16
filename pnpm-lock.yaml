@@ -305,6 +305,40 @@ importers:
         specifier: ^20.1.1
         version: 20.1.1(amqplib@0.10.8)
 
+  apps/postal-code:
+    dependencies:
+      '@ban/prisma-client':
+        specifier: workspace:*
+        version: link:../../packages/prisma-client
+      '@ban/rabbitmq':
+        specifier: workspace:*
+        version: link:../../packages/rabbitmq
+      csv-parse:
+        specifier: 6.2.1
+        version: 6.2.1
+      express:
+        specifier: ^4.18.2
+        version: 4.22.1
+      rascal:
+        specifier: ^20.1.1
+        version: 20.1.1(amqplib@0.10.8)
+      stream-json:
+        specifier: 3.9.0
+        version: 3.9.0
+    devDependencies:
+      '@apidevtools/swagger-parser':
+        specifier: 13.1.0
+        version: 13.1.0(openapi-types@12.1.3)
+      '@types/express':
+        specifier: ^5.0.3
+        version: 5.0.6
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.15.5
+      pg:
+        specifier: ^8.16.3
+        version: 8.16.3
+
   apps/target-key:
     dependencies:
       '@ban/config':
@@ -2889,6 +2923,12 @@ packages:
 
   stream-browserify@3.0.0:
     resolution: {integrity: sha512-H73RAHsVBapbim0tU2JwwOiXUj+fikfiaoYAKHF3VJfA0pe2BCzkhAHBlLG6REzE+2WNZcxOXjK7lkso+9euLA==}
+
+  stream-chain@4.4.2:
+    resolution: {integrity: sha512-6WQtf7XW70N8/IXV4DfpTswi0VHTahsB0nO5UlLGp5HarJN+Q7VHT5HvBMlH9x0x77e+kJFnQkhkCdvFkwv2Vw==}
+
+  stream-json@3.9.0:
+    resolution: {integrity: sha512-kL2w6owYCdzCRApK9/9HI7Vgrd+0iWE5tTGc8P/AS2AdPoHcFTQwUek66sbMpfaX73lgHvDN+u1AoRC/dzB1Hw==}
 
   streamsearch@1.1.0:
     resolution: {integrity: sha512-Mcc5wHehp9aXz1ax6bZUyY5afg9u2rv5cqQI3mRrYkGC8rW2hM02jWuwjtL++LS5qinSyhj2QfLyNsuc+VsExg==}
@@ -5782,6 +5822,12 @@ snapshots:
     dependencies:
       inherits: 2.0.4
       readable-stream: 3.6.2
+
+  stream-chain@4.4.2: {}
+
+  stream-json@3.9.0:
+    dependencies:
+      stream-chain: 4.4.2
 
   streamsearch@1.1.0: {}
 
