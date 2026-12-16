@@ -188,7 +188,6 @@ overrides:
   vite@>=7.0.0 <=7.0.7: '>=7.0.8 <8'
   glob@>=10.2.0 <10.5.0: '>=10.5.0'
   hono@<4.11.4: '>=4.11.4'
-  lodash@>=4.0.0 <=4.17.22: '>=4.17.23'
   hono@<4.11.7: '>=4.11.7'
   js-yaml@>=4.0.0 <4.1.1: '>=4.1.1'
   hono@<4.11.10: '>=4.11.10'
@@ -207,6 +206,7 @@ overrides:
   effect@<3.20.0: '>=3.20.0'
   tar@<7.5.24: '>=7.5.24 <8'
   cross-spawn@>=7 <7.1.2: '>=7.1.2 <8'
+  lodash@>=4 <4.18.1: '>=4.18.1 <5'
 
 importers:
 
@@ -2249,9 +2249,6 @@ packages:
   lodash.clonedeep@4.5.0:
     resolution: {integrity: sha512-H5ZhCF25riFd9uB5UCkVKo61m3S/xZk1x4wA6yp/L3RFP6Z/eHH1ymQcGLo7J3GMPfm0V/7m1tryHuGVxpqEBQ==}
 
-  lodash@4.17.23:
-    resolution: {integrity: sha512-LgVTMpQtIopCi79SJeDiP0TfWi5CNEc/L/aRdTh3yIvmZXTnheWpKjSZhnvMl8iXbC1tFg9gdHHDMLoV7CnG+w==}
-
   lodash@4.18.1:
     resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
 
@@ -3492,7 +3489,7 @@ snapshots:
       '@turf/boolean-point-in-polygon': 6.5.0
       flatbush: 3.3.1
       keyv: 4.5.4
-      lodash: 4.17.23
+      lodash: 4.18.1
       lru-cache: 7.18.3
     transitivePeerDependencies:
       - bluebird
@@ -3646,7 +3643,7 @@ snapshots:
     dependencies:
       '@turf/distance': 6.5.0
       leven: 3.1.0
-      lodash: 4.17.23
+      lodash: 4.18.1
       talisman: 1.1.4
       written-number: 0.9.1
 
@@ -4178,7 +4175,7 @@ snapshots:
     dependencies:
       '@types/lodash': 4.17.26
       '@types/react': 19.2.7
-      lodash: 4.17.23
+      lodash: 4.18.1
       react: 19.2.1
 
   '@visx/scale@4.0.1-alpha.0':
@@ -4194,7 +4191,7 @@ snapshots:
       '@visx/scale': 4.0.1-alpha.0
       '@visx/vendor': 4.0.0-alpha.0
       classnames: 2.5.1
-      lodash: 4.17.23
+      lodash: 4.18.1
       react: 19.2.1
 
   '@visx/vendor@4.0.0-alpha.0':
@@ -4996,7 +4993,7 @@ snapshots:
       fast-glob: 3.3.3
       handlebars: 4.7.10
       jsonpointer: 5.0.1
-      lodash: 4.17.23
+      lodash: 4.18.1
       make-dir: 3.1.0
       mkdirp: 2.1.6
       optimist: 0.5.2
@@ -5022,8 +5019,6 @@ snapshots:
   load-tsconfig@0.2.5: {}
 
   lodash.clonedeep@4.5.0: {}
-
-  lodash@4.17.23: {}
 
   lodash@4.18.1: {}
 
@@ -5815,7 +5810,7 @@ snapshots:
   talisman@1.1.4:
     dependencies:
       html-entities: 1.4.0
-      lodash: 4.17.23
+      lodash: 4.18.1
       long: 4.0.0
       mnemonist: 0.38.5
       obliterator: 1.6.1

@@ -23,7 +23,6 @@ overrides:
   vite@>=7.0.0 <=7.0.7: ">=7.0.8 <8"
   glob@>=10.2.0 <10.5.0: ">=10.5.0"
   hono@<4.11.4: ">=4.11.4"
-  lodash@>=4.0.0 <=4.17.22: ">=4.17.23"
   hono@<4.11.7: ">=4.11.7"
   js-yaml@>=4.0.0 <4.1.1: ">=4.1.1"
   hono@<4.11.10: ">=4.11.10"
@@ -44,3 +43,4 @@ overrides:
   # tar 8 demande une migration de leurs consommateurs avant de changer cette borne.
   "tar@<7.5.24": ">=7.5.24 <8"
   "cross-spawn@>=7 <7.1.2": ">=7.1.2 <8"
+  "lodash@>=4 <4.18.1": ">=4.18.1 <5"
