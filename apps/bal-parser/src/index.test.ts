@@ -56,6 +56,34 @@ describe('BAL upload consumer', () => {
     },
   )
 
+  it('publishes BAL 1.5 through the same envelope as BAL 1.4', async () => {
+    const handle = await listener()
+    const ack = vi.fn()
+    const payload =
+      'id_ban_commune;id_ban_toponyme;toponyme;numero\n' +
+      '00000000-0000-4000-8000-000000000001;00000000-0000-4000-8000-000000000002;Lieu fictif;99999'
+    await handle({}, { id: 'import-fictif', payload, filename: 'bal.csv' }, ack)
+    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith('balParsed', {
+      id: 'import-fictif',
+      rows: [
+        expect.objectContaining({ __balRowIndex: 0, voie_nom: 'Lieu fictif', numero: '99999' }),
+      ],
+    })
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it.each([
+    'toponyme;numero\nVoie fictive;12',
+    'id_ban_commune;id_ban_toponyme;toponyme;numero\n' +
+      '00000000-0000-4000-8000-000000000001;00000000-0000-4000-8000-000000000002;;99999',
+  ])('does not publish an invalid BAL 1.5', async (payload) => {
+    const handle = await listener()
+    const ack = vi.fn()
+    await handle({}, { id: 'import-fictif', payload }, ack)
+    expect(mocks.publish).not.toHaveBeenCalled()
+    expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
+  })
+
   it('NACKs a publication failure', async () => {
     const handle = await listener()
     const ack = vi.fn()
