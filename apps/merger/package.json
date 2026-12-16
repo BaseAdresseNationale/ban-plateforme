@@ -8,8 +8,9 @@
   ],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json",
-    "test": "vitest run src"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/config": "workspace:*",

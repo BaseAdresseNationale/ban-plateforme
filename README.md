@@ -754,15 +754,24 @@ Dans un terminal à la racine, après installation des dépendances et préparat
 des packages requis :
 
 ```sh
-# Construction de toutes les applications et de leurs dépendances
+# Construction des sorties de production des applications et dépendances
 pnpm build
+# Vérification des types des sources et des tests, sans émission
+pnpm typecheck
 # Exécution des suites test disponibles dans le workspace
 pnpm test
+# Vérification des builds et des véritables paquets de production
+pnpm test:artifacts
 # Vérification des conventions Biome du projet
 pnpm test:quality
 # Vérification de l’assistant .env et de son chargement, sur des fichiers fictifs
 pnpm test:env
 ```
+
+Les builds nettoient leur propre `dist` et en excluent les tests et les outils
+de développement. `pnpm typecheck` conserve la vérification des types de toutes
+les sources. Les règles de packaging sont décrites dans
+[les conventions de compilation](CONTRIBUTING.md#compilation-et-paquets-de-production).
 
 `pnpm test` ignore les packages sans script `test`. Il ne lance pas les suites
 PostgreSQL opt-in, les benchmarks ni les migrations. Sa réussite ne signifie

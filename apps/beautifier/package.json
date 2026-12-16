@@ -7,9 +7,10 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run src"
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/config": "workspace:*",

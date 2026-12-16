@@ -4,16 +4,19 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "!dist/docs",
+    "!dist/schema-docs"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
     "test": "vitest run src",
     "test:storage:s3": "node scripts/test-storage-s3.mjs",
     "docs:build": "node scripts/schema-docs/build.mjs",
     "docs:preview": "pnpm run docs:build && node scripts/schema-docs/serve.mjs",
-    "docs:check": "node --test scripts/schema-docs/check.test.mjs"
+    "docs:check": "node --test scripts/schema-docs/check.test.mjs",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1190.0",

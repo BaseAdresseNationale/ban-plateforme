@@ -20,7 +20,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy --config prisma.config.ts",
     "prisma:migrate:reset": "prisma migrate reset --config prisma.config.ts --force",
     "prisma:studio": "prisma studio --config prisma.config.ts",
-    "build": "tsup src/index.ts --format esm --dts",
+    "build": "tsup src/index.ts --format esm --dts --clean",
     "dev": "tsup src/index.ts --format esm --dts --watch"
   },
   "dependencies": {
@@ -32,5 +32,12 @@
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"
-  }
+  },
+  "files": [
+    "dist",
+    "prisma/schema.prisma",
+    "prisma/migrations",
+    "prisma.config.ts",
+    "scripts/bootstrap.sh"
+  ]
 }
