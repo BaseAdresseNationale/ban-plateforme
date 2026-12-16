@@ -211,6 +211,7 @@ overrides:
   picomatch@>=4 <4.0.7: '>=4.0.7 <5'
   js-yaml@>=4 <4.3.3: '>=4.3.3 <5'
   postcss@>=8 <8.5.35: '>=8.5.35 <9'
+  ip-address@>=10 <10.7.7: '>=10.7.7 <11'
 
 importers:
 
@@ -2163,8 +2164,8 @@ packages:
     resolution: {integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==}
     engines: {node: '>=12'}
 
-  ip-address@10.1.0:
-    resolution: {integrity: sha512-XXADHxXmvT9+CRxhXg56LJovE+bmWnEWB78LB83VZTprKTmaC5QfruXocxzTZ2Kl0DNwKuBdlIhjL8LeY8Sf8Q==}
+  ip-address@10.7.7:
+    resolution: {integrity: sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==}
     engines: {node: '>= 12'}
 
   ipaddr.js@1.9.1:
@@ -4955,7 +4956,7 @@ snapshots:
 
   internmap@2.0.3: {}
 
-  ip-address@10.1.0:
+  ip-address@10.7.7:
     optional: true
 
   ipaddr.js@1.9.1: {}
@@ -5731,7 +5732,7 @@ snapshots:
 
   socks@2.8.7:
     dependencies:
-      ip-address: 10.1.0
+      ip-address: 10.7.7
       smart-buffer: 4.2.0
     optional: true
 
