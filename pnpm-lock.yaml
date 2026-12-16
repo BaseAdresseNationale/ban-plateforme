@@ -267,16 +267,16 @@ importers:
         version: 4.2.0
       tsup:
         specifier: ^8.5.0
-        version: 8.5.0(jiti@2.6.1)(postcss@8.5.8)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.1)
+        version: 8.5.0(jiti@2.6.1)(postcss@8.5.8)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1)
       tsx:
-        specifier: ^4.20.3
-        version: 4.20.3
+        specifier: ^4.23.16
+        version: 4.23.16
       typescript:
         specifier: ^5.8.3
         version: 5.8.3
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@24.1.0)(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1))
+        version: 5.1.2(@types/node@24.1.0)(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1))
 
   apps/bal-parser:
     dependencies:
@@ -2221,9 +2221,6 @@ packages:
     resolution: {integrity: sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==}
     engines: {node: '>= 0.4'}
 
-  get-tsconfig@4.10.1:
-    resolution: {integrity: sha512-auHyJ4AgMz7vgS8Hp3N6HXSmlMdUyhSUrfBF16w153rxtLIEOE+HGqaBppczZvnHLqQJfiHotCYpNhl0lUROFQ==}
-
   giget@3.3.2:
     resolution: {integrity: sha512-QvDrtEcSjwEUx0vzeY8TINwz3PVwAKs0xHYtHGSZfQ3V3ZMtUFFzW+ecUB4zB6a2ffHbXclNDafr/p/Z/kMUag==}
     hasBin: true
@@ -2985,9 +2982,6 @@ packages:
     resolution: {integrity: sha512-qYg9KP24dD5qka9J47d0aVky0N+b4fTU89LN9iDnjB5waksiC49rvMB0PrUJQGoTmH50XPiqOvAjDfaijGxYZw==}
     engines: {node: '>=8'}
 
-  resolve-pkg-maps@1.0.0:
-    resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
-
   ret@0.5.1:
     resolution: {integrity: sha512-Z/nyvABwcRnRD2mMP7Kz6G1dFZZqX1mNErOnxF42OCQKE07b9k9hK9SQxHL3LFEZUdzQaLM4dId1E/E6Vm4WhA==}
     engines: {node: '>=10'}
@@ -3286,8 +3280,8 @@ packages:
       typescript:
         optional: true
 
-  tsx@4.20.3:
-    resolution: {integrity: sha512-qjbnuR9Tr+FJOMBqJCW5ehvIo/buZq7vH7qD7JziU98h6l3qGy0a/yPFjwO+y0/T7GFpNgNAvEcPPVfyT8rrPQ==}
+  tsx@4.23.16:
+    resolution: {integrity: sha512-AdAQF29QXfohymtFo7DAJVTfkiWrfPNVxlfs0vrS9Sly/FZfPBJRG308k51LNHY6lxPCdjIlxKwCGVY2kyqmKA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -4535,14 +4529,14 @@ snapshots:
       d3-time-format: 4.1.0
       internmap: 2.0.3
 
-  '@vitest/mocker@5.1.2(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -5187,10 +5181,6 @@ snapshots:
       dunder-proto: 1.0.1
       es-object-atoms: 1.1.1
 
-  get-tsconfig@4.10.1:
-    dependencies:
-      resolve-pkg-maps: 1.0.0
-
   giget@3.3.2: {}
 
   github-from-package@0.0.0: {}
@@ -5764,13 +5754,13 @@ snapshots:
       exsolve: 1.0.8
       pathe: 2.0.3
 
-  postcss-load-config@6.0.1(jiti@2.6.1)(postcss@8.5.8)(tsx@4.20.3)(yaml@2.9.1):
+  postcss-load-config@6.0.1(jiti@2.6.1)(postcss@8.5.8)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lilconfig: 3.1.3
     optionalDependencies:
       jiti: 2.6.1
       postcss: 8.5.8
-      tsx: 4.20.3
+      tsx: 4.23.16
       yaml: 2.9.1
 
   postcss@8.5.8:
@@ -5925,8 +5915,6 @@ snapshots:
   requires-port@1.0.0: {}
 
   resolve-from@5.0.0: {}
-
-  resolve-pkg-maps@1.0.0: {}
 
   ret@0.5.1: {}
 
@@ -6276,7 +6264,7 @@ snapshots:
 
   tslib@2.8.1: {}
 
-  tsup@8.5.0(jiti@2.6.1)(postcss@8.5.8)(tsx@4.20.3)(typescript@5.8.3)(yaml@2.9.1):
+  tsup@8.5.0(jiti@2.6.1)(postcss@8.5.8)(tsx@4.23.16)(typescript@5.8.3)(yaml@2.9.1):
     dependencies:
       bundle-require: 5.1.0(esbuild@0.25.5)
       cac: 6.7.14
@@ -6287,7 +6275,7 @@ snapshots:
       fix-dts-default-cjs-exports: 1.0.1
       joycon: 3.1.1
       picocolors: 1.1.1
-      postcss-load-config: 6.0.1(jiti@2.6.1)(postcss@8.5.8)(tsx@4.20.3)(yaml@2.9.1)
+      postcss-load-config: 6.0.1(jiti@2.6.1)(postcss@8.5.8)(tsx@4.23.16)(yaml@2.9.1)
       resolve-from: 5.0.0
       rollup: 4.60.0
       source-map: 0.8.0-beta.0
@@ -6304,10 +6292,9 @@ snapshots:
       - tsx
       - yaml
 
-  tsx@4.20.3:
+  tsx@4.23.16:
     dependencies:
-      esbuild: 0.25.5
-      get-tsconfig: 4.10.1
+      esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
 
@@ -6364,7 +6351,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1):
+  vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
@@ -6376,13 +6363,13 @@ snapshots:
       '@types/node': 24.1.0
       fsevents: 2.3.3
       jiti: 2.6.1
-      tsx: 4.20.3
+      tsx: 4.23.16
       yaml: 2.9.1
 
-  vitest@5.1.2(@types/node@24.1.0)(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1)):
+  vitest@5.1.2(@types/node@24.1.0)(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.2
-      '@vitest/mocker': 5.1.2(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -6393,7 +6380,7 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
-      vite: 7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.20.3)(yaml@2.9.1)
+      vite: 7.3.8(@types/node@24.1.0)(jiti@2.6.1)(tsx@4.23.16)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 24.1.0
