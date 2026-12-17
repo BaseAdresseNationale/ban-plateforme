@@ -27,10 +27,11 @@ export interface DepositProgress {
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (value !== null && typeof value === 'object') {
-    return `{${Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b, 'en'))
-      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+    const fields = value as Record<string, unknown>
+    return `{${Object.keys(fields)
+      .sort()
+      .filter((key) => fields[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonical(fields[key])}`)
       .join(',')}}`
   }
   return JSON.stringify(value) ?? 'null'

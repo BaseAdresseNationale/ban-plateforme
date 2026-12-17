@@ -43,6 +43,27 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
       persistBal(database(), { id, rows }, publish, progress),
     )
 
+  it('resumes the same receipt when distinct Unicode keys are reordered', async () => {
+    const unicodeRow = { ...row, commune_insee: '96990', é: 'first', 'e\u0301': 'second' }
+    const reordered = { ...row, commune_insee: '96990', 'e\u0301': 'second', é: 'first' }
+    const publish = vi.fn().mockResolvedValue(undefined)
+    const find = () =>
+      database().query('SELECT rank, fingerprint, completed FROM ban.writer_deposit WHERE id=$1', [
+        'unicode',
+      ])
+    await run('unicode', [unicodeRow], publish)
+    const before = (await find()).rows
+    expect(before).toEqual([
+      { rank: expect.any(String), fingerprint: expect.any(String), completed: true },
+    ])
+    await run('unicode', [reordered], publish)
+    await expect(run('unicode', [{ ...reordered, é: 'changed' }], publish)).rejects.toThrow(
+      'contenu différent',
+    )
+    expect((await find()).rows).toEqual(before)
+    expect(publish).toHaveBeenCalledOnce()
+  })
+
   it('resumes after commit without rewriting PostgreSQL, including after final marking', async () => {
     const publish = vi
       .fn()

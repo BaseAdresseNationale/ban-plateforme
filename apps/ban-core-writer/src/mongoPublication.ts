@@ -52,7 +52,10 @@ const digestDocuments = (documents: PublicationDocument[]) =>
   fingerprint(
     documents
       .map((document) => [document._id, document.kind, fingerprint(document.payload)])
-      .sort(([a], [b]) => a.localeCompare(b, 'en')),
+      .sort(([a], [b]) => {
+        if (a === b) return 0
+        return a < b ? -1 : 1
+      }),
   )
 
 /** Stockage de projections : ni source BAL, ni compteur d'ordre MongoDB. */

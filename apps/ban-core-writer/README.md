@@ -95,10 +95,16 @@ sont couverts séparément par les tests unitaires.
 ## Journal technique et reprise
 
 Le worker réserve chaque identifiant de dépôt et l'empreinte canonique du message
-complet dans `ban.writer_deposit`. Un rang PostgreSQL croissant est attribué une
-seule fois, sous verrou de première réception ; ni UUID, ni date métier ne donne
-l'ordre. Réutiliser cet identifiant avec un contenu différent est un refus avant
-écriture métier. Le journal ne stocke aucune ligne et ne crée aucun Ban-ID.
+complet dans `ban.writer_deposit`. La sérialisation ordonne les clés par unités
+UTF-16, indépendamment de la collation. Elle conserve les clés Unicode exactes,
+les valeurs et l'ordre des tableaux. Un rang PostgreSQL croissant est attribué
+une seule fois, sous verrou de première réception ; ni UUID, ni date métier ne
+donne l'ordre. Réutiliser cet identifiant avec un contenu différent est un refus
+avant écriture métier. Le journal ne stocke aucune ligne et ne crée aucun Ban-ID.
+
+Les reçus et manifestes calculés avec une sérialisation différente requièrent
+une transition qualifiée avant reprise ou lecture. Le writer conserve leurs
+empreintes stockées.
 
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
 Son numéro suit les migrations déjà réservées aux autres composants ; celles-ci ne

@@ -11,6 +11,13 @@ describe('durable writer receipt', () => {
     expect(fingerprint(message)).not.toBe(fingerprint({ ...message, meta: { changed: true } }))
     expect(fingerprint([1, 2])).not.toBe(fingerprint([2, 1]))
   })
+  it('orders distinct Unicode keys independently of their insertion order', () => {
+    const first = { é: 'first', 'e\u0301': 'second' }
+    const reordered = { 'e\u0301': 'second', é: 'first' }
+    expect(fingerprint({ rows: [first] })).toBe(fingerprint({ rows: [reordered] }))
+    expect(fingerprint(first)).not.toBe(fingerprint({ é: 'second', 'e\u0301': 'first' }))
+    expect(fingerprint(first)).not.toBe(fingerprint({ é: 'first' }))
+  })
   it.each([null, 'invalid JSON', {}, { id: ' ', rows: [] }, { id: 'x', rows: [null] }])(
     'rejects malformed envelopes without requiring a connection',
     (input) => {
