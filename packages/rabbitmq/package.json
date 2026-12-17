@@ -11,11 +11,11 @@
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
-    "dotenv": "^18.0.10",
-    "rascal": "^22.0.0"
+    "dotenv": "catalog:",
+    "rascal": "catalog:"
   },
   "devDependencies": {
-    "@types/rascal": "^10.2.2"
+    "@types/rascal": "catalog:"
   },
   "files": [
     "dist"

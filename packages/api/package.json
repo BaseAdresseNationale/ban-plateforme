@@ -11,13 +11,13 @@
     "@ban/config": "workspace:*",
     "@ban/prisma-client": "workspace:*",
     "@ban/tools": "workspace:*",
-    "@prisma/client": "^7.10.1",
-    "mongodb": "^7.10.0",
-    "pg": "^8.23.1",
-    "zod": "^4.6.7"
+    "@prisma/client": "catalog:",
+    "mongodb": "catalog:",
+    "pg": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "catalog:"
   },
   "files": [
     "dist"

@@ -14,7 +14,7 @@
   "dependencies": {
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "@nivalis/normadresse": "^3.2.0",
-    "rascal": "^22.0.0"
+    "@nivalis/normadresse": "catalog:",
+    "rascal": "catalog:"
   }
 }

@@ -37,6 +37,17 @@ peuvent utiliser le même fichier.
 La configuration du workspace est dans `pnpm-workspace.yaml` ; `.npmrc` est réservé
 aux réglages de registre et d’authentification, sans secret versionné.
 
+Les dépendances externes utilisées par plusieurs packages avec une même plage de
+versions partagent une entrée dans `catalog`, dans `pnpm-workspace.yaml`. Chaque
+consommateur la déclare dans son `package.json` avec la valeur `catalog:`. Le
+manifeste racine suit la même règle pour les dépendances qu’il utilise. Les
+dépendances propres à un package déclarent leur plage dans son manifeste et les
+packages internes se lient avec `workspace:*`.
+
+Pour modifier une plage partagée, éditer le catalogue puis lancer `pnpm install`
+depuis la racine pour mettre à jour `pnpm-lock.yaml`. Vérifier les résolutions et
+tester les packages concernés.
+
 `allowBuilds` autorise uniquement les scripts nécessaires à Prisma, esbuild et SQLite.
 Les copies injectées des packages internes sont synchronisées après leur compilation.
 L’installation conserve un store virtuel local au projet. Les protections de pnpm,
