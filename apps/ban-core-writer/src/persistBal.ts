@@ -2,11 +2,13 @@ import type { Pool, PoolClient } from 'pg'
 
 import type { BalMessage } from '@ban/rabbitmq'
 
+import type { DepositProgress } from './deposit.js'
+import { InvalidBalError, PermanentWriterError } from './errors.js'
 import { getBanObjectsFromBalRows, isToponymWithoutAddress } from './helper.js'
 
 type BanObjects = ReturnType<typeof getBanObjectsFromBalRows>
 
-export class BalLifecycleRegressionError extends Error {
+export class BalLifecycleRegressionError extends PermanentWriterError {
   constructor() {
     super('BAL refusée : des Ban-ID manquent pour une commune déjà intégrée avec cycle de vie')
     this.name = 'BalLifecycleRegressionError'
@@ -24,7 +26,7 @@ async function assertActiveParents(
     `SELECT id FROM ban.${table} WHERE id = ANY($1::uuid[]) AND "isActive" FOR SHARE`,
     [unique],
   )
-  if (rows.length !== unique.length) throw new Error('Parent BAN absent ou inactif')
+  if (rows.length !== unique.length) throw new PermanentWriterError('Parent BAN absent ou inactif')
 }
 
 async function writePostgres(client: PoolClient, objects: BanObjects) {
@@ -103,13 +105,14 @@ export async function persistBal(
   pool: Pool,
   message: BalMessage,
   publish: (objects: BanObjects, withIds: boolean) => Promise<void>,
+  progress?: DepositProgress,
 ) {
-  if (!message.rows.length) throw new Error('BAL vide')
+  if (!message.rows.length) throw new InvalidBalError('BAL vide')
   for (const row of message.rows) {
-    if (!row.commune_insee?.trim()) throw new Error('Code INSEE manquant')
+    if (!row.commune_insee?.trim()) throw new InvalidBalError('Code INSEE manquant')
     const number = row.numero?.trim() ?? ''
     if (number && (!/^\d+$/.test(number) || Number(number) > 99_999)) {
-      throw new Error('Numéro BAL invalide : entier de 0 à 99999 attendu')
+      throw new InvalidBalError('Numéro BAL invalide : entier de 0 à 99999 attendu')
     }
   }
   const withIds = message.rows.every(
@@ -118,7 +121,13 @@ export async function persistBal(
       row.id_ban_toponyme &&
       (!row.numero?.trim() || isToponymWithoutAddress(row) || row.id_ban_adresse),
   )
-  const objects = getBanObjectsFromBalRows(message.rows, 'fra', withIds)
+  let objects: BanObjects
+  try {
+    objects = getBanObjectsFromBalRows(message.rows, 'fra', withIds)
+  } catch (error) {
+    if (error instanceof TypeError) throw new InvalidBalError(error.message)
+    throw error
+  }
   const codes = [...new Set(message.rows.map((row) => row.commune_insee?.trim()))].sort()
   const districtIds = [
     ...new Set(message.rows.flatMap((row) => (row.id_ban_commune ? [row.id_ban_commune] : []))),
@@ -127,7 +136,7 @@ export async function persistBal(
     ...codes.map((code) => `cog:${code}`),
     ...districtIds.map((id) => `id:${id}`),
   ].sort()
-  const client = await pool.connect()
+  const client = progress?.client ?? (await pool.connect())
   const locked: string[] = []
   try {
     // Verrous de session : la publication reste sérialisée après le COMMIT PostgreSQL.
@@ -135,12 +144,22 @@ export async function persistBal(
       await client.query('SELECT pg_advisory_lock(182015, hashtext($1))', [code])
       locked.push(code)
     }
+    if (progress?.deposit.completed) return
+    if (progress) {
+      const newer = await client.query(
+        'SELECT 1 FROM ban.writer_partition WHERE key = ANY($1::text[]) AND rank > $2::bigint LIMIT 1',
+        [lockKeys, progress.deposit.rank],
+      )
+      if (newer.rows.length)
+        throw new PermanentWriterError('Dépôt dépassé par une intégration plus récente')
+    }
     await client.query('BEGIN')
     try {
-      if (withIds) await writePostgres(client, objects)
-      else {
-        const { rows } = await client.query(
-          `WITH districts AS (
+      if (!progress?.deposit.postgres_done) {
+        if (withIds) await writePostgres(client, objects)
+        else {
+          const { rows } = await client.query(
+            `WITH districts AS (
              SELECT id, meta, config FROM ban.district
              UNION ALL SELECT id, meta, config FROM ban.district_h
            )
@@ -151,25 +170,45 @@ export async function persistBal(
              OR EXISTS (SELECT 1 FROM ban.common_toponym_h t WHERE t."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address a WHERE a."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address_h a WHERE a."districtID" = d.id)) LIMIT 1`,
-          [codes, districtIds],
-        )
-        if (rows.length) throw new BalLifecycleRegressionError()
+            [codes, districtIds],
+          )
+          if (rows.length) throw new BalLifecycleRegressionError()
+        }
+        if (progress) {
+          for (const key of lockKeys) {
+            await client.query(
+              'INSERT INTO ban.writer_partition (key, rank) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET rank=EXCLUDED.rank',
+              [key, progress.deposit.rank],
+            )
+          }
+          await client.query(
+            'UPDATE ban.writer_deposit SET postgres_done=true, with_ids=$2 WHERE id=$1',
+            [message.id, withIds],
+          )
+        }
       }
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')
       throw error
     }
+    if (progress) {
+      progress.deposit.postgres_done = true
+      progress.deposit.with_ids = withIds
+    }
     // Un échec Mongo ne supprime pas la preuve durable d'intégration PostgreSQL.
     await publish(objects, withIds)
+    if (progress)
+      await client.query('UPDATE ban.writer_deposit SET completed=true WHERE id=$1', [message.id])
   } finally {
     try {
       for (const code of locked.reverse()) {
         await client.query('SELECT pg_advisory_unlock(182015, hashtext($1))', [code])
       }
-      client.release()
+      if (!progress) client.release()
     } catch {
-      client.release(true)
+      if (!progress) client.release(true)
+      else progress.broken = true
     }
   }
 }
