@@ -6,6 +6,7 @@ import { env } from '@ban/config'
 import type { BalMessage } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
+import { parseWriterMessage, withDeposit } from './deposit.js'
 import { persistBal } from './persistBal.js'
 import { publishMongo } from './publishMongo.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
@@ -34,16 +35,23 @@ async function main() {
     'message',
     async (_message, content: BalMessage | string, ackOrNack: (error?: Error) => void) => {
       try {
-        const parsed: BalMessage = typeof content === 'string' ? JSON.parse(content) : content
+        const parsed = parseWriterMessage(content)
 
-        await persistBal(pgPool, parsed, async (objects, withIds) => {
-          const session = mongoClient.startSession()
-          try {
-            await publishMongo(mongoCollections, objects, withIds, session)
-          } finally {
-            await session.endSession()
-          }
-        })
+        await withDeposit(pgPool, parsed, async (progress) =>
+          persistBal(
+            pgPool,
+            parsed,
+            async (objects, withIds) => {
+              const session = mongoClient.startSession()
+              try {
+                await publishMongo(mongoCollections, objects, withIds, session)
+              } finally {
+                await session.endSession()
+              }
+            },
+            progress,
+          ),
+        )
 
         ackOrNack()
       } catch (err) {

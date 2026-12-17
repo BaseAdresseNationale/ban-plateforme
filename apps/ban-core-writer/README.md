@@ -95,3 +95,26 @@ La suite conserve ses données pour inspection. Détruire seulement la base ou l
 conteneur jetable créé pour cet essai ; une nouvelle exécution exige une base
 neuve. Elle ne démarre ni RabbitMQ ni MongoDB. Les erreurs et documents MongoDB
 sont couverts séparément par les tests unitaires.
+
+## Journal technique et reprise
+
+Le worker réserve chaque identifiant de dépôt et l'empreinte canonique du message
+complet dans `ban.writer_deposit`. Un rang PostgreSQL croissant est attribué une
+seule fois, sous verrou de première réception ; ni UUID, ni date métier ne donne
+l'ordre. Réutiliser cet identifiant avec un contenu différent est un refus avant
+écriture métier. Le journal ne stocke aucune ligne et ne crée aucun Ban-ID.
+
+La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
+Son numéro suit les migrations déjà réservées aux autres composants ; celles-ci ne
+sont pas nécessaires au writer courant. Les migrations publiées restent intactes.
+La réussite PostgreSQL et les rangs des partitions concernées sont enregistrés
+**dans la transaction des données**, même pour une décision sans IDs (uniquement
+des métadonnées dans ce cas). Le reçu technique ne compte jamais comme intégration
+d'une commune. Après commit, une reprise saute les écritures PostgreSQL et
+reprend MongoDB. Une reprise ancienne est refusée dès qu'un rang supérieur a été
+appliqué à l'une de ses partitions. Les verrous INSEE et identifiants conservent
+les contrôles de concurrence et de transfert existants.
+
+`persistBal` accepte un contexte de progression ; le worker le fournit toujours
+via `withDeposit`. L'appel direct sans contexte est réservé aux vérifications
+isolées de politique métier et n'offre pas de garantie de reprise durable.

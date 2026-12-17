@@ -19,6 +19,14 @@ vi.mock('@ban/config', () => ({
   env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
 }))
 vi.mock('@ban/api', () => ({ pgPool: {} }))
+vi.mock('./deposit.js', () => ({
+  parseWriterMessage: (content: unknown) => content,
+  withDeposit: async (
+    _pool: unknown,
+    _message: unknown,
+    run: (progress: unknown) => Promise<void>,
+  ) => run({}),
+}))
 vi.mock('./persistBal.js', () => ({ persistBal: mocks.persist }))
 vi.mock('./publishMongo.js', () => ({ publishMongo: mocks.mongo }))
 vi.mock('@ban/tools', () => ({ logger: { info: vi.fn(), log: vi.fn(), error: vi.fn() } }))

@@ -145,3 +145,55 @@ describe('BAL persistence policy', () => {
     expect(publish.mock.calls[0][0].addresses).toEqual({})
   })
 })
+
+describe('durable stage resumption', () => {
+  it('skips PostgreSQL writes after a committed stage and completes MongoDB', async () => {
+    query.mockReset().mockResolvedValue({ rows: [], rowCount: 1 })
+    publish.mockReset().mockResolvedValue(undefined)
+    const progress = {
+      client: { query, release } as unknown as import('pg').PoolClient,
+      deposit: {
+        id: 'resume',
+        rank: '3',
+        fingerprint: 'f'.repeat(64),
+        postgres_done: true,
+        with_ids: true,
+        completed: false,
+        retry_count: 1,
+        disposition: 'ready' as const,
+        due_at: null,
+      },
+    }
+    await persistBal(pool, { id: 'resume', rows: [row] }, publish, progress)
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban.'))).toBe(false)
+    expect(publish).toHaveBeenCalledOnce()
+    expect(query).toHaveBeenCalledWith('UPDATE ban.writer_deposit SET completed=true WHERE id=$1', [
+      'resume',
+    ])
+  })
+  it('refuses an older incomplete deposit after a newer applied partition', async () => {
+    query.mockReset().mockResolvedValue({ rows: [], rowCount: 1 })
+    query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes('writer_partition') ? [{}] : [],
+    }))
+    publish.mockReset()
+    await expect(
+      persistBal(pool, { id: 'old', rows: [row] }, publish, {
+        client: { query, release } as unknown as import('pg').PoolClient,
+        deposit: {
+          id: 'old',
+          rank: '1',
+          fingerprint: 'f'.repeat(64),
+          postgres_done: true,
+          with_ids: true,
+          completed: false,
+          retry_count: 1,
+          disposition: 'ready',
+          due_at: null,
+        },
+      }),
+    ).rejects.toThrow('plus récente')
+    expect(publish).not.toHaveBeenCalled()
+    expect(query.mock.calls.some(([sql]) => sql === 'BEGIN')).toBe(false)
+  })
+})
