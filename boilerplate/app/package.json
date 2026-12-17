@@ -13,6 +13,6 @@
   },
   "dependencies": {
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^22.0.0"
+    "rascal": "catalog:"
   }
 }
