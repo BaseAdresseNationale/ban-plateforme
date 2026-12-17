@@ -76,7 +76,6 @@ export const getBanObjectsFromBalRows = (
 
   const standardizeLabel = (label: string) => {
     const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
-    console.log(string_norm)
 
     return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
   }
@@ -100,10 +99,10 @@ export const getBanObjectsFromBalRows = (
           rowIds.idDistrict?.split('--')[1]
         }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
       // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
-      if (row.numero && !isToponymWithoutAddress(row))
+      if ((row.numero?.trim() || row.id_ban_adresse) && !isToponymWithoutAddress(row))
         rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
           rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
-        }--${row.numero}${row.suffixe ? `-${row.suffixe}` : ''}`
+        }--${row.numero?.trim() || `sans-numero-${row.id_ban_adresse}`}${row.suffixe ? `-${row.suffixe}` : ''}`
     }
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
@@ -194,7 +193,7 @@ export const getBanObjectsFromBalRows = (
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('lieudit_complement_nom') || [],
-        number: row.numero,
+        number: row.numero?.trim() ? row.numero : null,
         suffix: row.suffixe,
         certified:
           row.certification_commune !== undefined &&
