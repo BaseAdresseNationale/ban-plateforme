@@ -201,14 +201,16 @@ test('an isolated @ban/api deployment resolves public declaration dependencies',
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
   }
-  const result = ts.resolveModuleName(
-    'zod',
-    declarations,
-    options,
-    ts.sys,
-    undefined,
-    undefined,
-    ts.ModuleKind.ESNext,
-  )
-  assert.ok(result.resolvedModule, 'zod must resolve from the packaged declarations')
+  for (const specifier of ['@prisma/client/runtime/client', 'zod']) {
+    const result = ts.resolveModuleName(
+      specifier,
+      declarations,
+      options,
+      ts.sys,
+      undefined,
+      undefined,
+      ts.ModuleKind.ESNext,
+    )
+    assert.ok(result.resolvedModule, `${specifier} must resolve from the packaged declarations`)
+  }
 })

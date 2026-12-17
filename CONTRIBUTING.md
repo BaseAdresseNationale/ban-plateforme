@@ -89,8 +89,11 @@ ses packages, dans un dossier autonome.
 
 `pnpm test:artifacts` exige un workspace déjà construit. Il vérifie les vrais
 paquets ou dossiers de déploiement, le retrait des anciennes sorties de tests,
-le maintien du contrôle de leurs types et l'import de Rascal et du client Prisma
-depuis l'artefact de l'exporter, sans démarrer le service.
+et le maintien du contrôle de leurs types. Il vérifie aussi la résolution de
+Dotenv pour les routes de l’API, le chargement de la configuration Prisma,
+l’import de Rascal et du client Prisma dans l’artefact de l’exporter, et la
+résolution des dépendances des déclarations publiques de `@ban/api`.
+Ces contrôles s’exécutent sans démarrer les services.
 
 ## Travailler sur une app
 
