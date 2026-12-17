@@ -6,6 +6,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import ts from 'typescript'
+
 const repository = fileURLToPath(new URL('../', import.meta.url))
 const env = {
   ...process.env,
@@ -188,4 +190,25 @@ test('an isolated Prisma client deployment loads its Prisma configuration', asyn
   run(process.execPath, ['--input-type=module', '--eval', 'await import("./prisma.config.ts")'], {
     cwd: target,
   })
+})
+
+test('an isolated @ban/api deployment resolves public declaration dependencies', async (t) => {
+  const target = await deployProductionPackage(t, './packages/api')
+  const declarations = path.join(target, 'dist/index.d.ts')
+  assert.ok((await readFile(declarations, 'utf8')).length)
+
+  const options = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  }
+  const result = ts.resolveModuleName(
+    'zod',
+    declarations,
+    options,
+    ts.sys,
+    undefined,
+    undefined,
+    ts.ModuleKind.ESNext,
+  )
+  assert.ok(result.resolvedModule, 'zod must resolve from the packaged declarations')
 })
