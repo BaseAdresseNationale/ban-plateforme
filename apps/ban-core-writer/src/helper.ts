@@ -82,6 +82,7 @@ export const getBanObjectsFromBalRows = (
   }
   rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
+    const cog = row.commune_insee?.trim()
 
     const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
 
@@ -94,7 +95,7 @@ export const getBanObjectsFromBalRows = (
         rowIds.idAddress = canonicalBanUuid(row.id_ban_adresse)
     } else {
       // - District : Code INSEE
-      if (row.commune_insee) rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
+      if (cog) rowIds.idDistrict = `no-id-district--${cog}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
       // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
       if (getterLabels('voie_nom')[0]?.value)
         rowIds.idCommonToponym = `no-id-toponym--${
@@ -127,8 +128,8 @@ export const getBanObjectsFromBalRows = (
             codeDepartement: row.code_departement || '',
           },
           insee: {
-            cog: row.commune_insee || '',
-            mainCog: row.ban_enrich_main_cog || row.commune_insee,
+            cog: cog || '',
+            mainCog: row.ban_enrich_main_cog || cog,
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || true,
           },
@@ -168,7 +169,7 @@ export const getBanObjectsFromBalRows = (
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
@@ -227,7 +228,7 @@ export const getBanObjectsFromBalRows = (
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',

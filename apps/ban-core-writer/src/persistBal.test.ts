@@ -94,6 +94,7 @@ describe('BAL persistence policy', () => {
     expect(query.mock.calls.find(([sql]) => sql.includes('WITH districts'))?.[1]).toEqual([
       ['96001', '96002'],
       [row.id_ban_commune],
+      expect.any(String),
     ])
     expect(query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false)
     expect(publish).not.toHaveBeenCalled()
@@ -195,5 +196,36 @@ describe('durable stage resumption', () => {
     ).rejects.toThrow('plus récente')
     expect(publish).not.toHaveBeenCalled()
     expect(query.mock.calls.some(([sql]) => sql === 'BEGIN')).toBe(false)
+  })
+  it('keeps the recorded fallback decision and rechecks history before resumed publication', async () => {
+    query.mockReset().mockResolvedValue({ rows: [], rowCount: 1 })
+    publish.mockReset().mockResolvedValue(undefined)
+    const progress = {
+      client: { query, release } as unknown as import('pg').PoolClient,
+      deposit: {
+        id: 'fallback-resume',
+        rank: '1',
+        fingerprint: 'f'.repeat(64),
+        postgres_done: true,
+        with_ids: false,
+        completed: false,
+        retry_count: 1,
+        disposition: 'ready' as const,
+        due_at: null,
+      },
+    }
+    await persistBal(pool, { id: 'fallback-resume', rows: [row] }, publish, progress)
+    expect(publish.mock.calls[0][1]).toBe(false)
+    expect(query.mock.calls.some(([sql]) => sql.includes('WITH districts'))).toBe(true)
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban.'))).toBe(false)
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('WITH districts')) throw new Error('Synthetic history outage')
+      return { rows: [] }
+    })
+    publish.mockClear()
+    await expect(
+      persistBal(pool, { id: 'fallback-resume', rows: [row] }, publish, progress),
+    ).rejects.toThrow('history outage')
+    expect(publish).not.toHaveBeenCalled()
   })
 })

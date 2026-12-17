@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { getBanObjectsFromBalRows } from '../src/helper.js'
 import { createMongoPublication, publicationCollections as names } from '../src/mongoPublication.js'
+import { readMongoPublication } from '../src/readMongoPublication.js'
 
 const enabled = process.env.RUN_BAN_WRITER_MONGO_TESTS === '1'
 const prefix = `ban_writer_publication_${randomBytes(6).toString('hex')}_`
@@ -279,6 +280,36 @@ describe.skipIf(!enabled)('standalone MongoDB publication versions', () => {
     const active = await store.manifest('96001')
     await db.collection(names.documents).deleteOne({ version: active?.version, kind: 'addresses' })
     await expect(store.readActive('96001')).rejects.toThrow('incohérente')
+  })
+  it('keeps legacy data until a complete version is activated, including a switch during inherited reading', async () => {
+    const { db, store } = await setup()
+    const legacy = db.collection('addresses')
+    await legacy.insertOne({ meta: { insee: { cog: '96001' } }, number: 'legacy' })
+    const before = await readMongoPublication(db, '96001')
+    expect(before.mode).toBe('legacy')
+    expect(before.complete).toBe(false)
+    expect(before.addresses[0].number).toBe('legacy')
+    expect(await db.collection(names.versions).countDocuments()).toBe(0)
+    const find = legacy.find.bind(legacy)
+    vi.spyOn(legacy, 'find').mockImplementationOnce((...args) => {
+      const cursor = find(...args)
+      const toArray = cursor.toArray.bind(cursor)
+      vi.spyOn(cursor, 'toArray').mockImplementationOnce(async () => {
+        await store.publish(receipt(1), objects(), true)
+        return toArray()
+      })
+      return cursor
+    })
+    const after = await readMongoPublication(db, '96001')
+    expect(after.mode).toBe('versioned')
+    expect(after.complete).toBe(true)
+    expect(after.addresses[0].number).toBe('0')
+    await store.cleanup('96001')
+    expect(await legacy.countDocuments()).toBe(1)
+    const active = await store.manifest('96001')
+    await db.collection(names.documents).deleteOne({ version: active?.version, kind: 'addresses' })
+    await expect(readMongoPublication(db, '96001')).rejects.toThrow('incohérente')
+    expect(await legacy.countDocuments()).toBe(1)
   })
   it('refuses projection without the canonical persistence decision', async () => {
     const { db, store } = await setup()
