@@ -1,23 +1,19 @@
 import { MongoClient } from 'mongodb'
 import rascal from 'rascal'
 
-import { type MongoCollections, getPrismaClient, writeInMongoDb, writeInPgDb } from '@ban/api'
+import { pgPool } from '@ban/api'
 import { env } from '@ban/config'
 import type { BalMessage } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
-import { getBanObjectsFromBalRows, isToponymWithoutAddress } from './helper.js'
+import { persistBal } from './persistBal.js'
+import { publishMongo } from './publishMongo.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
-
-const prismaPg = getPrismaClient()
-
-const DEFAULT_ISO_CODE = 'fra' // Default ISO code for labels
 
 const mongoUrl =
   env.MONGO.username && env.MONGO.password
     ? `mongodb+srv://${env.MONGO.username}:${env.MONGO.password}@${env.MONGO.host}?replicaSet=replicaset&tls=true&authSource=admin&readPreference=primary`
     : `mongodb://${env.MONGO.host}:${env.MONGO.port}`
-logger.info(`[writer] Mongo URL: ${mongoUrl}`)
 const mongoDbName = env.MONGO.db
 
 async function main() {
@@ -29,7 +25,7 @@ async function main() {
     districts: mongoDb.collection('districts'),
     commonToponyms: mongoDb.collection('commonToponyms'),
     addresses: mongoDb.collection('addresses'),
-  } as unknown as MongoCollections
+  }
 
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
   const subscription = await broker.subscribe(subscriptions.balReady)
@@ -40,38 +36,20 @@ async function main() {
       try {
         const parsed: BalMessage = typeof content === 'string' ? JSON.parse(content) : content
 
-        // Contrôle la présence d'ID sur l'ensemble de la donnée // TODO: améliorer cette logique et la passer dans ID-Fix/Ban-Parser ?
-        const isWithIds = parsed.rows.every(
-          (row) =>
-            row.id_ban_commune &&
-            row.id_ban_toponyme &&
-            (!row.numero || isToponymWithoutAddress(row) || row.id_ban_adresse),
-        )
-
-        // TODO : Identifier les events de la publication via une route `delta-report`
-
-        // Extraction des objets BAN depuis les lignes BAL
-        const banObjects = getBanObjectsFromBalRows(parsed.rows, DEFAULT_ISO_CODE, isWithIds)
-
-        // TODO : extraction des ID des districts/communes impactées par la publication de la BAL
-
-        // Ecriture PostgreSQL si les objets ont tous les IDs requis
-        if (isWithIds) {
-          // PostgreSQL
-          logger.info(
-            `[writer] Enregistrement PostgreSQL de BAL ${parsed.id} avec ${parsed.rows.length} lignes`,
-          )
-          await writeInPgDb(prismaPg, banObjects)
-        } else {
-          logger.info(`[writer] Données incomplètes pour PostgreSQL, passage direct à MongoDB`)
-        }
-
-        logger.info(`[writer] Enregistrement MongoDB de BAL ${parsed.id}`)
-        await writeInMongoDb(mongoCollections, banObjects, parsed.id)
+        await persistBal(pgPool, parsed, async (objects, withIds) => {
+          const session = mongoClient.startSession()
+          try {
+            await publishMongo(mongoCollections, objects, withIds, session)
+          } finally {
+            await session.endSession()
+          }
+        })
 
         ackOrNack()
       } catch (err) {
-        logger.error('[writer] erreur de traitement message :', err)
+        logger.error('[writer] Échec du traitement BAL', {
+          type: err instanceof Error ? err.name : 'UnknownError',
+        })
         ackOrNack(err instanceof Error ? err : new Error('Writer processing failed'))
       }
     },
