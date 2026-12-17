@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
+    "mongodb": "^7.10.0",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "rascal": "catalog:"

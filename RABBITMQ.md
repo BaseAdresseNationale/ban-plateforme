@@ -116,7 +116,7 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
-| `bal.ready` | La BAL fusionnée est prête à être écrite |
+| `bal.ready` | Les trois contributions concordent et la BAL fusionnée est prête à être écrite |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |
@@ -163,7 +163,8 @@ old-district
 merger
   queue : ban.merger
   consomme bal.enriched.*
-  publie bal.ready -> ban.pipeline
+  conserve les contributions dans MongoDB
+  publie bal.ready -> ban.pipeline après réception des trois contributions
 
 ban-core-writer
   queue : ban.writer

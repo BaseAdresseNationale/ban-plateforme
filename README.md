@@ -325,11 +325,17 @@ Le chemin `./data/gazetteer.sqlite` utilisé par le service est relatif à
 `apps/old-district/`. La commande ci-dessus crée seulement le dossier : elle
 ne télécharge et ne copie aucun fichier.
 
-Sans ce référentiel, `old-district` ne peut pas démarrer correctement ; les
-autres services peuvent continuer et produire des résultats partiels.
-Installez le fichier avant de démarrer les applications.
+Sans ce référentiel, `old-district` ne démarre pas. Le merger conserve les
+contributions reçues en attente de celle d’`old-district`. Installez le
+fichier avant de démarrer les applications.
 
 ### 7. Démarrer les applications
+
+Si votre configuration locale existe déjà, renseignez `MERGER_MONGO_URL` et
+`MERGER_MONGO_DB` comme dans `.env.example`. Pour un lancement dans Docker,
+utilisez le modèle `.env.docker`. Ces deux variables sont requises aussi en
+production. Les instances du merger qui partagent les mêmes files RabbitMQ
+doivent utiliser la même base de fusion.
 
 ```sh
 # Démarrage des applications Node en mode développement avec rechargement
@@ -620,7 +626,7 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
 | 3. Distribution | `orchestrator` | Transmet le dépôt inchangé à `bal.enrich` avec confirmation du routage. Chaque enrichisseur reçoit le lot via sa propre queue. |
 | 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Rassemble les réponses par identifiant de traitement et index de ligne, puis publie `bal.ready`. |
+| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 
@@ -630,10 +636,10 @@ Elles ne doivent pas être confondues avec le parcours `/bal/file` et `/bal/text
 
 ### Limites actuelles à connaître
 
-- Le merger conserve ses lots en mémoire. Après la première réponse reçue,
-  il attend au plus **5 secondes** les autres enrichisseurs avant de publier
-  un résultat partiel. Un service arrêté ou retardé peut donc laisser manquer
-  un enrichissement.
+- Le merger garde les contributions reçues dans MongoDB. Un dépôt reste en
+  attente si un enrichisseur est arrêté ou retardé. Le
+  [README du merger](apps/merger/README.md) décrit sa configuration MongoDB
+  et la reprise de la fusion après redémarrage.
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
   Une erreur peut survenir entre les deux écritures ; le schéma ne garantit
   pas leur synchronisation atomique.
