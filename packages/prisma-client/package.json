@@ -27,6 +27,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@types/node": "^26.6.12",
+    "dotenv": "^18.0.10",
     "pg": "^8.23.1",
     "prisma": "^7.10.1"
   },

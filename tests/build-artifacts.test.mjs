@@ -182,3 +182,10 @@ test('an isolated ban-core-api deployment resolves dotenv for its data routes', 
     { cwd: path.join(target, 'dist/routes/data') },
   )
 })
+
+test('an isolated Prisma client deployment loads its Prisma configuration', async (t) => {
+  const target = await deployProductionPackage(t, './packages/prisma-client')
+  run(process.execPath, ['--input-type=module', '--eval', 'await import("./prisma.config.ts")'], {
+    cwd: target,
+  })
+})
