@@ -1,4 +1,5 @@
 import type { BalRow } from '@ban/rabbitmq'
+import { canonicalBanUuid } from '@ban/shared-lib'
 
 type Label = {
   isoCode: string
@@ -87,9 +88,10 @@ export const getBanObjectsFromBalRows = (
     // Utilisation des IDs-BAN stables si disponibles, sinon
     // fallback sur des IDs instables générés à partir des données de la BAL
     if (isWithId) {
-      if (row.id_ban_commune) rowIds.idDistrict = row.id_ban_commune
-      if (row.id_ban_toponyme) rowIds.idCommonToponym = row.id_ban_toponyme
-      if (row.id_ban_adresse && !isToponymWithoutAddress(row)) rowIds.idAddress = row.id_ban_adresse
+      if (row.id_ban_commune) rowIds.idDistrict = canonicalBanUuid(row.id_ban_commune)
+      if (row.id_ban_toponyme) rowIds.idCommonToponym = canonicalBanUuid(row.id_ban_toponyme)
+      if (row.id_ban_adresse && !isToponymWithoutAddress(row))
+        rowIds.idAddress = canonicalBanUuid(row.id_ban_adresse)
     } else {
       // - District : Code INSEE
       if (row.commune_insee) rowIds.idDistrict = `no-id-district--${row.commune_insee}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
@@ -187,7 +189,7 @@ export const getBanObjectsFromBalRows = (
         id: rowIds.idAddress,
         mainCommonToponymID: rowIds.idCommonToponym,
         secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires
-          ? row.id_ban_toponymes_secondaires.split('|')
+          ? row.id_ban_toponymes_secondaires.split('|').map(canonicalBanUuid)
           : [],
         districtID: rowIds.idDistrict,
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},

@@ -5,7 +5,8 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
-    "dev": "tsup src --format esm --dts --watch"
+    "dev": "tsup src --format esm --dts --watch",
+    "test": "vitest run src"
   },
   "files": [
     "dist"
