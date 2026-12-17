@@ -1,12 +1,103 @@
 # Merger BAL
 
-Le service rassemble les enrichissements d'une BAL et publie le résultat complet,
-ou un résultat partiel lorsque son délai d'attente expire.
+Le merger associe les contributions de `beautifier`, `target-key` et
+`old-district` au même identifiant de dépôt et aux mêmes index de lignes. Il
+publie `bal.ready` après réception des trois contributions. En attendant, les
+corps reçus sont conservés dans GridFS, puis acquittés dans RabbitMQ. Un
+redémarrage ou une reprise par une autre instance conserve cette progression.
+Le journal indique quels enrichisseurs sont encore attendus. Une contribution
+invalide ou incompatible est transférée vers `ban.merger.quarantine.v1` avec
+confirmation avant acquittement.
 
-Un échec de publication partielle reste fatal (`process.exit(1)`). Le diagnostic
-contient un code de transport connu (`EAI_AGAIN`, `ECONNREFUSED`, `ECONNRESET`,
-`ENOTFOUND`, `EPIPE`, `ETIMEDOUT`), ou `UNKNOWN`. Le message et la pile de l'erreur,
-ainsi que l'identifiant de la BAL, sont exclus de ce diagnostic.
+Chaque enrichisseur possède ses champs. Le merger vérifie que les colonnes
+source et les métadonnées métier concordent. Les lignes sont ordonnées par
+index et le résultat est stable quel que soit l'ordre d'arrivée. L'horodatage
+d'orchestration figurant dans certaines anciennes livraisons est ignoré lors
+de la comparaison et de la fusion.
 
-Depuis la racine du dépôt, `pnpm --filter @ban/merger test` vérifie les publications
-et les échecs avec un broker simulé et des horloges virtuelles, sans connexion réseau.
+Un bail MongoDB renouvelable coordonne les instances lors de la publication.
+Après confirmation de `bal.ready`, le merger inscrit l'état publié avant
+d'acquitter la dernière contribution. Si le processus s'arrête entre la
+confirmation et l'inscription, la reprise peut republier le même contenu sous
+le même identifiant. Le writer sait dédupliquer cette livraison.
+
+## Configuration et stockage
+
+Renseigner `MERGER_MONGO_URL` avec l'URI MongoDB et `MERGER_MONGO_DB` avec une
+base réservée à l'état de fusion. Ajouter ces deux variables aux configurations
+existantes avant le démarrage, y compris en production. Les modèles
+`.env.example` et `.env.docker` fournissent des valeurs locales. Toutes les
+instances qui partagent les mêmes files RabbitMQ doivent utiliser cette même
+base MongoDB. Le service utilise
+`balMergerDeposits` pour les reçus et le bucket GridFS
+`balMergerContributions` pour les corps. La base du writer garde son rôle de
+publication. Les paramètres RabbitMQ suivent la
+[configuration du pipeline](../../RABBITMQ.md).
+
+Après la publication confirmée, les corps rattachés au reçu sont supprimés.
+Le reçu publié et les empreintes sont conservés pour identifier les doublons.
+Une livraison ultérieure rejoue un nettoyage différé. Les contributions en
+attente restent disponibles jusqu'à leur complétion ou une intervention
+d'exploitation. Une interruption pendant un transfert GridFS peut laisser des
+fragments sans reçu. Leur inspection et leur retrait relèvent d'une opération
+explicite sur le bucket du merger. Le statut des dépôts en attente est lisible
+dans `balMergerDeposits` via le champ `status` et les clés de `contributions`.
+
+Les versions du merger qui publient encore des résultats partiels doivent
+être arrêtées avant d'introduire la version complète sur la même file.
+
+## Contrôles automatisés
+
+Depuis la racine du dépôt, `pnpm --filter @ban/merger test` vérifie la fusion,
+les doublons et les échecs de confirmation avec un broker simulé. La suite
+MongoDB ci-dessous utilise une base temporaire, qu'elle crée et supprime.
+Le serveur doit être une instance locale dédiée au test sur un port loopback
+non standard. Remplacer `<port-mongo>` par ce port.
+
+```sh
+export MERGER_TEST_MONGO_URL='mongodb://127.0.0.1:<port-mongo>'
+RUN_BAN_MERGER_MONGO_TESTS=1 pnpm exec vitest run apps/merger/tests/mongoStore.integration.test.ts
+```
+
+## Recette manuelle proposée
+
+Dans deux terminaux à la racine et un client RabbitMQ connecté au **broker
+jetable** de la recette, prévoir une base MongoDB dédiée et un utilisateur
+RabbitMQ fictif. Dans le client, créer la file d'observation
+`ban.merger.recette-ready` et la lier à `ban.pipeline` avec la clé `bal.ready`.
+Ce binding permet au broker de confirmer le routage de la publication.
+
+Dans chaque terminal, renseigner les mêmes variables `RABBITMQ_HOST`,
+`RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `MERGER_MONGO_URL`
+et `MERGER_MONGO_DB` avec les destinations dédiées. Compiler, puis lancer un
+processus dans le premier terminal. La compilation crée le dossier
+`apps/merger/dist`.
+
+```sh
+pnpm --filter @ban/rabbitmq build
+pnpm --filter @ban/merger build
+node apps/merger/dist/index.js
+```
+
+Dans le client RabbitMQ, publier les corps JSON suivants sur `ban.pipeline`,
+en indiquant le type `application/json` et la persistance du message.
+
+| Clé de routage | Corps |
+| --- | --- |
+| `bal.enriched.beautifier` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_beautified_suffixe":"bis"}]}` |
+| `bal.enriched.target-key` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_ban_target_keys_address":["clé fictive"]}]}` |
+| `bal.enriched.old-district` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_old_district_name":"Origine fictive"}]}` |
+
+1. Publier les deux premières contributions. Vérifier leurs acquittements,
+   l'état en attente de la troisième et l'absence de message dans la file
+   d'observation.
+2. Arrêter le premier processus, démarrer l'exécutable dans le second
+   terminal, puis publier la dernière contribution. Vérifier que la file
+   d'observation reçoit un seul message avec les trois champs enrichis.
+3. Relire le message d'observation puis republier une contribution
+   identique. Vérifier l'acquittement et l'absence d'une nouvelle publication.
+4. Republier une contribution du même dépôt avec un libellé source modifié.
+   Vérifier un transfert vers `ban.merger.quarantine.v1` et aucune nouvelle
+   publication.
+5. Arrêter les processus restants. Supprimer le broker et la base MongoDB
+   jetables créés pour cette recette.
