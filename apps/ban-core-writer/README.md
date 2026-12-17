@@ -211,3 +211,31 @@ La suite crée automatiquement des bases fictives portant un préfixe aléatoire
 En cas d'arrêt forcé, détruire uniquement le conteneur jetable utilisé pour cet
 essai. Aucun ancien document n'est déclaré complet et aucune migration MongoDB
 ne s'exécute au démarrage.
+
+### Lecture technique et nettoyage
+
+`readActive(codeInsee)` constitue le contrat minimal de lecture, sans route
+HTTP. Il renvoie `null` si aucun manifeste n'existe, sinon un résultat complet
+matérialisé contenant le manifeste et les trois listes de documents publiés.
+L'identité de version demeure dans le manifeste technique ; les objets retournés
+ne contiennent pas l'enveloppe de stockage. Le lecteur vérifie nombre et empreinte
+sur les valeurs réellement lues avant de répondre. Un nettoyage pendant un
+curseur incomplet provoque une relecture du nouveau manifeste. Une incohérence
+sur une version toujours active reste une erreur, sans retour silencieux vers
+une ancienne publication. Les valeurs déjà lues entièrement restent un instantané
+cohérent après bascule. Aucun curseur MongoDB brut ne doit être diffusé au client.
+
+`cleanup(codeInsee)` ne vise que des versions terminées de rang strictement
+inférieur au manifeste actif, ou leurs suppressions déjà commencées. Les
+préparations en cours et les versions plus récentes sont exclues. Le rang du
+manifeste ne pouvant que croître, aucune candidate ne peut redevenir active.
+Un échec de suppression ne modifie pas le manifeste et la suppression est
+rejouable. Les métadonnées conservées comme tombstones empêchent de recréer une
+version supprimée ; les balayages suivants retirent aussi une éventuelle écriture
+tardive d'une préparation concurrente de cette même version obsolète.
+
+Ce protocole n'ajoute ni bail, ni verrou de lecture, ni copie de source. Il ne
+purge pas les préparations abandonnées et ne touche pas aux anciennes collections.
+Ces données nécessitent une opération de maintenance explicite ; leur présence
+n'autorise ni réparation silencieuse ni déclaration d'achèvement arbitraire.
+Le nettoyage est une maintenance après publication, pas une condition d'ACK.
