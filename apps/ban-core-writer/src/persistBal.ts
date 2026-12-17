@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 
 import type { BalMessage } from '@ban/rabbitmq'
+import { canonicalBanUuid } from '@ban/shared-lib'
 
 import type { DepositProgress } from './deposit.js'
 import { InvalidBalError, PermanentWriterError } from './errors.js'
@@ -130,7 +131,11 @@ export async function persistBal(
   }
   const codes = [...new Set(message.rows.map((row) => row.commune_insee?.trim()))].sort()
   const districtIds = [
-    ...new Set(message.rows.flatMap((row) => (row.id_ban_commune ? [row.id_ban_commune] : []))),
+    ...new Set(
+      message.rows.flatMap((row) =>
+        row.id_ban_commune ? [canonicalBanUuid(row.id_ban_commune)] : [],
+      ),
+    ),
   ].sort()
   const lockKeys = [
     ...codes.map((code) => `cog:${code}`),

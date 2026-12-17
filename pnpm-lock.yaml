@@ -413,6 +413,9 @@ importers:
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools

@@ -286,3 +286,17 @@ La topologie actuelle utilise :
 - des queues nommées `ban.<service>`.
 
 Si une instance RabbitMQ locale contient encore les anciennes queues, elles peuvent rester présentes sans être consommées. Les services actifs déclarent et consomment désormais la topologie `ban.*`.
+
+### Reprises propres au writer
+
+Le writer réserve son budget dans le journal technique PostgreSQL. Il utilise
+les nouvelles files `ban.writer.retry.v1` (quorum) et
+`ban.writer.quarantine.v1`, sans changer `ban.writer`. L'attente a un TTL de
+30 secondes et un retour **au writer seulement**, via l'échange par défaut.
+Le dead-lettering quorum `at-least-once`, avec `reject-publish`, conserve les
+messages en attente lorsque la cible est indisponible. RabbitMQ 3.10+ et le
+feature flag `stream_queue` sont requis ; contrôler les politiques opérateur.
+Le budget porte sur trois réessais applicatifs, distincts des doublons de
+livraison. Les transferts sont persistants, mandatory et confirmés avant ACK ;
+un échec conserve l'original puis le remet en file après temporisation.
+Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
