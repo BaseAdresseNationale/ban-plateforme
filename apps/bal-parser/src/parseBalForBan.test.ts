@@ -9,6 +9,16 @@ const legacyCsv =
   ';Voie fictive;0;2.500;2026-01-02;1;"note\nmultiligne"'
 
 describe('parseBalForBan', () => {
+  it('preserves an empty BAL 1.4 number with three identifiers without inventing zero', async () => {
+    const [row] = await parseBalForBan(
+      'id_ban_commune;id_ban_toponyme;id_ban_adresse;voie_nom;numero\n' +
+        '00000000-0000-4000-8000-000000000001;00000000-0000-4000-8000-000000000002;' +
+        '00000000-0000-4000-8000-000000000003;Voie fictive;',
+    )
+    expect(row.numero).toBe('')
+    expect(row.id_ban_adresse).toBe('00000000-0000-4000-8000-000000000003')
+  })
+
   it.each(['text', 'stream'])('preserves BAL 1.4 cells and indices from %s', async (input) => {
     const csv = `\uFEFF${legacyCsv}`
     const source = input === 'text' ? csv : Readable.from([csv])
@@ -61,14 +71,47 @@ describe('BAL 1.5 adaptation', () => {
     expect(internal).toEqual(legacy)
   })
 
-  it.each(['id_ban_commune', 'id_ban_toponyme', 'id_ban_adresse', 'toponyme', 'numero'])(
-    'rejects a missing required column %s',
+  it.each(['toponyme', 'numero'])('rejects a missing required column %s', async (field) => {
+    const cells: Record<string, string> = { ...bal15Row }
+    delete cells[field]
+    await expect(parseBalForBan(csvFromRow(cells))).rejects.toThrow(`BAL 1.5 : ${field} invalide`)
+  })
+
+  it.each(['id_ban_commune', 'id_ban_toponyme', 'id_ban_adresse'])(
+    'keeps a missing identifier column %s for the writer to select persistence',
     async (field) => {
       const cells: Record<string, string> = { ...bal15Row }
       delete cells[field]
-      await expect(parseBalForBan(csvFromRow(cells))).rejects.toThrow(`BAL 1.5 : ${field} invalide`)
+      expect((await parseBalForBan(csvFromRow(cells)))[0]).not.toHaveProperty(field)
     },
   )
+
+  it.each(['', '0', '12', '99998', '99999'])(
+    'accepts number %s with all, partial or no Ban-IDs',
+    async (numero) => {
+      for (const fields of [
+        {},
+        { id_ban_adresse: '' },
+        { id_ban_commune: '', id_ban_toponyme: '', id_ban_adresse: '' },
+      ]) {
+        const cells = { ...bal15Row, ...fields, numero }
+        expect((await parseBalForBan(csvFromRow(cells)))[0]).toMatchObject({
+          ...cells,
+          voie_nom: bal15Row.toponyme,
+        })
+      }
+    },
+  )
+
+  it('ignores a superfluous invalid address ID with the toponym sentinel', async () => {
+    expect(
+      (
+        await parseBalForBan(
+          csvFromRow({ ...bal15Row, numero: '99999', id_ban_adresse: 'identifiant-ignore' }),
+        )
+      )[0].numero,
+    ).toBe('99999')
+  })
 
   it('accepts UUID versions supported by the UUID library without a version-4-only rule', async () => {
     const cells = { ...bal15Row, id_ban_adresse: '00000000-0000-7000-8000-000000000003' }
@@ -129,15 +172,11 @@ describe('BAL 1.5 adaptation', () => {
   })
 
   it.each([
-    ['id_ban_commune', ''],
     ['id_ban_commune', 'commune-invalide'],
-    ['id_ban_toponyme', ''],
     ['id_ban_toponyme', 'toponyme-invalide'],
-    ['id_ban_adresse', ''],
     ['id_ban_adresse', 'adresse-invalide'],
     ['toponyme', ''],
     ['toponyme', '   '],
-    ['numero', '0'],
     ['numero', '-1'],
     ['numero', '1.5'],
     ['numero', '100000'],

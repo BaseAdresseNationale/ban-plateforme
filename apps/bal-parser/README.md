@@ -18,14 +18,28 @@ vide : un nom principal vide est une erreur, sans repli vers `voie_nom`.
 
 Pour BAL 1.5, le parser vérifie les prérequis nécessaires à l'intégration :
 
-- UUID de commune et de toponyme présents et valides ;
+- UUID de commune et de toponyme valides lorsqu'ils sont fournis ;
 - nom principal non vide ;
-- numéro écrit en chiffres, entier compris entre 1 et 99999 ;
-- UUID d'adresse présent et valide pour les numéros ordinaires.
+- numéro vide, ou écrit en chiffres et compris entre 0 et 99999 ;
+- UUID d'adresse valide lorsqu'il est fourni, sauf pour la sentinelle 99999.
 
 Le numéro 99999 décrit un toponyme sans adresse et permet l'absence d'UUID
-d'adresse. `cle_interop` n'est pas obligatoire. Ces contrôles ne constituent pas
-une validation exhaustive du schéma AITF.
+d'adresse ; un identifiant d'adresse superflu y est ignoré lors de la construction
+des objets. Le zéro est un numéro ordinaire. Un numéro vide avec un identifiant
+d'adresse décrit une adresse sans numéro, distincte du zéro. Sans cet identifiant,
+il décrit uniquement un toponyme. `cle_interop` n'est pas obligatoire.
+
+Les colonnes d'identifiants peuvent être absentes ou vides : le parser conserve
+cet état pour que le writer choisisse le mode d'intégration pour le fichier entier.
+Le parser ne consulte pas l'historique des communes. Le writer refuse le repli
+lorsqu'une commune a déjà intégré une BAL avec cycle de vie ; il ne publie des
+Ban-ID que pour les objets effectivement enregistrés avec ce cycle de vie.
+
+Ces contrôles ne constituent pas une validation exhaustive du schéma AITF.
+L'intégration par la BAN accepte notamment le zéro et l'absence de numéro pour
+représenter la réalité du terrain, même lorsque les règles de production du
+format sont plus strictes. Les cellules source sont conservées sans fabriquer
+de zéro ni d'identifiant manquant.
 
 Le parser conserve les cellules sous forme de chaînes, notamment coordonnées,
 dates, certification et parcelles. Les indices `__balRowIndex` commencent à zéro.

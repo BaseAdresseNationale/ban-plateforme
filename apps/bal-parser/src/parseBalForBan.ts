@@ -10,21 +10,23 @@ function normalizeBal15Row(row: BalCsvRow, fields: string[], index: number): Bal
     throw new Error(`BAL 1.5 : ${field} invalide à la ligne BAL ${index + 1}`)
   }
   for (const field of ['id_ban_commune', 'id_ban_toponyme']) {
-    if (typeof row[field] !== 'string' || !isUuid(row[field])) fail(field)
+    if (row[field] && (typeof row[field] !== 'string' || !isUuid(row[field]))) fail(field)
   }
   if (typeof row.toponyme !== 'string' || !row.toponyme.trim()) fail('toponyme')
-  const number = Number(row.numero)
+  const rawNumber = typeof row.numero === 'string' ? row.numero.trim() : undefined
+  const number = Number(rawNumber)
   if (
     typeof row.numero !== 'string' ||
-    !/^\d+$/.test(row.numero) ||
+    (rawNumber !== '' && !/^\d+$/.test(rawNumber ?? '')) ||
     !Number.isInteger(number) ||
-    number < 1 ||
+    number < 0 ||
     number > 99_999
   ) {
     fail('numero')
   }
   if (
     number !== 99_999 &&
+    row.id_ban_adresse &&
     (typeof row.id_ban_adresse !== 'string' || !isUuid(row.id_ban_adresse))
   ) {
     fail('id_ban_adresse')
