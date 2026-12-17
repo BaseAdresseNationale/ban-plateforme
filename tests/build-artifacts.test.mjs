@@ -136,7 +136,7 @@ test('actual workspace archives exclude development content and preserve Prisma 
   }
 })
 
-test('an isolated production deployment imports its built Prisma client without source files', async (t) => {
+test('an isolated exporter deployment loads Rascal and its built Prisma client', async (t) => {
   const output = await mkdtemp(path.join(os.tmpdir(), 'ban-artifact-deploy-'))
   t.after(() => rm(output, { recursive: true, force: true }))
   const target = path.join(output, 'exporter')
@@ -151,7 +151,12 @@ test('an isolated production deployment imports its built Prisma client without 
       '--input-type=module',
       '--eval',
       `import assert from 'node:assert/strict';
+
+       import rascal from 'rascal';
+
        import { pool, getPrismaClient, Prisma } from '@ban/prisma-client';
+
+       assert.equal(typeof rascal.BrokerAsPromised.create, 'function');
        assert.equal(pool.totalCount, 0);
        assert.equal(typeof Prisma.sql, 'function');
        const client = getPrismaClient();

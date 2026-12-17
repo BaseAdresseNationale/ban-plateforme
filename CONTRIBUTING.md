@@ -72,10 +72,14 @@ aux sorties utiles. Les sites documentaires générés sont exclus des paquets d
 production, même après une prévisualisation locale. Le package Prisma conserve
 son schéma, ses migrations, sa configuration et son script de bootstrap.
 
+Chaque service déclare les paquets qu’il importe à l’exécution dans ses
+`dependencies`. `pnpm deploy --prod` installe les dépendances du service et de
+ses packages, dans un dossier autonome.
+
 `pnpm test:artifacts` exige un workspace déjà construit. Il vérifie les vrais
 paquets ou dossiers de déploiement, le retrait des anciennes sorties de tests,
-le maintien du contrôle de leurs types et l'import du client Prisma emballé,
-sans connexion à une base ni démarrage d'application.
+le maintien du contrôle de leurs types et l'import de Rascal et du client Prisma
+depuis l'artefact de l'exporter, sans démarrer le service.
 
 ## Travailler sur une app
 
