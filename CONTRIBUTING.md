@@ -1,8 +1,19 @@
-# Conventions et qualité du code
+# Contribuer à BAN-Plateforme
 
 Le monorepo utilise **Biome 2.6.11**, verrouillé dans pnpm, pour le lint, le
 formatage et le tri des imports. TypeScript et les tests restent nécessaires
 pour vérifier les types et les comportements.
+
+## Nommer une branche
+
+Préférer la forme `type/sujet-principal`. Choisir un sujet court et séparer les
+mots par des tirets.
+
+- `fix/chargement-configuration` pour corriger un défaut.
+- `feature/export-par-commune` pour ajouter une fonctionnalité.
+- `docs/installation-locale` pour mettre à jour la documentation.
+
+Omettre le nom de l’outil d’IA utilisé pour créer une branche.
 
 ## Versions et dépendances
 
