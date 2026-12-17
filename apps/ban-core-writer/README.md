@@ -102,7 +102,7 @@ une seule fois, sous verrou de première réception ; ni UUID, ni date métier n
 donne l'ordre. Réutiliser cet identifiant avec un contenu différent est un refus
 avant écriture métier. Le journal ne stocke aucune ligne et ne crée aucun Ban-ID.
 
-Les reçus calculés avec une sérialisation différente requièrent
+Les reçus et manifestes calculés avec une sérialisation différente requièrent
 une transition qualifiée avant reprise ou lecture. Le writer conserve leurs
 empreintes stockées.
 
@@ -159,3 +159,55 @@ Référence : [dead-lettering quorum au moins une fois](https://www.rabbitmq.com
 Les partitions identifiées par un UUID utilisent sa casse canonique PostgreSQL. Un changement
 de casse ou de code communal ne permet donc pas à une reprise ancienne de contourner le rang
 déjà appliqué à cette même commune. Les lignes reçues et leur empreinte restent inchangées.
+
+## Préparation et activation MongoDB
+
+Le module `mongoPublication` fournit un socle de diffusion indépendant des
+représentations lookup. Il ne demande ni contexte administratif, ni identifiant
+legacy, ni enrichissements supplémentaires. Il reçoit uniquement les objets
+courants et le reçu canonique PostgreSQL, dont il réutilise identité, empreinte,
+rang et mode de persistance. Il ne réserve aucun ordre dans MongoDB et ne
+conserve aucune copie de lignes BAL.
+
+Trois nouvelles collections séparent documents projetés immuables, métadonnées
+de version et manifestes : `balPublicationDocuments`, `balPublicationVersions`,
+`balPublicationManifests`. Une version possède des identifiants techniques
+stables. Ces identifiants enveloppent les documents de diffusion ; ils ne sont
+jamais exposés comme Ban-ID. Les dates techniques des objets imbriqués sont
+figées lors de la première préparation ; les dates métier restent inchangées.
+Le repli retire récursivement les identifiants BAN, les références et les clés
+de ciblage des documents, tout en conservant les données internes de travail.
+Les projections et le manifeste MongoDB utilisent le code INSEE sans espaces
+de début ou de fin.
+
+La préparation est rejouable : elle n'altère ni l'ancienne version ni le
+manifeste. Le nombre et l'empreinte complète des documents relus sont contrôlés
+avant de déclarer la version prête. Chaque document est mesuré **avec son
+enveloppe** contre la limite BSON de 16 Mio ; aucune troncature, augmentation
+ou limite arbitraire du nombre de lignes n'est ajoutée. Un dépassement refuse
+la préparation et laisse la publication précédente active.
+
+L'activation remplace conditionnellement le seul manifeste de la commune.
+Un manifeste de rang supérieur interdit une activation ancienne. Un crash
+après la bascule est reconnu au rejeu avant toute nouvelle préparation. Une
+BAL multicommunale bascule commune par commune : un échec peut laisser une
+commune sur sa nouvelle version et l'autre sur l'ancienne, chacune complète.
+Ce socle fonctionne sur MongoDB standalone, sans transaction distribuée.
+Il est disponible comme module technique ; son raccord au worker est distinct.
+
+### Qualification MongoDB isolée
+
+Dans un terminal à la racine, fournir `WRITER_TEST_MONGO_URL` uniquement vers
+un conteneur MongoDB standalone neuf, publié sur `127.0.0.1` avec un port libre
+non standard. Aucun `.env` personnel n'est chargé par le test.
+
+```sh
+# Qualification des versions et des fenêtres de panne
+RUN_BAN_WRITER_MONGO_TESTS=1 pnpm exec vitest run apps/ban-core-writer/tests/mongoPublication.mongo.test.ts
+```
+
+La suite crée automatiquement des bases fictives portant un préfixe aléatoire
+`ban_writer_publication_`, puis ne supprime que celles qu'elle a créées.
+En cas d'arrêt forcé, détruire uniquement le conteneur jetable utilisé pour cet
+essai. Aucun ancien document n'est déclaré complet et aucune migration MongoDB
+ne s'exécute au démarrage.
