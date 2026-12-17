@@ -28,6 +28,14 @@ function run(command, args, { failure = false, ...options } = {}) {
   return result
 }
 
+async function deployProductionPackage(t, project) {
+  const output = await mkdtemp(path.join(os.tmpdir(), 'ban-artifact-deploy-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  const target = path.join(output, 'deploy')
+  run('pnpm', ['deploy', '--filter', project, '--prod', '--legacy', target])
+  return target
+}
+
 function productionEntries(entries) {
   return entries.filter(
     (entry) =>
@@ -137,10 +145,7 @@ test('actual workspace archives exclude development content and preserve Prisma 
 })
 
 test('an isolated exporter deployment loads Rascal and its built Prisma client', async (t) => {
-  const output = await mkdtemp(path.join(os.tmpdir(), 'ban-artifact-deploy-'))
-  t.after(() => rm(output, { recursive: true, force: true }))
-  const target = path.join(output, 'exporter')
-  run('pnpm', ['deploy', '--filter', './apps/ban-core-exporter', '--prod', '--legacy', target])
+  const target = await deployProductionPackage(t, './apps/ban-core-exporter')
   assert.ok((await readFile(path.join(target, 'dist/index.js'), 'utf8')).length)
   await assert.rejects(readFile(path.join(target, 'dist/schema-docs/index.html')), {
     code: 'ENOENT',
@@ -166,5 +171,14 @@ test('an isolated exporter deployment loads Rascal and its built Prisma client',
        await pool.end();`,
     ],
     { cwd: target },
+  )
+})
+
+test('an isolated ban-core-api deployment resolves dotenv for its data routes', async (t) => {
+  const target = await deployProductionPackage(t, './apps/ban-core-api')
+  run(
+    process.execPath,
+    ['--input-type=module', '--eval', 'import.meta.resolve("dotenv/config.js")'],
+    { cwd: path.join(target, 'dist/routes/data') },
   )
 })
