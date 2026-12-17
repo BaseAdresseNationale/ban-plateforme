@@ -24,8 +24,8 @@
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@ban/tools": "workspace:*",
-    "pg-cursor": "^2.22.1",
-    "rascal": "^22.0.0"
+    "pg-cursor": "catalog:",
+    "rascal": "catalog:"
   },
   "devDependencies": {
     "@gouvfr/dsfr": "1.15.4",

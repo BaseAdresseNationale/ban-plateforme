@@ -10,8 +10,8 @@
     "dev": "tsup src --format esm --dts --watch"
   },
   "dependencies": {
-    "dotenv": "^18.0.10",
-    "zod": "^4.6.7"
+    "dotenv": "catalog:",
+    "zod": "catalog:"
   },
   "files": [
     "dist"

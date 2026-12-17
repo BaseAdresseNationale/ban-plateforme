@@ -16,7 +16,7 @@
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@etalab/adresses-util": "^0.8.2",
-    "@nivalis/normadresse": "^3.2.0",
-    "rascal": "^22.0.0"
+    "@nivalis/normadresse": "catalog:",
+    "rascal": "catalog:"
   }
 }

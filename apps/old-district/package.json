@@ -16,6 +16,6 @@
     "@ban-team/gazetteer": "^3.2.0",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^22.0.0"
+    "rascal": "catalog:"
   }
 }

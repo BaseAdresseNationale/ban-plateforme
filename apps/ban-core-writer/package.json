@@ -18,11 +18,11 @@
     "@ban/api": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@ban/tools": "workspace:*",
-    "mongodb": "^7.10.0",
-    "pg": "^8.23.1",
-    "rascal": "^22.0.0"
+    "mongodb": "catalog:",
+    "pg": "catalog:",
+    "rascal": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "catalog:"
   }
 }
