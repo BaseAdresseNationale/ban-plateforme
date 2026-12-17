@@ -121,3 +121,26 @@ describe('BAL object construction', () => {
     }
   })
 })
+
+it('groups case-equivalent UUIDs and keeps every position and parent reference', () => {
+  const ids = {
+    id_ban_commune: '00000000-ABCD-4000-8000-000000000001',
+    id_ban_toponyme: '00000000-ABCD-4000-8000-000000000002',
+    id_ban_adresse: '00000000-ABCD-4000-8000-000000000003',
+  }
+  const first = { ...row, ...ids, id_ban_toponymes_secondaires: ids.id_ban_toponyme }
+  const second = {
+    ...first,
+    ...Object.fromEntries(Object.entries(ids).map(([key, value]) => [key, value.toLowerCase()])),
+    long: '3',
+  }
+  const objects = getBanObjectsFromBalRows([first, second], 'fra')
+  expect(Object.keys(objects.districts)).toEqual([ids.id_ban_commune.toLowerCase()])
+  expect(Object.keys(objects.commonToponyms)).toEqual([ids.id_ban_toponyme.toLowerCase()])
+  expect(Object.keys(objects.addresses)).toEqual([ids.id_ban_adresse.toLowerCase()])
+  const address = Object.values(objects.addresses)[0]
+  expect(address.positions).toHaveLength(2)
+  expect(address.districtID).toBe(ids.id_ban_commune.toLowerCase())
+  expect(address.secondaryCommonToponymIDs).toEqual([ids.id_ban_toponyme.toLowerCase()])
+  expect(first.id_ban_commune).toBe(ids.id_ban_commune)
+})

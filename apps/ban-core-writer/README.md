@@ -50,14 +50,10 @@ les chemins de succès et d'échec, sans connexion à un service réel :
 pnpm --filter @ban/ban-core-writer test
 ```
 
-Une erreur de validation ou de persistance est transmise à Rascal par
-`ackOrNack(error)`, au lieu d’un acquittement sans erreur. La stratégie de reprise
-reste définie dans la configuration du consumer. Le commit PostgreSQL précède
-la publication MongoDB : si cette dernière échoue, l'intégration PostgreSQL reste
-enregistrée et interdit un futur repli. La publication MongoDB conserve le
-remplacement existant sans transaction multi-collections, compatible avec une
-instance autonome. Une panne peut donc laisser une publication partielle jusqu'à
-la reprise ; aucune atomicité entre les deux bases n'est annoncée.
+Le commit PostgreSQL précède la publication MongoDB : une panne de diffusion
+conserve le reçu durable. Les transferts et budgets sont décrits ci-dessous.
+La publication courante reste provisoirement un remplacement sans transaction
+multi-collections ; aucune atomicité entre les deux bases n'est annoncée.
 
 La commande `test:prisma` reste une intégration explicite : elle charge une
 configuration locale et interroge PostgreSQL. Ne pas l’utiliser comme suite
@@ -124,3 +120,42 @@ les contrôles de concurrence et de transfert existants.
 `persistBal` accepte un contexte de progression ; le worker le fournit toujours
 via `withDeposit`. L'appel direct sans contexte est réservé aux vérifications
 isolées de politique métier et n'offre pas de garantie de reprise durable.
+
+## Échecs et réessais applicatifs
+
+Le writer tente le traitement initial, puis planifie au plus trois réessais à
+trente secondes. `retry_count`, la destination et l'échéance sont conservés dans
+le journal, avant transfert. Un nouveau worker ne réinitialise pas ce budget.
+Une livraison après crash n'est pas un nouvel essai planifié : elle peut répéter
+l'étape inachevée, sans consommer arbitrairement un essai supplémentaire. Aucune
+exécution exactement une fois n'est promise.
+
+Les validations BAL, parents absents/inactifs, identifiant réutilisé et régression
+sont définitifs ; ils vont immédiatement en quarantaine. Les erreurs techniques
+inconnues restent temporaires, puis vont en quarantaine après épuisement.
+Les messages invalides sans identité utilisable vont directement en quarantaine.
+Les diagnostics n'incluent ni contenu de BAL ni erreur brute de stockage.
+
+Les nouvelles files `ban.writer.retry.v1` et `ban.writer.quarantine.v1` laissent
+`ban.writer` inchangée. Chaque transfert utilise une publication persistante,
+mandatory et confirmée via la primitive partagée `publishConfirmed`. L'original
+est acquitté seulement après confirmation et absence de retour non routable.
+Si journal ou transfert échoue, l'original reste en charge trente secondes puis
+est explicitement remis en file. Un ancien message retransfère l'essai déjà
+réservé ; il ne remet pas le budget à zéro et ne rejoue pas les enrichisseurs.
+
+La file d'attente est **quorum**, avec TTL trente secondes, dead-letter vers
+l'échange par défaut et la seule file writer, stratégie `at-least-once` et
+overflow `reject-publish`. RabbitMQ 3.10+ avec feature flag `stream_queue` activé
+est requis pour cette garantie de retour ; vérifier les politiques opérateur
+qui peuvent prendre priorité. Une confirmation d'entrée en attente ne suffit
+pas à garantir le retour TTL : la stratégie conserve le message tant que sa
+cible ne l'a pas confirmé. Ne pas remplacer ces paramètres par une file classic
+ni modifier les propriétés d'une file existante. Si l'infrastructure ne supporte
+pas ce contrat, le worker ne doit pas être activé.
+
+Référence : [dead-lettering quorum au moins une fois](https://www.rabbitmq.com/docs/quorum-queues#dead-lettering).
+
+Les partitions identifiées par un UUID utilisent sa casse canonique PostgreSQL. Un changement
+de casse ou de code communal ne permet donc pas à une reprise ancienne de contourner le rang
+déjà appliqué à cette même commune. Les lignes reçues et leur empreinte restent inchangées.

@@ -19,6 +19,22 @@ vi.mock('@ban/config', () => ({
   env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
 }))
 vi.mock('@ban/api', () => ({ pgPool: {} }))
+vi.mock('./consumer.js', () => ({
+  createWriterConsumer:
+    (
+      _pool: unknown,
+      _broker: unknown,
+      process: (content: unknown, progress: unknown) => Promise<void>,
+    ) =>
+    async (content: unknown, _attempt: unknown, ack: (error?: Error) => void) => {
+      try {
+        await process(content, {})
+        ack()
+      } catch (error) {
+        ack(error as Error)
+      }
+    },
+}))
 vi.mock('./deposit.js', () => ({
   parseWriterMessage: (content: unknown) => content,
   withDeposit: async (
@@ -61,14 +77,15 @@ describe('writer message completion', () => {
     mocks.mongo.mockReset().mockResolvedValue(undefined)
   })
   async function listener() {
-    await import('./index.js')
+    const { startWriter } = await import('./index.js')
+    await startWriter()
     const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
     assert.ok(callback)
     return callback
   }
   it('acknowledges only after PostgreSQL and MongoDB publication succeed', async () => {
     const ack = vi.fn()
-    await (await listener())({}, { id: 'synthetic-bal', rows: [] }, ack)
+    await (await listener())({ properties: {} }, { id: 'synthetic-bal', rows: [] }, ack)
     expect(mocks.persist).toHaveBeenCalledOnce()
     expect(mocks.mongo).toHaveBeenCalledOnce()
     expect(mocks.mongo.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
@@ -79,7 +96,7 @@ describe('writer message completion', () => {
     const error = new Error('Synthetic PostgreSQL failure')
     mocks.persist.mockRejectedValueOnce(error)
     const ack = vi.fn()
-    await (await listener())({}, { id: 'synthetic-bal', rows: [] }, ack)
+    await (await listener())({ properties: {} }, { id: 'synthetic-bal', rows: [] }, ack)
     expect(ack).toHaveBeenCalledExactlyOnceWith(error)
     expect(mocks.mongo).not.toHaveBeenCalled()
   })
@@ -87,7 +104,7 @@ describe('writer message completion', () => {
     const error = new Error('Synthetic MongoDB failure')
     mocks.mongo.mockRejectedValueOnce(error)
     const ack = vi.fn()
-    await (await listener())({}, { id: 'synthetic-bal', rows: [] }, ack)
+    await (await listener())({ properties: {} }, { id: 'synthetic-bal', rows: [] }, ack)
     expect(mocks.persist).toHaveBeenCalledOnce()
     expect(ack).toHaveBeenCalledExactlyOnceWith(error)
     expect(mocks.end).toHaveBeenCalledOnce()
