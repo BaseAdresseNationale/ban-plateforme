@@ -286,3 +286,11 @@ ne supprime que celles qu'elle a créées. Les objets PostgreSQL fictifs sont
 conservés pour inspection. Détruire seulement les ressources jetables préparées
 pour cet essai. Les interruptions sont provoquées aux points de stockage ; il
 ne s'agit pas d'une qualification par arrêt forcé du système d'exploitation.
+
+## Évolution de la capacité
+
+Le [plan de réutilisation pour les gros imports](docs/capacity.md) conserve un
+seul jeu JSON de travail, le journal technique PostgreSQL et les projections
+versionnées. Les messages par référence, l'archivage et la comparaison métier
+restent des travaux distincts. Aucune copie de source lookup n'est requise par
+le socle de diffusion.
