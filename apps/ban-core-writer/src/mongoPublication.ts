@@ -68,15 +68,17 @@ export function createMongoPublication(db: Db) {
   const manifests = db.collection<PublicationManifest>(publicationCollections.manifests, options)
   const versions = db.collection<PublicationVersion>(publicationCollections.versions, options)
   const documents = db.collection<PublicationDocument>(publicationCollections.documents, options)
-  const manifest = (partition: string) => manifests.findOne({ _id: partition })
+  const manifest = (partition: string) => manifests.findOne({ _id: partition.trim() })
   const storedDocuments = (version: string) => documents.find({ version }).toArray()
 
   async function prepare(
-    partition: string,
+    codeInsee: string,
     receipt: PublicationReceipt,
     objects: BanObjects,
     withIds: boolean,
   ) {
+    const partition = codeInsee.trim()
+    if (!partition) throw new PermanentWriterError('Code INSEE manquant')
     if (!receipt.postgres_done || receipt.with_ids !== withIds) {
       throw new PermanentWriterError('Décision canonique de persistance manquante')
     }
@@ -224,7 +226,8 @@ export function createMongoPublication(db: Db) {
     throw new Error('Lecture MongoDB interrompue par des publications concurrentes')
   }
 
-  async function cleanup(partition: string) {
+  async function cleanup(codeInsee: string) {
+    const partition = codeInsee.trim()
     const active = await manifest(partition)
     if (!active) return 0
     const candidates = await versions
@@ -262,8 +265,8 @@ export function createMongoPublication(db: Db) {
     cleanup,
     async publish(receipt: PublicationReceipt, objects: BanObjects, withIds: boolean) {
       const partitions = new Set(
-        Object.values(objects.districts).map(
-          (district) => (district.meta.insee as { cog: string }).cog,
+        Object.values(objects.districts).map((district) =>
+          (district.meta.insee as { cog: string }).cog.trim(),
         ),
       )
       for (const partition of partitions) {

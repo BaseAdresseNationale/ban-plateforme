@@ -169,6 +169,49 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
       row.id_ban_adresse,
     )
   })
+  it('persists and publishes one COG while keeping the received message identity', async () => {
+    const { db, row, message, run } = await setup()
+    const input = message('padded-cog')
+    const padded = ` \t${row.commune_insee}\u00a0`
+    input.rows[0] = { ...input.rows[0], commune_insee: padded, long: '2' }
+    input.rows.push({ ...row, long: '3' })
+    await run(input)
+    await run(input)
+    expect(input.rows[0].commune_insee).toBe(padded)
+    expect(
+      (
+        await pool.query("SELECT meta->'insee'->>'cog' AS cog FROM ban.district WHERE id=$1", [
+          row.id_ban_commune,
+        ])
+      ).rows,
+    ).toEqual([{ cog: row.commune_insee }])
+    expect(
+      (
+        await pool.query(
+          `SELECT key FROM ban.writer_partition
+           WHERE rank=(SELECT rank FROM ban.writer_deposit WHERE id=$1) AND key LIKE 'cog:%'`,
+          [input.id],
+        )
+      ).rows,
+    ).toEqual([{ key: `cog:${row.commune_insee}` }])
+    const active = await readMongoPublication(db, row.commune_insee)
+    expect(active.mode).toBe('versioned')
+    expect(await readMongoPublication(db, padded)).toEqual(active)
+    expect(await db.collection(names.manifests).countDocuments()).toBe(1)
+    expect(await db.collection(names.versions).countDocuments()).toBe(1)
+    expect(active.addresses).toHaveLength(1)
+    expect(active.addresses[0].positions).toHaveLength(2)
+    await expect(
+      run({
+        ...input,
+        rows: [{ ...input.rows[0], commune_insee: row.commune_insee }, input.rows[1]],
+      }),
+    ).rejects.toThrow('contenu différent')
+    const fallback = message('padded-fallback', false)
+    fallback.rows[0].commune_insee = padded
+    await expect(run(fallback)).rejects.toThrow('Ban-ID manquent')
+    expect(await readMongoPublication(db, row.commune_insee)).toEqual(active)
+  })
   it('prevents late A from replacing B after A committed PostgreSQL but failed MongoDB', async () => {
     const { db, store, row, message, run } = await setup()
     const a = message('old-A')

@@ -91,6 +91,41 @@ describe.skipIf(!enabled)('standalone MongoDB publication versions', () => {
     expect(await db.collection(names.documents).countDocuments()).toBe(3)
     expect(await db.collection(names.versions).countDocuments()).toBe(1)
   })
+  it('uses one normalized COG for preparation, replay, reading and cleanup', async () => {
+    const { db, store } = await setup()
+    const padded = ' \t96001\u00a0'
+    const withPaddedCog = (number: string) => {
+      const input = objects(number)
+      for (const entities of Object.values(input)) {
+        for (const entity of Object.values(entities)) {
+          const insee = entity.meta.insee as { cog: string }
+          insee.cog = padded
+        }
+      }
+      return input
+    }
+
+    const version = await store.prepare(padded, receipt(1), withPaddedCog('0'), true)
+    expect(version).toMatchObject({ partition: '96001', count: 3 })
+    await store.activate(version)
+    expect(await store.prepare('96001', receipt(1), objects(), true)).toEqual(version)
+    await store.publish(receipt(1), objects(), true)
+    expect(await db.collection(names.versions).countDocuments()).toBe(1)
+
+    const active = await store.readActive(padded)
+    expect(active?.manifest).toEqual(await store.manifest('96001'))
+    expect(active?.addresses[0]).toMatchObject({
+      meta: { insee: { cog: '96001' } },
+      districts: { meta: { insee: { cog: '96001' } } },
+      mainCommonToponym: { meta: { insee: { cog: '96001' } } },
+    })
+
+    await store.publish(receipt(2), withPaddedCog('12'), true)
+    expect(await store.cleanup(padded)).toBe(3)
+    expect(await db.collection(names.manifests).countDocuments()).toBe(1)
+    expect(await db.collection(names.documents).countDocuments({ version: version._id })).toBe(0)
+    expect((await store.readActive('96001'))?.addresses[0].number).toBe('12')
+  })
   it('rejects activation before completion and rejects an older completed version', async () => {
     const { db, store } = await setup()
     const old = await store.prepare('96001', receipt(1), objects(), true)

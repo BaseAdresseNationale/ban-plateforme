@@ -94,6 +94,7 @@ describe('BAL persistence policy', () => {
     expect(query.mock.calls.find(([sql]) => sql.includes('WITH districts'))?.[1]).toEqual([
       ['96001', '96002'],
       [row.id_ban_commune],
+      expect.any(String),
     ])
     expect(query.mock.calls.some(([sql]) => sql.includes('INSERT'))).toBe(false)
     expect(publish).not.toHaveBeenCalled()

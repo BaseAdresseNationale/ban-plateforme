@@ -55,6 +55,12 @@ describe('active publication reader adapter', () => {
     })
     expect(mocks.find).toHaveBeenCalledTimes(3)
   })
+  it('uses the same COG in active and inherited lookups', async () => {
+    expect((await readMongoPublication(db, ' \t96001\u00a0')).mode).toBe('legacy')
+    expect(mocks.active.mock.calls).toEqual([['96001'], ['96001']])
+    expect(mocks.find).toHaveBeenCalledTimes(3)
+    expect(mocks.find).toHaveBeenCalledWith({ 'meta.insee.cog': '96001' })
+  })
   it('does not hide an active-read failure behind inherited data', async () => {
     mocks.active.mockRejectedValueOnce(new Error('Synthetic read failure'))
     await expect(readMongoPublication(db, '96001')).rejects.toThrow('read failure')

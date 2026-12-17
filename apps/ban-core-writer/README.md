@@ -179,6 +179,10 @@ jamais exposés comme Ban-ID. Les dates techniques des objets imbriqués sont
 figées lors de la première préparation ; les dates métier restent inchangées.
 Le repli retire récursivement les identifiants BAN, les références et les clés
 de ciblage des documents, tout en conservant les données internes de travail.
+Les objets, les verrous, le manifeste et les recherches utilisent le code INSEE
+sans espaces de début ou de fin. Le contrôle de repli compare aussi les codes
+historiques sous cette forme lors de la lecture PostgreSQL. Les lignes reçues,
+leur empreinte et les enregistrements historiques restent intacts.
 
 La préparation est rejouable : elle n'altère ni l'ancienne version ni le
 manifeste. Le nombre et l'empreinte complète des documents relus sont contrôlés

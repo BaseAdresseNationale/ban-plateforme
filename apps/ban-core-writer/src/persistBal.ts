@@ -9,6 +9,11 @@ import { getBanObjectsFromBalRows, isToponymWithoutAddress } from './helper.js'
 
 type BanObjects = ReturnType<typeof getBanObjectsFromBalRows>
 
+// Caractères supprimés par String.trim(), pour retrouver les COG historiques à la lecture.
+const cogPadding =
+  ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007' +
+  '\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+
 export class BalLifecycleRegressionError extends PermanentWriterError {
   constructor() {
     super('BAL refusée : des Ban-ID manquent pour une commune déjà intégrée avec cycle de vie')
@@ -174,13 +179,13 @@ export async function persistBal(
              UNION ALL SELECT id, meta, config FROM ban.district_h
            )
            SELECT 1 FROM districts d WHERE
-           (d.meta->'insee'->>'cog' = ANY($1::text[]) OR d.id = ANY($2::uuid[]))
+           (btrim(d.meta->'insee'->>'cog', $3) = ANY($1::text[]) OR d.id = ANY($2::uuid[]))
            AND (d.config->>'balLifecycle' = 'true'
              OR EXISTS (SELECT 1 FROM ban.common_toponym t WHERE t."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.common_toponym_h t WHERE t."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address a WHERE a."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address_h a WHERE a."districtID" = d.id)) LIMIT 1`,
-            [codes, districtIds],
+            [codes, districtIds, cogPadding],
           )
           if (rows.length) throw new BalLifecycleRegressionError()
         }

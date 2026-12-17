@@ -14,16 +14,19 @@ const banReferences = new Set([
   'targetKeys',
 ])
 
-function project(value: unknown, withIds: boolean, storedAt: string): unknown {
+function project(value: unknown, withIds: boolean, storedAt: string, field?: string): unknown {
   if (Array.isArray(value)) return value.map((item) => project(item, withIds, storedAt))
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key]) => withIds || !banReferences.has(key))
-        .map(([key, item]) => [
-          key,
-          key === 'lastRecordDate' ? storedAt : project(item, withIds, storedAt),
-        ]),
+        .map(([key, item]): [string, unknown] => {
+          if (key === 'lastRecordDate') return [key, storedAt]
+          if (field === 'insee' && key === 'cog' && typeof item === 'string') {
+            return [key, item.trim()]
+          }
+          return [key, project(item, withIds, storedAt, key)]
+        }),
     )
   }
   return value

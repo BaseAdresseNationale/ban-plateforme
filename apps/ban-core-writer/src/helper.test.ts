@@ -98,6 +98,21 @@ describe('BAL object construction', () => {
       log.mockRestore()
     }
   })
+  it('groups both COG spellings in one fallback and keeps the original rows', () => {
+    const padded = { ...row, commune_insee: ' \t96001\u00a0' }
+    const objects = getBanObjectsFromBalRows(
+      [padded, { ...row, commune_insee: '96001', long: '3' }],
+      'fra',
+      false,
+    )
+    expect(Object.keys(objects.districts)).toEqual(['no-id-district--96001'])
+    expect(Object.keys(objects.commonToponyms)).toEqual(['no-id-toponym--96001--VOIE_FICTIVE'])
+    expect(Object.keys(objects.addresses)).toEqual(['no-id-address--96001--VOIE_FICTIVE--0'])
+    const [address] = Object.values(objects.addresses)
+    expect(address.positions).toHaveLength(2)
+    expect(address.meta.insee).toMatchObject({ cog: '96001' })
+    expect(padded.commune_insee).toBe(' \t96001\u00a0')
+  })
   it.each([
     { numero: '0', addresses: 1 },
     { numero: '12', addresses: 1 },

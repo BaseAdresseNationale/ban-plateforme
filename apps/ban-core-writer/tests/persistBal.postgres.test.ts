@@ -145,6 +145,24 @@ describe('isolated PostgreSQL BAL rules', () => {
     ).rejects.toBeInstanceOf(BalLifecycleRegressionError)
   })
 
+  it('recognizes a previously integrated commune with a padded stored COG', async () => {
+    const row = fixture()
+    const storedCog = ` \t${row.commune_insee}\u00a0`
+    await pool.query(
+      `INSERT INTO ban.district (id, labels, "updateDate", meta, config)
+       VALUES ($1, '{}', now(), $2, '{"balLifecycle":true}')`,
+      [row.id_ban_commune, { insee: { cog: storedCog } }],
+    )
+    const publish = vi.fn()
+    await expect(run(emptyIds(row), publish)).rejects.toBeInstanceOf(BalLifecycleRegressionError)
+    expect(publish).not.toHaveBeenCalled()
+    const { rows } = await pool.query(
+      "SELECT meta->'insee'->>'cog' AS cog FROM ban.district WHERE id=$1",
+      [row.id_ban_commune],
+    )
+    expect(rows).toEqual([{ cog: storedCog }])
+  })
+
   it('detects an older toponym integration even without the new durable flag', async () => {
     const row = fixture()
     await run({ ...row, numero: '99999' })
