@@ -199,6 +199,54 @@ export function createMongoPublication(db: Db) {
     throw new Error('Publication MongoDB concurrente')
   }
 
+  async function readActive(partition: string) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const active = await manifest(partition)
+      if (!active) return null
+      const entries = await storedDocuments(active.version)
+      if (entries.length === active.count && digestDocuments(entries) === active.digest) {
+        const payloads: Record<MongoKind, Document[]> = {
+          districts: [],
+          commonToponyms: [],
+          addresses: [],
+        }
+        for (const entry of entries) payloads[entry.kind].push(entry.payload)
+        // Résultat matérialisé : aucun curseur ne survit à la vérification.
+        return { manifest: active, ...payloads }
+      }
+      const latest = await manifest(partition)
+      if (latest?.version === active.version) throw new Error('Publication active incohérente')
+      // Un nettoyage a pu interrompre le curseur de l'ancienne version : relire la nouvelle.
+    }
+    throw new Error('Lecture MongoDB interrompue par des publications concurrentes')
+  }
+
+  async function cleanup(partition: string) {
+    const active = await manifest(partition)
+    if (!active) return 0
+    const candidates = await versions
+      .find({ partition, state: { $in: ['prepared', 'deleting', 'deleted'] } })
+      .toArray()
+    let removed = 0
+    for (const candidate of candidates) {
+      if (candidate._id === active.version || BigInt(candidate.rank) >= BigInt(active.rank))
+        continue
+      if (candidate.state !== 'deleted') {
+        const claimed = await versions.updateOne(
+          { _id: candidate._id, state: { $in: ['prepared', 'deleting'] } },
+          { $set: { state: 'deleting' } },
+        )
+        if (claimed.matchedCount !== 1) continue
+      }
+      // Le rang du manifeste ne peut que croître ; ce candidat ne peut plus devenir actif.
+      const result = await documents.deleteMany({ version: candidate._id })
+      removed += result.deletedCount
+      await versions.updateOne({ _id: candidate._id }, { $set: { state: 'deleted' } })
+      // Les tombstones restent balayés : une écriture tardive concurrente sera aussi nettoyée.
+    }
+    return removed
+  }
+
   return {
     async initialize() {
       await documents.createIndex({ version: 1 })
@@ -207,6 +255,8 @@ export function createMongoPublication(db: Db) {
     manifest,
     prepare,
     activate,
+    readActive,
+    cleanup,
     async publish(receipt: PublicationReceipt, objects: BanObjects, withIds: boolean) {
       const partitions = new Set(
         Object.values(objects.districts).map(

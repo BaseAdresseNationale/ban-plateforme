@@ -171,6 +171,80 @@ describe.skipIf(!enabled)('standalone MongoDB publication versions', () => {
     expect(outcomes[1].status).toBe('fulfilled')
     expect((await store.manifest('96001'))?.rank).toBe('3')
   })
+  it('restarts an interrupted old-version read during switch and cleanup', async () => {
+    const { db, store } = await setup()
+    await store.publish(receipt(1), objects(), true)
+    const collection = db.collection(names.documents)
+    const find = collection.find.bind(collection)
+    vi.spyOn(collection, 'find').mockImplementationOnce((...args) => {
+      const cursor = find(...args)
+      const toArray = cursor.toArray.bind(cursor)
+      vi.spyOn(cursor, 'toArray').mockImplementationOnce(async () => {
+        await store.publish(receipt(2), objects('12'), true)
+        await store.cleanup('96001')
+        return toArray()
+      })
+      return cursor
+    })
+    const read = await store.readActive('96001')
+    expect(read?.manifest.rank).toBe('2')
+    expect(read?.addresses).toHaveLength(1)
+    expect(read?.addresses[0].number).toBe('12')
+    expect(read?.commonToponyms).toHaveLength(1)
+    expect(read?.districts).toHaveLength(1)
+  })
+  it('preserves a materialized snapshot, concurrent preparation and active documents during cleanup', async () => {
+    const { db, store } = await setup()
+    await store.publish(receipt(1), objects(), true)
+    const snapshot = await store.readActive('96001')
+    const preparing = {
+      _id: 'synthetic-in-progress',
+      partition: '96001',
+      rank: '1',
+      state: 'preparing',
+    }
+    await db
+      .collection<{ _id: string; partition: string; rank: string; state: string }>(names.versions)
+      .insertOne(preparing)
+    await db
+      .collection(names.documents)
+      .insertOne({ version: preparing._id, payload: { retained: true } })
+    const future = await store.prepare('96001', receipt(3), objects('13'), true)
+    await store.publish(receipt(2), objects('12'), true)
+    await store.cleanup('96001')
+    expect(snapshot?.addresses[0].number).toBe('0')
+    expect((await store.readActive('96001'))?.addresses[0].number).toBe('12')
+    expect(await db.collection(names.documents).countDocuments({ version: preparing._id })).toBe(1)
+    expect(await db.collection(names.documents).countDocuments({ version: future._id })).toBe(3)
+    await store.activate(future)
+    expect((await store.readActive('96001'))?.manifest.rank).toBe('3')
+  })
+  it('retries failed cleanup without affecting the active version and refuses obsolete replay', async () => {
+    const { db, store } = await setup()
+    await store.publish(receipt(1), objects(), true)
+    await store.publish(receipt(2), objects('12'), true)
+    const before = await store.manifest('96001')
+    const collection = db.collection(names.documents)
+    const fault = vi
+      .spyOn(collection, 'deleteMany')
+      .mockRejectedValueOnce(new Error('Synthetic cleanup failure'))
+    await expect(store.cleanup('96001')).rejects.toThrow('cleanup failure')
+    expect(await store.manifest('96001')).toEqual(before)
+    expect((await store.readActive('96001'))?.addresses[0].number).toBe('12')
+    fault.mockRestore()
+    expect(await store.cleanup('96001')).toBe(3)
+    expect(await store.cleanup('96001')).toBe(0)
+    await expect(store.prepare('96001', receipt(1), objects(), true)).rejects.toThrow('obsolète')
+    expect(await db.collection(names.documents).countDocuments()).toBe(3)
+  })
+  it('fails a corrupt active read explicitly instead of returning partial or legacy data', async () => {
+    const { db, store } = await setup()
+    expect(await store.readActive('96001')).toBeNull()
+    await store.publish(receipt(1), objects(), true)
+    const active = await store.manifest('96001')
+    await db.collection(names.documents).deleteOne({ version: active?.version, kind: 'addresses' })
+    await expect(store.readActive('96001')).rejects.toThrow('incohérente')
+  })
   it('refuses projection without the canonical persistence decision', async () => {
     const { db, store } = await setup()
     await expect(
