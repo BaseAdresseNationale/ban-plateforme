@@ -618,7 +618,7 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
 | 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
-| 3. Distribution | `orchestrator` | Ajoute les métadonnées d’orchestration et publie `bal.enrich`. Chaque enrichisseur reçoit le lot via sa propre queue. |
+| 3. Distribution | `orchestrator` | Transmet le dépôt inchangé à `bal.enrich` avec confirmation du routage. Chaque enrichisseur reçoit le lot via sa propre queue. |
 | 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
 | 5. Fusion | `merger` | Rassemble les réponses par identifiant de traitement et index de ligne, puis publie `bal.ready`. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
