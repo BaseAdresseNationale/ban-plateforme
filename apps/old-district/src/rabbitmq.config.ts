@@ -1,5 +1,7 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
+  deadLetterQueueOptions,
   exchangesConfig,
   publishOptions,
   queueOptions,
@@ -7,17 +9,18 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('old-district')
+const deadLetterQueueName = rabbitQueues.deadLetter('old-district')
 
 export const subscriptions = {
   balToOldDistrict: 'balToOldDistrict',
 } as const
 
 export const publications = {
+  deadLetter: 'oldDistrictDeadLetter',
   withOldDistrict: 'withOldDistrict',
 } as const
 
@@ -29,6 +32,10 @@ export const rabbitmqConfig = {
         [exchangeName]: exchangesConfig.pipeline,
       },
       queues: {
+        [deadLetterQueueName]: {
+          assert: true,
+          options: deadLetterQueueOptions,
+        },
         [queueName]: {
           assert: true,
           options: queueOptions,
@@ -48,10 +55,16 @@ export const rabbitmqConfig = {
         },
       },
       publications: {
+        [publications.deadLetter]: {
+          queue: deadLetterQueueName,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
+        },
         [publications.withOldDistrict]: {
           exchange: exchangeName,
           routingKey: routingKeys.balEnrichedOldDistrict,
-          options: publishOptions,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
         },
       },
     },
