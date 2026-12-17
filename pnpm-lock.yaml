@@ -519,6 +519,9 @@ importers:
       '@ban/tools':
         specifier: workspace:*
         version: link:../tools
+      '@prisma/client':
+        specifier: ^7.10.1
+        version: 7.10.1(prisma@7.10.1(@types/node@26.6.12)(@types/react@19.2.7)(react-dom@19.2.1(react@19.2.1))(react@19.2.1)(typescript@5.9.3))(typescript@5.9.3)
       mongodb:
         specifier: ^7.10.0
         version: 7.10.0
