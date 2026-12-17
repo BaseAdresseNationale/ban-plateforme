@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -7,7 +8,6 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const exchangeName = rabbitExchanges.pipeline
@@ -51,7 +51,8 @@ export const rabbitmqConfig = {
         [publications.fanoutEnrichments]: {
           exchange: exchangeName,
           routingKey: routingKeys.balEnrich,
-          options: publishOptions,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
         },
       },
     },
