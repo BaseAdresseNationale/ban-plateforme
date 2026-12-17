@@ -550,6 +550,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
       pg:
         specifier: ^8.23.1
         version: 8.23.1
