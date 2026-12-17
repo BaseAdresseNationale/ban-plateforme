@@ -116,12 +116,17 @@ export async function persistBal(
       throw new InvalidBalError('Numéro BAL invalide : entier de 0 à 99999 attendu')
     }
   }
-  const withIds = message.rows.every(
-    (row) =>
-      row.id_ban_commune &&
-      row.id_ban_toponyme &&
-      (!row.numero?.trim() || isToponymWithoutAddress(row) || row.id_ban_adresse),
-  )
+  if (progress?.deposit.postgres_done && progress.deposit.with_ids === null) {
+    throw new Error('Décision de persistance durable absente')
+  }
+  const withIds = progress?.deposit.postgres_done
+    ? progress.deposit.with_ids === true
+    : message.rows.every(
+        (row) =>
+          row.id_ban_commune &&
+          row.id_ban_toponyme &&
+          (!row.numero?.trim() || isToponymWithoutAddress(row) || row.id_ban_adresse),
+      )
   let objects: BanObjects
   try {
     objects = getBanObjectsFromBalRows(message.rows, 'fra', withIds)
@@ -160,7 +165,7 @@ export async function persistBal(
     }
     await client.query('BEGIN')
     try {
-      if (!progress?.deposit.postgres_done) {
+      if (!progress?.deposit.postgres_done || !withIds) {
         if (withIds) await writePostgres(client, objects)
         else {
           const { rows } = await client.query(
@@ -179,7 +184,7 @@ export async function persistBal(
           )
           if (rows.length) throw new BalLifecycleRegressionError()
         }
-        if (progress) {
+        if (progress && !progress.deposit.postgres_done) {
           for (const key of lockKeys) {
             await client.query(
               'INSERT INTO ban.writer_partition (key, rank) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET rank=EXCLUDED.rank',

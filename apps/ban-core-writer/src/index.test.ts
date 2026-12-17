@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   persist: vi.fn(),
   mongo: vi.fn(),
   end: vi.fn(),
+  cleanup: vi.fn(),
+  connect: vi.fn(),
 }))
 vi.mock('@ban/config', () => ({
   env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
@@ -44,11 +46,19 @@ vi.mock('./deposit.js', () => ({
   ) => run({}),
 }))
 vi.mock('./persistBal.js', () => ({ persistBal: mocks.persist }))
-vi.mock('./publishMongo.js', () => ({ publishMongo: mocks.mongo }))
+vi.mock('./mongoPublication.js', () => ({
+  createMongoPublication: () => ({
+    initialize: async () => {},
+    publish: mocks.mongo,
+    cleanup: mocks.cleanup,
+  }),
+}))
 vi.mock('@ban/tools', () => ({ logger: { info: vi.fn(), log: vi.fn(), error: vi.fn() } }))
 vi.mock('mongodb', () => ({
   MongoClient: class {
-    async connect() {}
+    async connect() {
+      await mocks.connect()
+    }
     db() {
       return { collection: () => ({}) }
     }
@@ -75,6 +85,8 @@ describe('writer message completion', () => {
       await publish({ districts: {}, commonToponyms: {}, addresses: {} }, true)
     })
     mocks.mongo.mockReset().mockResolvedValue(undefined)
+    mocks.cleanup.mockReset().mockResolvedValue(0)
+    mocks.connect.mockReset().mockResolvedValue(undefined)
   })
   async function listener() {
     const { startWriter } = await import('./index.js')
@@ -90,7 +102,7 @@ describe('writer message completion', () => {
     expect(mocks.mongo).toHaveBeenCalledOnce()
     expect(mocks.mongo.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
     expect(ack).toHaveBeenCalledExactlyOnceWith()
-    expect(mocks.end).toHaveBeenCalledOnce()
+    expect(mocks.end).not.toHaveBeenCalled()
   })
   it('reports a PostgreSQL failure without acknowledging success or writing MongoDB', async () => {
     const error = new Error('Synthetic PostgreSQL failure')
@@ -100,13 +112,30 @@ describe('writer message completion', () => {
     expect(ack).toHaveBeenCalledExactlyOnceWith(error)
     expect(mocks.mongo).not.toHaveBeenCalled()
   })
-  it('reports a MongoDB failure after PostgreSQL succeeds and closes the session', async () => {
+  it('reports a MongoDB failure after PostgreSQL succeeds and keeps publication failure visible without opening a session', async () => {
     const error = new Error('Synthetic MongoDB failure')
     mocks.mongo.mockRejectedValueOnce(error)
     const ack = vi.fn()
     await (await listener())({ properties: {} }, { id: 'synthetic-bal', rows: [] }, ack)
     expect(mocks.persist).toHaveBeenCalledOnce()
     expect(ack).toHaveBeenCalledExactlyOnceWith(error)
-    expect(mocks.end).toHaveBeenCalledOnce()
+    expect(mocks.end).not.toHaveBeenCalled()
+  })
+  it('does not connect or subscribe when its module is imported', async () => {
+    await import('./index.js')
+    expect(mocks.connect).not.toHaveBeenCalled()
+    expect(mocks.on).not.toHaveBeenCalled()
+  })
+  it('acknowledges a completed publication even when obsolete-version cleanup fails', async () => {
+    mocks.cleanup.mockRejectedValueOnce(new Error('Synthetic cleanup outage'))
+    const ack = vi.fn()
+    await (await listener())(
+      { properties: {} },
+      { id: 'synthetic-cleanup', rows: [{ commune_insee: '96001' }] },
+      ack,
+    )
+    expect(mocks.mongo).toHaveBeenCalledOnce()
+    expect(mocks.cleanup).toHaveBeenCalledWith('96001')
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
   })
 })

@@ -52,8 +52,8 @@ pnpm --filter @ban/ban-core-writer test
 
 Le commit PostgreSQL précède la publication MongoDB : une panne de diffusion
 conserve le reçu durable. Les transferts et budgets sont décrits ci-dessous.
-La publication courante reste provisoirement un remplacement sans transaction
-multi-collections ; aucune atomicité entre les deux bases n'est annoncée.
+La publication versionnée conserve une version complète par commune ; aucune
+atomicité entre les deux bases n'est annoncée.
 
 La commande `test:prisma` reste une intégration explicite : elle charge une
 configuration locale et interroge PostgreSQL. Ne pas l’utiliser comme suite
@@ -107,7 +107,9 @@ La réussite PostgreSQL et les rangs des partitions concernées sont enregistré
 **dans la transaction des données**, même pour une décision sans IDs (uniquement
 des métadonnées dans ce cas). Le reçu technique ne compte jamais comme intégration
 d'une commune. Après commit, une reprise saute les écritures PostgreSQL et
-reprend MongoDB. Une reprise ancienne est refusée dès qu'un rang supérieur a été
+reprend MongoDB. Le mode enregistré reste celui du fichier ; une reprise en
+repli relit aussi l'historique avant publication et échoue si cette lecture est
+indisponible. Une reprise ancienne est refusée dès qu'un rang supérieur a été
 appliqué à l'une de ses partitions. Les verrous INSEE et identifiants conservent
 les contrôles de concurrence et de transfert existants.
 
@@ -185,7 +187,7 @@ après la bascule est reconnu au rejeu avant toute nouvelle préparation. Une
 BAL multicommunale bascule commune par commune : un échec peut laisser une
 commune sur sa nouvelle version et l'autre sur l'ancienne, chacune complète.
 Ce socle fonctionne sur MongoDB standalone, sans transaction distribuée.
-Il est disponible comme module technique ; son raccord au worker est distinct.
+Le worker courant utilise ce socle après sa décision canonique de persistance.
 
 ### Qualification MongoDB isolée
 
@@ -231,3 +233,56 @@ purge pas les préparations abandonnées et ne touche pas aux anciennes collecti
 Ces données nécessitent une opération de maintenance explicite ; leur présence
 n'autorise ni réparation silencieuse ni déclaration d'achèvement arbitraire.
 Le nettoyage est une maintenance après publication, pas une condition d'ACK.
+
+## Parcours courant et transition des lecteurs
+
+Le worker suit une seule décision canonique : validation BAL, choix global de
+persistance et contrôle d'historique, éventuel commit métier PostgreSQL avec reçu,
+préparation MongoDB, activation, marquage final puis ACK. Aucune projection ne
+consomme indépendamment une BAL prête. Après un commit PostgreSQL suivi d'une
+panne MongoDB, le même reçu reprend seulement la diffusion. Après bascule mais
+avant marquage final, le manifeste actif est reconnu sans nouvelle publication.
+Le nettoyage s'exécute ensuite comme maintenance ; son échec est signalé sans
+annuler une publication déjà complète ni son acquittement.
+
+`readMongoPublication(db, codeInsee)` choisit la publication active et ne diffuse
+pas l'enveloppe des documents versionnés. En l'absence de manifeste, il consulte
+les anciennes collections `districts`, `commonToponyms`, `addresses` par code INSEE
+et retourne explicitement `mode: 'legacy', complete: false`. Il vérifie une seconde
+fois le manifeste après cette lecture, pour donner priorité à une activation
+survenue entre-temps. Aucun ancien jeu n'est réputé complet, réparé ou migré.
+Dès qu'une version complète est active, une erreur de lecture de cette version
+reste une erreur ; elle ne permet pas de revenir aux anciennes données.
+
+Le démarrage ne supprime ni ne copie les anciennes collections. Elles restent
+disponibles pour la lecture héritée et les outils de récupération. Le nettoyage
+versionné ne les vise jamais. Leur retrait nécessite un inventaire et une
+opération distincte, après disparition des consommateurs hérités.
+
+Inventaire des consommateurs du dépôt : le writer était l'unique utilisateur
+courant de ces trois collections ; `@ban/api` conserve des handles dans
+`src/db/mongoCli.ts` et l'outil d'écriture de récupération `writeInMongoDb`, sans
+lecteur courant qui les consomme. L'exporteur lit PostgreSQL. Il n'existe donc
+aucune route de lecture héritée à rediriger dans le socle courant. Le lecteur
+technique ci-dessus est l'adaptateur à employer ; les lecteurs spécialisés et
+l'API publique doivent adopter leur contrat de représentation à leur étage.
+Les entrées HTTP BAL ne sont pas modifiées par ce raccord.
+
+### Qualification conjointe des deux stockages
+
+Dans un terminal à la racine, utiliser une base PostgreSQL neuve
+`ban_writer_publication_tmp`, rôle `bal_test`, marquée par le commentaire
+`BAN isolated writer publication test`, et un MongoDB standalone jetable dédié.
+Appliquer les migrations avec une configuration isolée sans chargement de `.env`. Fournir `PG_URL` et
+`WRITER_TEST_MONGO_URL` en mémoire ; ne charger aucun `.env` personnel.
+
+```sh
+# Qualification du commit PostgreSQL, de la bascule et du marquage final
+RUN_BAN_WRITER_PUBLICATION_TESTS=1 pnpm exec vitest run apps/ban-core-writer/tests/writerPublication.integration.test.ts
+```
+
+La suite crée automatiquement des bases MongoDB fictives `ban_writer_chain_` et
+ne supprime que celles qu'elle a créées. Les objets PostgreSQL fictifs sont
+conservés pour inspection. Détruire seulement les ressources jetables préparées
+pour cet essai. Les interruptions sont provoquées aux points de stockage ; il
+ne s'agit pas d'une qualification par arrêt forcé du système d'exploitation.
