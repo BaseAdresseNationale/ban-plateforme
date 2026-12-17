@@ -73,7 +73,7 @@ describe('BAL upload consumer', () => {
   })
 
   it.each([
-    'toponyme;numero\nVoie fictive;12',
+    'toponyme;numero\nVoie fictive;100000',
     'id_ban_commune;id_ban_toponyme;toponyme;numero\n' +
       '00000000-0000-4000-8000-000000000001;00000000-0000-4000-8000-000000000002;;99999',
   ])('does not publish an invalid BAL 1.5', async (payload) => {
@@ -83,6 +83,24 @@ describe('BAL upload consumer', () => {
     expect(mocks.publish).not.toHaveBeenCalled()
     expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
   })
+
+  it.each(['', '0', '12', '99999'])(
+    'publishes a BAL 1.5 without IDs and preserves number %s for the writer',
+    async (numero) => {
+      const handle = await listener()
+      const ack = vi.fn()
+      await handle(
+        {},
+        { id: 'import-fictif', payload: `toponyme;numero\nVoie fictive;${numero}` },
+        ack,
+      )
+      expect(mocks.publish).toHaveBeenCalledExactlyOnceWith('balParsed', {
+        id: 'import-fictif',
+        rows: [{ __balRowIndex: 0, toponyme: 'Voie fictive', voie_nom: 'Voie fictive', numero }],
+      })
+      expect(ack).toHaveBeenCalledExactlyOnceWith()
+    },
+  )
 
   it('NACKs a publication failure', async () => {
     const handle = await listener()
