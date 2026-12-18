@@ -36,6 +36,7 @@
 - Vérifier destination/identité avant migration, seed ou nettoyage ; nettoyer uniquement les ressources créées pour la tâche. Ne pas modifier services, ports ou volumes existants sans instruction, ni lancer les scripts globaux par défaut.
 - Aucun secret, UUID métier réel, donnée personnelle ou fichier de production dans les fixtures, commits ou livrables ; logs sans identifiants/URI de connexion ni messages complets.
 - Aucune réparation, réaffectation ou réactivation silencieuse de données historiques.
+- Déclarer toute nouvelle variable de configuration d’exécution dans `.env.example`, avec une valeur fictive ou neutre et, si nécessaire, son unité et sa valeur par défaut. Documenter les variables réservées aux tests dans la recette du composant.
 - OpenAPI : contrats HTTP ; README : rôle/configuration/procédures ; modèles de configuration sans secrets. Ne pas dupliquer dans les consignes locales.
 - Pérennité : dans les documents, commentaires et messages durables,
   décrire le fonctionnement et ses raisons sans dépendre de noms ou
