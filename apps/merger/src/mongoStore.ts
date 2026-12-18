@@ -38,9 +38,24 @@ interface Deposit {
   contributions: Partial<Record<Enricher, StoredContribution>>
   lease?: { token: ObjectId; until: Date }
   cleaned?: boolean
+  bodyCleanupAt?: Date
+  bodyCleanupRetryAt?: Date
 }
 
 const publicationLeaseSeconds = 30
+const cleanupBatchSize = 25
+const cleanupBacklogLimit = 100
+export const bodyCleanupIntervalSeconds = 300
+
+const afterSeconds = (amount: number) => ({
+  $dateAdd: { startDate: '$$NOW', unit: 'second', amount },
+})
+
+const dueCleanup = {
+  status: 'published' as const,
+  cleaned: false,
+  $expr: { $lte: ['$bodyCleanupAt', '$$NOW'] },
+}
 
 function* serializeContribution(contribution: Contribution) {
   yield `{"id":${JSON.stringify(contribution.id)},`
@@ -63,7 +78,7 @@ function duplicateKey(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
 }
 
-export function createMongoMergerStore(db: Db): MergerStore {
+export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
   const writeConcern = { w: 'majority' as const, j: true }
   const deposits = db.collection<Deposit>(mergerCollections.deposits, {
     writeConcern,
@@ -89,8 +104,36 @@ export function createMongoMergerStore(db: Db): MergerStore {
     }
   }
 
-  async function cleanPublished(deposit: Deposit) {
-    if (deposit.cleaned) return
+  async function scheduleLegacyCleanup(id?: string) {
+    // Les anciens reçus publiés non nettoyés n'ont ni échéance ni indicateur.
+    return deposits.findOneAndUpdate(
+      {
+        ...(id === undefined ? {} : { _id: id }),
+        status: 'published',
+        cleaned: { $exists: false },
+        bodyCleanupAt: { $exists: false },
+      },
+      [{ $set: { cleaned: false, bodyCleanupAt: afterSeconds(bodyRetentionSeconds) } }],
+      { projection: { _id: 1 } },
+    )
+  }
+
+  async function cleanNextPublished(id?: string): Promise<'empty' | 'cleaned' | 'failed'> {
+    // La réservation limite la concurrence et fixe le délai avant un nouvel essai.
+    const deposit = await deposits.findOneAndUpdate(
+      {
+        ...(id === undefined ? {} : { _id: id }),
+        ...dueCleanup,
+        bodyCleanupAt: id === undefined ? { $lte: new Date() } : { $exists: true },
+        $or: [
+          { bodyCleanupRetryAt: { $exists: false } },
+          { $expr: { $lte: ['$bodyCleanupRetryAt', '$$NOW'] } },
+        ],
+      },
+      [{ $set: { bodyCleanupRetryAt: afterSeconds(bodyCleanupIntervalSeconds) } }],
+      { sort: { bodyCleanupAt: 1, _id: 1 } },
+    )
+    if (!deposit) return 'empty'
     try {
       const contributions = completeContributions(deposit)
       for (const enricher of expectedEnrichers) {
@@ -98,11 +141,22 @@ export function createMongoMergerStore(db: Db): MergerStore {
       }
       await deposits.updateOne(
         { _id: deposit._id, status: 'published' },
-        { $set: { cleaned: true } },
+        { $set: { cleaned: true }, $unset: { bodyCleanupAt: '', bodyCleanupRetryAt: '' } },
       )
+      return 'cleaned'
     } catch {
-      console.error('[merger] Nettoyage des contributions différé')
+      return 'failed'
     }
+  }
+
+  async function cleanPublished(id: string) {
+    try {
+      await scheduleLegacyCleanup(id)
+      if ((await cleanNextPublished(id)) !== 'failed') return
+    } catch {
+      // Le reçu publié reste utilisable même si la maintenance échoue.
+    }
+    console.error('[merger] Nettoyage des contributions différé')
   }
 
   async function loadDeposit(id: string): Promise<WithId<Deposit>> {
@@ -131,15 +185,10 @@ export function createMongoMergerStore(db: Db): MergerStore {
   }
 
   function lease(token: ObjectId) {
-    return {
-      token,
-      until: {
-        $dateAdd: { startDate: '$$NOW', unit: 'second', amount: publicationLeaseSeconds },
-      },
-    }
+    return { token, until: afterSeconds(publicationLeaseSeconds) }
   }
 
-  return {
+  const store: MergerStore = {
     async receive(enricher, contribution) {
       const { id } = contribution
       const sourceDigest = contributionDigest(contribution, true)
@@ -159,7 +208,7 @@ export function createMongoMergerStore(db: Db): MergerStore {
       }
       if (previous.contributions[enricher]) {
         const result = state(previous, enricher, digest)
-        if (result.status === 'published') await cleanPublished(previous)
+        if (result.status === 'published' && !previous.cleaned) await cleanPublished(id)
         return result
       }
 
@@ -189,7 +238,7 @@ export function createMongoMergerStore(db: Db): MergerStore {
       }
       const deposit = await loadDeposit(id)
       const result = state(deposit, enricher, digest)
-      if (result.status === 'published') await cleanPublished(deposit)
+      if (result.status === 'published' && !deposit.cleaned) await cleanPublished(id)
       return result
     },
 
@@ -211,7 +260,7 @@ export function createMongoMergerStore(db: Db): MergerStore {
       if (!claim) {
         const previous = await loadDeposit(id)
         if (previous.status === 'published') {
-          await cleanPublished(previous)
+          if (!previous.cleaned) await cleanPublished(id)
           return
         }
         // Une livraison en attente du bail doit survivre à l'arrêt de son détenteur.
@@ -244,16 +293,56 @@ export function createMongoMergerStore(db: Db): MergerStore {
           throw new Error('Stored enrichment contributions are unavailable')
         }
         await publish(contributions, renew)
-        const result = await deposits.updateOne(owned, {
-          $set: { status: 'published' },
-          $unset: { lease: '' },
-        })
+        const result = await deposits.updateOne(owned, [
+          {
+            $set: {
+              status: 'published',
+              cleaned: false,
+              bodyCleanupAt: afterSeconds(bodyRetentionSeconds),
+            },
+          },
+          { $unset: 'lease' },
+        ])
         if (result.matchedCount !== 1) throw new Error('Merger finalization lease was lost')
       } finally {
         clearInterval(heartbeat)
         await deposits.updateOne(owned, { $unset: { lease: '' } })
       }
-      await cleanPublished(claim)
+      await cleanPublished(id)
+    },
+  }
+
+  return {
+    ...store,
+    async initializeCleanup() {
+      await deposits.createIndex({ status: 1, cleaned: 1, bodyCleanupAt: 1, _id: 1 })
+    },
+    async cleanPublishedBatch() {
+      for (let count = 0; count < cleanupBatchSize; count++) {
+        if (!(await scheduleLegacyCleanup())) break
+      }
+
+      const result = { cleaned: 0, failed: 0 }
+      for (let count = 0; count < cleanupBatchSize; count++) {
+        const status = await cleanNextPublished()
+        if (status === 'empty') break
+        result[status]++
+      }
+      const backlog = await deposits
+        .find(
+          { ...dueCleanup, bodyCleanupAt: { $lte: new Date() } },
+          { projection: { _id: 0, bodyCleanupAt: 1 } },
+        )
+        .sort({ bodyCleanupAt: 1, _id: 1 })
+        .limit(cleanupBacklogLimit + 1)
+        .toArray()
+      const oldest = backlog[0]?.bodyCleanupAt
+      return {
+        ...result,
+        overdue: Math.min(backlog.length, cleanupBacklogLimit),
+        overdueCountCapped: backlog.length > cleanupBacklogLimit,
+        oldestOverdueSeconds: oldest ? Math.max(0, Math.floor((Date.now() - +oldest) / 1_000)) : 0,
+      }
     },
   }
 }
