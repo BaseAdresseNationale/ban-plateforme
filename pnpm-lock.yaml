@@ -517,7 +517,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/rabbitmq
       mongodb:
-        specifier: ^7.10.0
+        specifier: 'catalog:'
         version: 7.10.0
       rascal:
         specifier: 'catalog:'
