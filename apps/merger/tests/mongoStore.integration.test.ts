@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import { type Db, MongoClient, ObjectId } from 'mongodb'
+import { type Db, GridFSBucket, MongoClient, ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { expectedEnrichers, fuseContributions, parseContribution } from '../src/contribution.js'
@@ -29,6 +29,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     db = client.db(name)
     first = createMongoMergerStore(db)
     second = createMongoMergerStore(peer.db(name))
+    await first.initializeCleanup()
   })
 
   afterAll(async () => {
@@ -176,5 +177,114 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
         files_id: fileId,
       }),
     ).toBe(0)
+  })
+
+  it('retains the published bodies until due, then removes only the bodies linked to the receipt', async () => {
+    const pending = contribution('keep-pending')
+    await first.receive('beautifier', pending)
+    const value = await complete('retained-publication')
+    const store = createMongoMergerStore(db, 3_600)
+    await store.finalize(value.id, vi.fn())
+    const receipts = db.collection(mergerCollections.deposits)
+    const retained = await receipts.findOne({ _id: value.id })
+    const pendingReceipt = await receipts.findOne({ _id: pending.id })
+    const fileIds = expectedEnrichers.map((name) => retained?.contributions[name].fileId)
+    const pendingFile = pendingReceipt?.contributions.beautifier.fileId
+    const files = db.collection(`${mergerCollections.bucket}.files`)
+    const chunks = db.collection(`${mergerCollections.bucket}.chunks`)
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(3)
+
+    expect(await first.receive('beautifier', value)).toEqual({ status: 'published' })
+    expect(await second.cleanPublishedBatch()).toMatchObject({ cleaned: 0, failed: 0, overdue: 0 })
+    expect(await receipts.findOne({ _id: value.id })).toEqual(retained)
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(3)
+
+    await receipts.updateOne({ _id: value.id }, { $set: { bodyCleanupAt: new Date(0) } })
+    expect(await second.cleanPublishedBatch()).toMatchObject({ cleaned: 1, failed: 0, overdue: 0 })
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(0)
+    expect(await chunks.countDocuments({ files_id: { $in: fileIds } })).toBe(0)
+    expect(await files.countDocuments({ _id: pendingFile })).toBe(1)
+    expect(await receipts.findOne({ _id: pending.id })).toEqual(pendingReceipt)
+    expect(await receipts.findOne({ _id: value.id })).toMatchObject({
+      status: 'published',
+      cleaned: true,
+      sourceDigest: retained?.sourceDigest,
+      contributions: retained?.contributions,
+    })
+  })
+
+  it('resumes a partial cleanup after reservation expiry without redelivery', async () => {
+    const value = await complete('sweep-partial')
+    const store = createMongoMergerStore(db, 3_600)
+    await store.finalize(value.id, vi.fn())
+    const receipts = db.collection(mergerCollections.deposits)
+    const retained = await receipts.findOne({ _id: value.id })
+    const fileIds = expectedEnrichers.map((name) => retained?.contributions[name].fileId)
+    const files = db.collection(`${mergerCollections.bucket}.files`)
+    const chunks = db.collection(`${mergerCollections.bucket}.chunks`)
+    await receipts.updateOne({ _id: value.id }, { $set: { bodyCleanupAt: new Date(0) } })
+    const remove = GridFSBucket.prototype.delete
+    const fault = vi.spyOn(GridFSBucket.prototype, 'delete').mockImplementation(function (
+      this: GridFSBucket,
+      fileId,
+    ) {
+      if (fileId.equals(fileIds[1])) return Promise.reject(new Error('Fictive deletion failure'))
+      return remove.call(this, fileId)
+    })
+    try {
+      expect(await first.cleanPublishedBatch()).toMatchObject({
+        cleaned: 0,
+        failed: 1,
+        overdue: 1,
+        oldestOverdueSeconds: expect.any(Number),
+      })
+      expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(2)
+      expect(await second.cleanPublishedBatch()).toMatchObject({
+        cleaned: 0,
+        failed: 0,
+        overdue: 1,
+      })
+    } finally {
+      fault.mockRestore()
+    }
+
+    await receipts.updateOne({ _id: value.id }, { $set: { bodyCleanupRetryAt: new Date(0) } })
+    expect(await second.cleanPublishedBatch()).toMatchObject({ cleaned: 1, failed: 0, overdue: 0 })
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(0)
+    expect(await chunks.countDocuments({ files_id: { $in: fileIds } })).toBe(0)
+  })
+
+  it('lets two sweepers reserve a published receipt only once', async () => {
+    const value = await complete('sweep-concurrent')
+    await createMongoMergerStore(db, 3_600).finalize(value.id, vi.fn())
+    const receipts = db.collection(mergerCollections.deposits)
+    await receipts.updateOne({ _id: value.id }, { $set: { bodyCleanupAt: new Date(0) } })
+    const remove = vi.spyOn(GridFSBucket.prototype, 'delete')
+    try {
+      const results = await Promise.all([first.cleanPublishedBatch(), second.cleanPublishedBatch()])
+      expect(results.map(({ cleaned }) => cleaned).sort()).toEqual([0, 1])
+      expect(results.map(({ failed }) => failed)).toEqual([0, 0])
+      expect(remove).toHaveBeenCalledTimes(3)
+      expect(await receipts.findOne({ _id: value.id })).toMatchObject({ cleaned: true })
+    } finally {
+      remove.mockRestore()
+    }
+  })
+
+  it('starts the full retention delay when discovering a published legacy receipt without a date', async () => {
+    const value = await complete('sweep-legacy')
+    const store = createMongoMergerStore(db, 3_600)
+    await store.finalize(value.id, vi.fn())
+    const receipts = db.collection(mergerCollections.deposits)
+    await receipts.updateOne({ _id: value.id }, { $unset: { cleaned: '', bodyCleanupAt: '' } })
+    expect(await store.cleanPublishedBatch()).toMatchObject({ cleaned: 0, failed: 0, overdue: 0 })
+    const scheduled = await receipts.findOne({ _id: value.id })
+    expect(scheduled).toMatchObject({
+      cleaned: false,
+      bodyCleanupAt: expect.any(Date),
+    })
+    expect(scheduled?.bodyCleanupAt.getTime()).toBeGreaterThan(Date.now())
+    expect(await store.cleanPublishedBatch()).toMatchObject({ cleaned: 0, failed: 0, overdue: 0 })
+    expect(await receipts.findOne({ _id: value.id })).toEqual(scheduled)
   })
 })

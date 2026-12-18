@@ -36,12 +36,31 @@ publication. Les paramètres RabbitMQ suivent la
 
 Après la publication confirmée, les corps rattachés au reçu sont supprimés.
 Le reçu publié et les empreintes sont conservés pour identifier les doublons.
-Une livraison ultérieure rejoue un nettoyage différé. Les contributions en
-attente restent disponibles jusqu'à leur complétion ou une intervention
-d'exploitation. Une interruption pendant un transfert GridFS peut laisser des
-fragments sans reçu. Leur inspection et leur retrait relèvent d'une opération
-explicite sur le bucket du merger. Le statut des dépôts en attente est lisible
-dans `balMergerDeposits` via le champ `status` et les clés de `contributions`.
+`MERGER_BODY_RETENTION_SECONDS` vaut `0` par défaut, ce qui rend les corps
+éligibles immédiatement. Une valeur entière positive conserve les corps après
+l'inscription de la publication, pendant la durée indiquée en secondes. Le
+délai des reçus déjà planifiés reste celui enregistré. Pour un ancien reçu
+publié sans échéance et dont le nettoyage reste à faire, le délai part de sa
+première prise en charge. Configurer la même valeur sur les instances qui
+partagent la base. Mettre à jour toutes ces instances avant d'activer une
+durée positive.
+
+Le merger balaie les reçus publiés au démarrage puis cinq minutes après chaque
+passage. Un passage prend au plus 25 reçus à nettoyer. Le compte MongoDB doit
+autoriser la création de l'index de recherche au démarrage et le nettoyage du
+bucket. Une réservation par reçu coordonne les instances. Après un échec ou un
+arrêt, l'échéance initiale est conservée et le nettoyage peut reprendre après
+cinq minutes, y compris si une redélivrance concordante arrive à ce moment.
+Les logs agrègent les suppressions réussies et échouées, le nombre de reçus
+planifiés en retard (comptage plafonné à 100) et l'âge du plus ancien retard.
+Les corps et les identifiants de dépôt sont absents de ces diagnostics.
+
+Les contributions en attente restent disponibles jusqu'à leur complétion ou une
+intervention d'exploitation. Une interruption pendant un transfert GridFS peut
+laisser des fragments sans reçu. Leur inspection et leur retrait relèvent d'une
+opération explicite sur le bucket du merger. Le statut des dépôts en attente
+est lisible dans `balMergerDeposits` via le champ `status` et les clés de
+`contributions`.
 
 Les versions du merger qui publient encore des résultats partiels doivent
 être arrêtées avant d'introduire la version complète sur la même file.
