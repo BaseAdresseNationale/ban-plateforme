@@ -15,8 +15,7 @@ pnpm --filter @ban/prisma-client test
 Les unités n'ouvrent aucun service. Les packages workspace utilisés doivent être
 construits. Le client Prisma doit être généré localement au préalable ; sa génération
 n'autorise pas une migration. Ne pas copier un `.env` personnel.
-L'installation figée doit conserver `normadresse` 3.2.0 pour les deux consommateurs ;
-utiliser `--ignore-scripts` (et `npm_config_ignore_scripts=true` si une commande installe).
+L'installation figée vérifie la version commune de `normadresse` utilisée par les deux services.
 
 Les intégrations sont ignorées par défaut. Avec Docker local et les images **déjà
 présentes** `postgis/postgis:17-3.4` et `rabbitmq:3.13-management` :
@@ -35,7 +34,7 @@ supprimer ; ne jamais lancer un nettoyage Docker général.
 
 `registry.postgres.test.ts` qualifie concurrence, collisions, rejeu, ambiguïtés,
 renommages et transferts. `service.integration.test.ts` est transversal : même
-consommateur que le bootstrap, registre et Rascal 20 réels ; confirmations, publication
+consommateur que le bootstrap, registre et Rascal 22 réels ; confirmations, publication
 non routable, reprise ciblée et quarantaine. Seul son délai retry est réduit à 100 ms.
 
 Le test transversal writer → schémas reste hors des `rootDir` applicatifs. Lui et les
