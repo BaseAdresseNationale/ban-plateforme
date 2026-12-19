@@ -3,18 +3,25 @@ import { pathToFileURL } from 'node:url'
 
 import { createReportApp } from './app.js'
 import { reportConfiguration } from './config.js'
+import { enqueueDeliveries } from './deliveries.js'
+import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
 import { createReportReader } from './reads.js'
 import { createEventRepository } from './repository.js'
+import { createSubscriptionStore } from './subscriptions.js'
 
 export async function startReportServer(environment = process.env) {
   const config = reportConfiguration(environment)
   if (environment !== process.env) throw new Error('Use an explicitly configured process')
+  const destination = createDestinationPolicy(
+    await loadDestinationExceptions(environment.BAN_REPORT_WEBHOOK_EXCEPTIONS_FILE),
+  )
   const database = (await import('@ban/prisma-client')).pool
   try {
     const app = createReportApp(
-      createEventRepository(database),
+      createEventRepository(database, { enqueue: enqueueDeliveries }),
       config.token,
       createReportReader(database),
+      { subscriptions: createSubscriptionStore(database, destination) },
     )
     const server = await new Promise<ReturnType<typeof app.listen>>((resolveServer, reject) => {
       const listening = app.listen(config.port, config.host, () => resolveServer(listening))

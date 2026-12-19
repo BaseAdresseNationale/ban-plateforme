@@ -12,6 +12,10 @@ paths:
     $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1warnings-summary
   /api/alerts/revisions:
     $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1revisions
+  /api/alerts/subscribers:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscribers
+  /api/alerts/subscription/{id}:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscription~1{id}
   /ping:
     $ref: "./src/routes/health/openapi.yaml#/paths/~1ping"
   /health:

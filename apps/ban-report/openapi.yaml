@@ -1,6 +1,7 @@
 openapi: 3.1.0
 info:
   title: BAN Report — interface interne
+  description: Les abonnements exigent le jeton interne ET x-ban-account-id/x-ban-account-role reconstruits par la façade authentifiée. Les jetons publics ne sont jamais acceptés ici.
   version: 1.0.0
 security:
   - internalToken: []
@@ -11,6 +12,91 @@ paths:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1errors-summary
   /internal/alerts/warnings-summary:
     $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1warnings-summary
+  /internal/alerts/subscribers:
+    parameters:
+      - {
+          name: x-ban-account-id,
+          in: header,
+          required: true,
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" },
+          description: Compte vérifié par la façade authentifiée,
+        }
+      - {
+          name: x-ban-account-role,
+          in: header,
+          required: true,
+          schema: { type: string, enum: [user, admin] },
+          description: Rôle reconstruit par la façade,
+        }
+    post:
+      summary: Créer un abonnement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscribers/post/requestBody/content/application~1json/schema
+      responses:
+        "201": { description: Enveloppe publique historique }
+        "401": { description: Jeton interne ou contexte de compte invalide }
+        "400": { description: Données invalides }
+        "403": { description: Propriétaire interdit }
+        "500": { description: Service indisponible }
+    get:
+      summary: Lister les abonnements autorisés
+      responses:
+        "200": { description: Enveloppe publique historique }
+        "401": { description: Jeton interne ou contexte de compte invalide }
+        "400": { description: Données invalides }
+        "403": { description: Propriétaire interdit }
+        "500": { description: Service indisponible }
+  /internal/alerts/subscription/{id}:
+    parameters:
+      - {
+          name: x-ban-account-id,
+          in: header,
+          required: true,
+          schema: { type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$" },
+          description: Compte vérifié par la façade authentifiée,
+        }
+      - {
+          name: x-ban-account-role,
+          in: header,
+          required: true,
+          schema: { type: string, enum: [user, admin] },
+          description: Rôle reconstruit par la façade,
+        }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consulter un abonnement autorisé
+      responses:
+        "200": { description: Enveloppe publique historique }
+        "400": { description: UUID ou corps invalide }
+        "401": { description: Jeton interne ou contexte de compte invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+        "500": { description: Service indisponible }
+    patch:
+      summary: Modifier un abonnement autorisé
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../ban-core-api/src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1subscription~1{id}/patch/requestBody/content/application~1json/schema
+      responses:
+        "200": { description: Enveloppe publique historique }
+        "400": { description: UUID ou corps invalide }
+        "401": { description: Jeton interne ou contexte de compte invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+        "500": { description: Service indisponible }
+    delete:
+      summary: Supprimer un abonnement autorisé
+      responses:
+        "200": { description: Enveloppe publique historique }
+        "400": { description: UUID ou corps invalide }
+        "401": { description: Jeton interne ou contexte de compte invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+        "500": { description: Service indisponible }
   /internal/events:
     post:
       summary: Enregistrer un événement structuré
