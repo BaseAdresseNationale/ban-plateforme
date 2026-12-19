@@ -15,8 +15,7 @@ pnpm --filter @ban/prisma-client test
 Les unités n'ouvrent aucun service. Les packages workspace utilisés doivent être
 construits. Le client Prisma doit être généré localement au préalable ; sa génération
 n'autorise pas une migration. Ne pas copier un `.env` personnel.
-L'installation figée doit conserver `normadresse` 3.2.0 pour les deux consommateurs ;
-utiliser `--ignore-scripts` (et `npm_config_ignore_scripts=true` si une commande installe).
+L'installation figée vérifie la version commune de `normadresse` utilisée par les deux services.
 
 Les intégrations sont ignorées par défaut. Avec Docker local et les images **déjà
 présentes** `postgis/postgis:17-3.4` et `rabbitmq:3.13-management` :
@@ -34,7 +33,7 @@ interruption brutale exige de vérifier les ressources de son lancement avant de
 supprimer ; ne jamais lancer un nettoyage Docker général.
 
 `registry.postgres.test.ts` qualifie concurrence, collisions, rejeu, ambiguïtés,
-renommages et transferts.
+renommages, transferts et rollback quand une clé calculée dépasse la limite.
 `service.integration.test.ts` utilise le consommateur réel et vérifie les
 confirmations, la quarantaine et le retour différé. Pour le cas d'indisponibilité,
 la file de destination est absente pendant l'expiration puis créée. Le test
@@ -53,11 +52,12 @@ pnpm exec vitest run tests/contracts/target-key-writer.contract.test.ts
 pnpm --filter @ban/ban-core-exporter test
 ```
 
-Ces commandes ne démarrent aucun service ni worker. Le contrat vérifie que les champs
-produits passent les vrais validateurs sans perte ; les tests export vérifient que
-ciblage/sélection privés ne fuient pas et ne produisent pas de faux DIFF. Mongo et la
-chaîne complète parser/merger/writer ne sont pas démarrés par ces tests.
-
+Ces commandes ne démarrent aucun service ni worker. Le contrat fait passer une BAL 1.4 et une BAL 1.5 synthétiques par le
+parseur, l'enrichissement, la fusion et la projection du writer. Il vérifie
+la conservation des clés et positions et l'absence d'adresse pour `99999`.
+Les tests export vérifient que ciblage et sélection restent privés et ne créent
+pas de faux DIFF. Le contrat appelle les fonctions métier directement, sans broker,
+PostgreSQL ni MongoDB.
 
 ## Identifiants legacy dépréciés
 
@@ -65,9 +65,10 @@ Les tests homonymes `legacy-deprecated.test.ts` vérifient collisions successive
 rejeu, positions multiples, objets UUID distincts, toponymes sans adresse et bornes
 d'échec. `bal-identities.test.ts` vérifie la règle existante désormais consommée par
 le writer et target-key, dont `99999` et le numéro `0`.
-Le contrat transversal existant est étendu pour suivre la sortie réelle de target-key
-jusqu'au regroupement du writer et aux validateurs réellement utilisés, sans appeler
-leurs fonctions recovery. Le test FULL/DIFF existant vérifie l'absence de fuite de
+Le contrat transversal suit les identifiants de `target-key` à travers le `merger`,
+le regroupement du writer et les validateurs de persistance. Une ligne finale `99999`
+doit conserver l’identifiant du toponyme partagé avec les adresses précédentes.
+Le test FULL/DIFF existant vérifie l'absence de fuite de
 `legacyDeprecatedId` et l'absence de faux événement DIFF.
 
 Dans un terminal à la racine, après génération/compilation décrites ci-dessus et avec
