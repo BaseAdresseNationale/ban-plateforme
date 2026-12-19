@@ -9,7 +9,7 @@ interface Layer {
   route?: { path: string; stack: { handle: RequestHandler }[] }
 }
 const handler = (app: ReturnType<typeof createReportApp>, path: string) => {
-  const layers = (app as unknown as { _router: { stack: Layer[] } })._router.stack
+  const layers = (app.router as { stack: Layer[] }).stack
   const route = layers.find((layer) => layer.route?.path === path)?.route
   if (!route) throw new Error('Route missing')
   return route.stack.at(-1)?.handle as RequestHandler
