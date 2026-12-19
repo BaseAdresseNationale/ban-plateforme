@@ -22,14 +22,14 @@ elles ne se distinguent pas des propriétés absentes.
 
 Les tests réels passent exclusivement par Prisma (`resolve`/`deploy`) et couvrent :
 
-- une base vide, avec les quatorze fichiers de migration ;
+- une base vide, avec les quinze fichiers de migration ;
 - une structure déjà présente avec des données synthétiques et un index manquant,
-  puis reconnaissance de la baseline et application des treize autres migrations ;
+  puis reconnaissance de la baseline et application des quatorze autres migrations ;
 - une base ayant réellement appliqué les dix fichiers historiques via Prisma,
-  avec les auxiliaires anciennement installés à part, puis application des trois
-  ajouts et du cache DIFF : anciennes lignes du registre et données intactes ;
-- une base ayant déjà appliqué les treize migrations : seul le cache DIFF est
-  installé, sans modifier les treize entrées existantes ni les données ;
+  avec les auxiliaires anciennement installés à part, puis application des ajouts,
+  du cache DIFF et du numéro nullable : anciennes lignes du registre et données intactes ;
+- une base ayant déjà appliqué les treize migrations : le cache DIFF et le numéro
+  nullable sont installés, sans modifier les treize entrées existantes ni les données ;
 - les 17 fonctions et les indexes de référence, le registre et ses empreintes,
   les enveloppes FULL/DIFF, les sélections vides et la conservation des objets existants ;
 - une deuxième commande `deploy` sans changement de l’état installé.

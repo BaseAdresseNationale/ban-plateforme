@@ -7,15 +7,16 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run"
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@etalab/adresses-util": "^0.8.2",
-    "@nivalis/normadresse": "3.2.0",
-    "rascal": "^20.1.1"
+    "@nivalis/normadresse": "catalog:",
+    "rascal": "catalog:"
   }
 }

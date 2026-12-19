@@ -9,9 +9,12 @@ export interface PublishBroker {
   ): Promise<EventEmitter & { abort(): void }>
 }
 
+/** Compatibilité des consommateurs administratifs et postaux. */
+export type ConfirmedPublishBroker = PublishBroker
+
 export class PublicationFailed extends Error {
   constructor() {
-    super('Target-key publication was not confirmed and routed')
+    super('Publication was not confirmed and routed')
     this.name = 'PublicationFailed'
   }
 }

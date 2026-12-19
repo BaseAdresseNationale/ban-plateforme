@@ -1,4 +1,4 @@
-import { beautify } from '@etalab/adresses-util/lib/voies'
+import { beautify } from '@etalab/adresses-util/lib/voies/index.js'
 
 export const DEFAULT_ISO_CODE = 'fra' // Default ISO code for labels
 

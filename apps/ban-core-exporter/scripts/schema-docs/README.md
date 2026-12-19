@@ -3,7 +3,7 @@
 Le générateur de documentation ne requiert ni
 `.env`, ni PostgreSQL, ni RabbitMQ, ni S3. Il ne lance pas le microservice.
 
-Depuis la racine du dépôt, avec Node.js 24 et pnpm 10 :
+Depuis la racine du dépôt, avec Node.js 26 LTS et pnpm 12 :
 
 ```sh
 pnpm install --frozen-lockfile
@@ -29,6 +29,10 @@ Le contrôle régénère la documentation, vérifie les contraintes sensibles de
 les liens/ancres des deux langues, la couverture des traductions, les sections et
 littéraux techniques des guides, et les copies exactes des schémas sources. Les
 ancres défectueuses du rendu natif sont conservées pour la comparaison.
+
+La suite `check.test.mjs` utilise le lanceur de tests intégré à Node.js.
+Le job CI « Tests du workspace » exécute aussi `docs:check` à chaque PR :
+une erreur de génération ou une assertion non satisfaite fait échouer le contrôle.
 
 ## Ce qui est généré
 
@@ -63,6 +67,12 @@ Les dépendances sont figées et ajoutées uniquement en développement :
 `json-schema-static-docs`, `handlebars`, `marked`, `@gouvfr/dsfr`. Le DSFR fournit
 la palette et la typographie ; ce POC ne constitue pas une certification de
 conformité DSFR ou RGAA. La bibliothèque documentaire est sous GPL-3.0.
+
+La résolution pnpm retire `rimraf` de `json-schema-static-docs` 0.28.1 : cette
+dépendance sert uniquement aux tests amont, pas à la génération. Le script local
+nettoie sa sortie avec `node:fs/promises`. Lors d'une mise à jour de la bibliothèque,
+revérifier cet usage et relancer `docs:check`, qui reconstruit les pages et contrôle
+également leur régénération sans toucher aux dossiers voisins.
 
 ## Convention de langue
 

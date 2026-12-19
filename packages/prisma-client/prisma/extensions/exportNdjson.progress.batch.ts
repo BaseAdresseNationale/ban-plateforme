@@ -13,9 +13,7 @@ import { Prisma, type PrismaClient } from '../../generated/client/client.js'
 export type AtInput = Date | string
 
 export type WindowGeoFilter =
-  | { kind: 'france' }
-  | { kind: 'commune'; cog: string }
-  | { kind: 'departement'; dep: string }
+  { kind: 'france' } | { kind: 'commune'; cog: string } | { kind: 'departement'; dep: string }
 
 type DiffWindowIds = (args: {
   from: AtInput

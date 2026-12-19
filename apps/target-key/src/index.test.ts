@@ -82,7 +82,7 @@ describe('target-key explicit bootstrap', () => {
     expect(fixture.broker.shutdown).toHaveBeenCalledOnce()
   })
 
-  it('closes the partial broker attached by Rascal20 when creation rejects', async () => {
+  it('closes the partial broker attached by Rascal when creation rejects', async () => {
     const fixture = runtime()
     const symbol = Symbol('broker-as-promised')
     const error = Object.assign(new Error('synthetic setup failure'), { broker: symbol })
