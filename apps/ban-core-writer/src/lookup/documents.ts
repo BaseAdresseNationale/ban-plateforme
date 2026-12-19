@@ -251,15 +251,14 @@ export const prepareLookupDocuments = (
     const old = rows.find(
       (item) => item.ban_enrich_old_district_code && item.ban_enrich_old_district_name,
     )
+    const secondary = objects.addresses[id].secondaryCommonToponymIDs
     addressDocs.set(id, {
       id: legacyId(rows, 'address'),
       cleInterop: row.ban_enrich_retained_cle_interop,
       banId: id,
       banIdDistrict: districtId,
       banIdMainCommonToponym: toponymId,
-      banIdSecondaryCommonToponyms: objects.addresses[id].secondaryCommonToponymIDs?.length
-        ? objects.addresses[id].secondaryCommonToponymIDs
-        : null,
+      banIdSecondaryCommonToponyms: Array.isArray(secondary) && secondary.length ? secondary : null,
       idVoie: legacyId(byToponym.get(toponymId) ?? [], 'toponym'),
       codeCommune: cog,
       ...(old

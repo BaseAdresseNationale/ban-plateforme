@@ -293,7 +293,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
       const results = await Promise.all([first.cleanPublishedBatch(), second.cleanPublishedBatch()])
       expect(results.map(({ cleaned }) => cleaned).sort()).toEqual([0, 1])
       expect(results.map(({ failed }) => failed)).toEqual([0, 0])
-      expect(remove).toHaveBeenCalledTimes(3)
+      expect(remove).toHaveBeenCalledTimes(expectedEnrichers.length)
       expect(await receipts.findOne({ _id: value.id })).toMatchObject({ cleaned: true })
     } finally {
       remove.mockRestore()

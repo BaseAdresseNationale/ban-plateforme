@@ -64,7 +64,8 @@ function postalInput(row: Record<string, unknown>): PostalInput {
   const missing = (value: unknown) => value === undefined || value === ''
   try {
     return parsePostalInput({
-      inseeCom: typeof row.commune_insee === 'string' ? row.commune_insee.trim() : row.commune_insee,
+      inseeCom:
+        typeof row.commune_insee === 'string' ? row.commune_insee.trim() : row.commune_insee,
       ...(missing(row.long) && missing(row.lat)
         ? {}
         : { long: coordinate(row.long), lat: coordinate(row.lat) }),

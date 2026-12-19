@@ -352,7 +352,7 @@ Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
 
 ## Diffusion administrative
 
-`ban-district-admin` consomme `bal.enrich`, lit son stockage dédié puis publie
+`ban-district-admin` consomme `bal.parsed`, lit son stockage dédié puis publie
 `bal.enriched.ban-district-admin`. L'actualisation du contexte passe par une outbox
 transactionnelle et `district.administrative-context.updated` vers la file séparée du writer.
 Ses publications exigent persistance, confirmation broker et routage mandatory avant ACK.
