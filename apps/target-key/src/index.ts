@@ -1,9 +1,9 @@
-import rascal from 'rascal'
-
 import { normalize } from '@nivalis/normadresse'
+import rascal from 'rascal'
 
 import type { BalMessage } from '@ban/rabbitmq'
 
+import { getDeprecatedInteropKey } from './getDeprecatedInteropKey.js'
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const normalizeAFNOR = (input: string): string => normalize(input).replace(/\s+/g, '-')
@@ -31,7 +31,7 @@ async function main() {
               : `${row.numero || 'ADDRESS'}${suffix}`
           return {
             ...row,
-            ban_enrich_deprecated_cle_interop: `${row.commune_insee}_${row.id_voie}_${row.numero}${suffix}`,
+            ban_enrich_deprecated_cle_interop: getDeprecatedInteropKey(row, suffix),
             ban_enrich_ban_target_keys_address: [
               `${district}~${toponym}~${address}`,
               ...oldTargetKeysAddress,

@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -7,20 +8,20 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 import { reportTopology } from './reports/rabbitmq.js'
 
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('parser')
+const enrichmentQueues = ['beautifier', 'target-key', 'old-district'].map(rabbitQueues.service)
 
 export const subscriptions = {
   balUploaded: 'balUploaded',
 } as const
 
 export const publications = {
-  balParsed: 'balParsed',
+  dispatchEnrichments: 'dispatchEnrichments',
 } as const
 
 export const rabbitmqConfig = {
@@ -31,11 +32,14 @@ export const rabbitmqConfig = {
         [exchangeName]: exchangesConfig.pipeline,
         ...reportTopology.exchanges,
       },
+      // Mandatory routing requires only one destination. Declare all three before consuming a BAL.
       queues: {
-        [queueName]: {
-          assert: true,
-          options: queueOptions,
-        },
+        ...Object.fromEntries(
+          [queueName, ...enrichmentQueues].map((name) => [
+            name,
+            { assert: true, options: queueOptions },
+          ]),
+        ),
         ...reportTopology.queues,
       },
       bindings: {
@@ -45,6 +49,12 @@ export const rabbitmqConfig = {
           destination: queueName,
           bindingKey: routingKeys.balUploaded,
         },
+        ...Object.fromEntries(
+          enrichmentQueues.map((name) => [
+            `${exchangeName}[${routingKeys.balParsed}] -> ${name}`,
+            { source: exchangeName, destination: name, bindingKey: routingKeys.balParsed },
+          ]),
+        ),
       },
       subscriptions: {
         ...reportTopology.subscriptions,
@@ -55,10 +65,11 @@ export const rabbitmqConfig = {
       },
       publications: {
         ...reportTopology.publications,
-        [publications.balParsed]: {
+        [publications.dispatchEnrichments]: {
           exchange: exchangeName,
           routingKey: routingKeys.balParsed,
-          options: publishOptions,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
         },
       },
     },

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { PublicationFailed, publishConfirmed } from './publish-confirmed.js'
 
@@ -8,67 +8,107 @@ const fixture = () => {
   const session = Object.assign(new EventEmitter(), { abort: vi.fn() })
   const broker = {
     config: {
-      publications: {
-        fixture: {
-          confirm: true,
-          options: { mandatory: true, persistent: true },
-        },
-      },
+      publications: { test: { confirm: true, options: { persistent: true, mandatory: true } } },
     },
     publish: vi.fn(async () => session),
   }
-  return { session, broker }
+  return { broker, session }
 }
 
-afterEach(() => vi.useRealTimers())
-
 describe('confirmed and routed publication', () => {
-  it('does not resolve merely because a publication session was created', async () => {
-    const { broker, session } = fixture()
+  it('waits for success and sends headers', async () => {
+    const test = fixture()
+    const task = publishConfirmed(test.broker, 'test', {}, { attempt: 2 })
     const completed = vi.fn()
-    const promise = publishConfirmed(broker, 'fixture', {}).then(completed)
+    void task.then(completed)
     await Promise.resolve()
     expect(completed).not.toHaveBeenCalled()
-    session.emit('success', 'synthetic-message')
-    await promise
+    expect(test.broker.publish).toHaveBeenCalledWith(
+      'test',
+      {},
+      { options: { headers: { attempt: 2 } } },
+    )
+    test.session.emit('success')
+    await task
+    expect(test.session.listenerCount('success')).toBe(0)
     expect(completed).toHaveBeenCalledOnce()
-    session.emit('error', new Error('late fixture error'))
+    test.session.emit('error', new Error('late fixture error'))
   })
 
-  it.each(['error', 'return', 'close'])('rejects %s without a false success', async (event) => {
-    const { broker, session } = fixture()
-    const promise = publishConfirmed(broker, 'fixture', {})
-    const assertion = expect(promise).rejects.toBeInstanceOf(PublicationFailed)
+  it.each(['return', 'error', 'close'])(
+    'rejects %s without exposing broker details',
+    async (event) => {
+      const test = fixture()
+      const task = publishConfirmed(test.broker, 'test', {})
+      const assertion = expect(task).rejects.toBeInstanceOf(PublicationFailed)
+      await Promise.resolve()
+      test.session.emit(event, new Error('private details'))
+      await assertion
+      test.session.emit('error', new Error('late error'))
+    },
+  )
+
+  it('handles a return in the same tick as success as a failure', async () => {
+    const test = fixture()
+    const task = publishConfirmed(test.broker, 'test', {})
+    const assertion = expect(task).rejects.toBeInstanceOf(PublicationFailed)
     await Promise.resolve()
-    session.emit(event, new Error('fixture failure'))
-    session.emit('success', 'synthetic-message')
+    test.session.emit('success')
+    test.session.emit('return')
     await assertion
   })
 
-  it('handles a return in the same event turn as success', async () => {
-    const { broker, session } = fixture()
-    const promise = publishConfirmed(broker, 'fixture', {})
-    const assertion = expect(promise).rejects.toBeInstanceOf(PublicationFailed)
-    await Promise.resolve()
-    session.emit('success')
-    session.emit('return')
-    await assertion
-  })
-
-  it('requires confirm/mandatory/persistent before publishing', async () => {
-    const { broker } = fixture()
-    broker.config.publications.fixture.confirm = false
-    await expect(publishConfirmed(broker, 'fixture', {})).rejects.toBeInstanceOf(PublicationFailed)
-    expect(broker.publish).not.toHaveBeenCalled()
-  })
-
-  it('bounds a paused or unconfirmed session using fake time', async () => {
+  it('aborts an unconfirmed session after the deadline', async () => {
     vi.useFakeTimers()
-    const { broker, session } = fixture()
-    const promise = publishConfirmed(broker, 'fixture', {}, {}, 100)
-    const assertion = expect(promise).rejects.toBeInstanceOf(PublicationFailed)
-    await vi.advanceTimersByTimeAsync(100)
-    await assertion
-    expect(session.abort).toHaveBeenCalledOnce()
+    try {
+      const test = fixture()
+      const task = publishConfirmed(test.broker, 'test', {}, {}, 20)
+      const assertion = expect(task).rejects.toBeInstanceOf(PublicationFailed)
+      await vi.advanceTimersByTimeAsync(21)
+      await assertion
+      expect(test.session.abort).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses publications without the required broker guarantees', async () => {
+    const test = fixture()
+    test.broker.config.publications.test.confirm = false
+    await expect(publishConfirmed(test.broker, 'test', {})).rejects.toBeInstanceOf(
+      PublicationFailed,
+    )
+    expect(test.broker.publish).not.toHaveBeenCalled()
+  })
+})
+
+const config = {
+  publications: { test: { confirm: true, options: { mandatory: true, persistent: true } } },
+}
+const createSession = () => Object.assign(new EventEmitter(), { abort: vi.fn() })
+describe('confirmed and routed publication', () => {
+  it('requires all publication guarantees before sending', async () => {
+    const publish = vi.fn()
+    await expect(publishConfirmed({ config: {}, publish }, 'test', {})).rejects.toThrow()
+    expect(publish).not.toHaveBeenCalled()
+  })
+  it('waits for success and rejects returns, errors, close and timeout', async () => {
+    for (const event of ['success', 'return', 'error', 'close', 'timeout']) {
+      const session = createSession()
+      const pending = publishConfirmed({ config, publish: async () => session }, 'test', {}, {}, 10)
+      if (event !== 'timeout') setImmediate(() => session.emit(event))
+      if (event === 'success') await expect(pending).resolves.toBeUndefined()
+      else await expect(pending).rejects.toThrow()
+      if (event === 'timeout') expect(session.abort).toHaveBeenCalledOnce()
+    }
+  })
+  it('does not accept a routed success followed immediately by a return', async () => {
+    const session = createSession()
+    const pending = publishConfirmed({ config, publish: async () => session }, 'test', {})
+    setImmediate(() => {
+      session.emit('success')
+      session.emit('return')
+    })
+    await expect(pending).rejects.toThrow()
   })
 })
