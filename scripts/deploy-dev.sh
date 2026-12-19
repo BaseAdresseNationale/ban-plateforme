@@ -17,7 +17,6 @@ if ! docker info > /dev/null 2>&1; then
 fi
 
 COMMAND="${1:-plan}"
-NODE_VERSION="24"
 GEN_COMPOSE="docker-compose.local.generated.yml"
 
 # Priorité à .env.docker
@@ -36,6 +35,9 @@ fi
 set -a
 source "$ENV_FILE"
 set +a
+
+SCRIPTPATH="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+NODE_VERSION="$(bash "$SCRIPTPATH/node-version.sh")"
 
 # Vérifier que les variables essentielles sont définies
 if [[ -z "${PG_USER:-}" ]] || [[ -z "${PG_PASSWORD:-}" ]] || [[ -z "${RABBITMQ_USER:-}" ]]; then

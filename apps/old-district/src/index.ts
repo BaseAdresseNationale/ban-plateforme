@@ -1,12 +1,16 @@
+import { resolve } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+
 import { createGazetteer } from '@ban-team/gazetteer'
 import rascal from 'rascal'
 
-import type { BalMessage } from '@ban/rabbitmq'
+import { type BalMessage, type BalRow, publishConfirmed, retryPolicy } from '@ban/rabbitmq'
 
 import { getCoordinates } from './coordinates.js'
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
-const serviceName = 'old-district'
+const lookupConcurrency = 16
 
 const gazetteerOptions = {
   dbPath: './data/gazetteer.sqlite',
@@ -14,54 +18,66 @@ const gazetteerOptions = {
   cacheSize: 100,
 }
 
-async function main() {
-  try {
-    const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+export async function startOldDistrict() {
+  const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+  const gazetteer = await createGazetteer(gazetteerOptions)
+  const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
 
-    const gazetteer = await createGazetteer(gazetteerOptions)
-    const subscription = await broker.subscribe(subscriptions.balToOldDistrict)
-
-    subscription.on(
-      'message',
-      async (_message, content: BalMessage, ackOrNack: (error?: Error) => void) => {
-        try {
-          const oldDistricts = await Promise.all(
-            content.rows.map(async (row) => {
-              const coordinates = getCoordinates(row)
-              if (!coordinates) return null
-              const { communeAncienne } = (await gazetteer.find(coordinates)) || {}
-              return {
-                old_district_name: communeAncienne?.nom || undefined,
-                old_district_code: communeAncienne?.code || undefined,
-              }
-            }),
-          )
-
-          const enriched = {
-            ...content,
-            rows: content.rows.map((row, index: number) => ({
+  subscription.on('message', async (_message, content: BalMessage, ackOrNack) => {
+    let phase: 'lookup' | 'publication' = 'lookup'
+    try {
+      const rows: BalRow[] = []
+      for (let offset = 0; offset < content.rows.length; offset += lookupConcurrency) {
+        // Attendre toutes les recherches en vol avant de transférer une entrée en erreur.
+        const batch = await Promise.allSettled(
+          content.rows.slice(offset, offset + lookupConcurrency).map(async (row) => {
+            const coordinates = getCoordinates(row)
+            const found = coordinates ? await gazetteer.find(coordinates) : null
+            return {
               ...row,
-              ban_enrich_old_district_name: oldDistricts[index]?.old_district_name,
-              ban_enrich_old_district_code: oldDistricts[index]?.old_district_code,
-            })),
-          }
-
-          await broker.publish(publications.withOldDistrict, JSON.stringify(enriched), {
-            options: { contentType: 'application/json' },
-          })
-        } catch (error) {
-          ackOrNack(error instanceof Error ? error : new Error('Old-district processing failed'))
-          return
+              ban_enrich_old_district_name: found?.communeAncienne?.nom || undefined,
+              ban_enrich_old_district_code: found?.communeAncienne?.code || undefined,
+            }
+          }),
+        )
+        for (const result of batch) {
+          if (result.status === 'rejected') throw result.reason
+          rows.push(result.value)
         }
-        ackOrNack()
-      },
-    )
+        // Même si toutes les recherches sont en cache, laisser les E/S RabbitMQ progresser.
+        await setImmediate()
+      }
 
-    console.log(`[${serviceName}] En écoute...`)
-  } catch (err) {
-    console.error(`[${serviceName}] Erreur:`, err)
+      phase = 'publication'
+      await publishConfirmed(broker, publications.withOldDistrict, { ...content, rows })
+    } catch {
+      try {
+        await publishConfirmed(broker, publications.deadLetter, content, {
+          'old-district-failure': phase,
+        })
+        console.error(`[old-district] Échec ${phase} transféré en file d’échec`)
+      } catch {
+        console.error('[old-district] Transfert en file d’échec indisponible')
+        ackOrNack(new Error('Old-district failure transfer unavailable'), {
+          strategy: 'nack',
+          requeue: true,
+          defer: retryPolicy.delayMs,
+        })
+        return
+      }
+    }
+
+    ackOrNack()
+  })
+
+  console.log('[old-district] En écoute...')
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    await startOldDistrict()
+  } catch {
+    console.error('[old-district] Démarrage impossible')
     process.exit(1)
   }
 }
-
-await main()

@@ -9,12 +9,10 @@ type RequestConfig = Record<string, unknown>
 type CommonExportRequestParams = Omit<DataExportRequestParams, 'at' | 'from' | 'to'>
 
 type ExportRequestParamsResult =
-  | { ok: true; params: DataExportRequestParams }
-  | { ok: false; status: 400; message: string }
+  { ok: true; params: DataExportRequestParams } | { ok: false; status: 400; message: string }
 
 type CommonExportRequestParamsResult =
-  | { ok: true; params: CommonExportRequestParams }
-  | { ok: false; status: 400; message: string }
+  { ok: true; params: CommonExportRequestParams } | { ok: false; status: 400; message: string }
 
 const ISO_8601_DATE_MESSAGE =
   'Expected an ISO 8601 date or date-time (e.g. 2026-01-01 or 2026-01-01T12:00:00Z).'

@@ -1,6 +1,6 @@
 # target-key
 
-Enrichit `bal.enrich` avant écriture BAN et publie `bal.enriched.target-key`.
+Enrichit `bal.parsed` avant écriture BAN et publie `bal.enriched.target-key`.
 Les clés de ciblage existantes restent inchangées. Le registre PostgreSQL `target_key`
 conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 
@@ -29,7 +29,7 @@ sont supprimés. Les `DEPRECATED_id` existants restent inchangés.
 
 ## Démarrage
 
-Node.js 24, pnpm 10.12.4. Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
+Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
 `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et éventuellement `RABBITMQ_VHOST` (défaut `/`).
 Aucun `.env` chargé par ce service. Construire Prisma et RabbitMQ avant le service :
 
