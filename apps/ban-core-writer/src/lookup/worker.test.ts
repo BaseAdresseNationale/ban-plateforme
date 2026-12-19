@@ -112,7 +112,7 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
       quarantined.push(content)
       ack()
     })
-  }, 30_000)
+  }, 90_000)
   afterAll(async () => {
     await broker?.shutdown()
     await stop?.()
