@@ -3,11 +3,12 @@ import { pathToFileURL } from 'node:url'
 
 import rascal from 'rascal'
 
+import { publishConfirmed } from '@ban/rabbitmq/report'
+
 import { reportConfiguration } from './config.js'
 import { createEventConsumer } from './consumer.js'
 import { createDeliveryStore, enqueueDeliveries, runDeliveryBatch } from './deliveries.js'
 import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
-import { publishConfirmed } from './publication.js'
 import { createReportRabbitConfig } from './rabbitmq.config.js'
 import { createEventRepository } from './repository.js'
 import { createWebhookSender } from './webhook.js'
@@ -49,7 +50,7 @@ export async function startReportWorker() {
       {
         retry: (value, attempt) =>
           publishConfirmed(active, 'reportRetry', value, {
-            headers: { 'report-attempts': attempt },
+            'report-attempts': attempt,
           }),
         failed: (reason, event) => publishConfirmed(active, 'reportFailed', { reason, event }),
       },

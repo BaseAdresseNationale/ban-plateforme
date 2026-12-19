@@ -120,7 +120,6 @@ Les queues de service suivent la convention `ban.<service>` :
 | --- | --- |
 | API vers parser | `ban.parser` |
 | Parser | `ban.parser` |
-| Orchestrator | `ban.orchestrator` |
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
@@ -136,13 +135,12 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | Routing key | Signification |
 | --- | --- |
 | `bal.uploaded` | Une BAL a été soumise à la plateforme |
-| `bal.parsed` | La BAL a été parsée en lignes |
-| `bal.enrich` | Les lignes parsées doivent être traitées par les enrichisseurs |
+| `bal.parsed` | Le parseur a produit les lignes de la BAL |
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
-| `bal.ready` | La BAL fusionnée est prête à être écrite |
+| `bal.ready` | Les trois contributions concordent et la BAL fusionnée est prête à être écrite |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |
@@ -157,44 +155,67 @@ ban-core-api
     publient bal.uploaded -> ban.pipeline
     payload : { id, payload, filename }
 
-  routes internes /upload-bal et /send-bal
-    publient bal.parsed -> ban.pipeline
-    payload : { id, rows }
-
 bal-parser
   queue : ban.parser
   consomme bal.uploaded
-  publie bal.parsed -> ban.pipeline
-
-orchestrator
-  queue : ban.orchestrator
-  consomme bal.parsed
-  publie bal.enrich -> ban.pipeline
+  publie bal.parsed -> ban.pipeline avec confirmation
+  payload : { id, rows }
 
 beautifier
   queue : ban.beautifier
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.beautifier -> ban.pipeline
 
 target-key
   queue : ban.target-key
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.target-key -> ban.pipeline
 
 old-district
   queue : ban.old-district
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.old-district -> ban.pipeline
 
 merger
   queue : ban.merger
   consomme bal.enriched.*
-  publie bal.ready -> ban.pipeline
+  conserve les contributions dans MongoDB
+  publie bal.ready -> ban.pipeline après réception des trois contributions
 
 ban-core-writer
   queue : ban.writer
   consomme bal.ready
 ```
+
+Le parseur déclare les trois files et leurs liaisons à `bal.parsed` avant de
+consommer les dépôts. Les files peuvent donc recevoir des messages même si
+les enrichisseurs démarrent plus tard. Une confirmation de publication ne
+vérifie pas que les trois liaisons existent encore si elles sont modifiées
+pendant l’exploitation.
+
+### Passage à la distribution directe
+
+Sur une installation qui utilise encore `orchestrator`, effectuer ces étapes
+avant de rouvrir les dépôts BAL.
+
+1. Suspendre les nouveaux dépôts. Dans l’interface de gestion RabbitMQ, ouvrir
+   **Queues and Streams**, puis `ban.parser` dans le vhost du pipeline. Laisser
+   les anciens parseurs traiter les messages. Attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter les anciens parseurs.
+2. Laisser `orchestrator` tourner pendant qu’il termine le transfert aux
+   enrichisseurs. Ouvrir `ban.orchestrator` et attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter le service. Si la file reste occupée, résoudre
+   le blocage avec le relais encore en service.
+3. Sur la page de `ban.orchestrator`, ouvrir **Bindings**. Sur la ligne dont
+   la source est `ban.pipeline` et la clé de routage est `bal.parsed`, cliquer
+   sur **Unbind**. Vérifier que la ligne a disparu. Cette action conserve la
+   file et retire la liaison seule. Tant que la liaison est présente,
+   RabbitMQ continue à livrer dans cette file même si le service est arrêté.
+4. Démarrer les versions mises à jour des trois enrichisseurs et du parseur.
+   Dans **Exchanges → ban.pipeline → Bindings**, vérifier que `bal.parsed`
+   est lié aux files `ban.beautifier`, `ban.target-key` et `ban.old-district`,
+   et que `ban.orchestrator` a disparu des destinations de cette clé. Rouvrir
+   ensuite les dépôts.
 
 ## Flux des exports asynchrones
 
@@ -312,3 +333,17 @@ La topologie actuelle utilise :
 - des queues nommées `ban.<service>`.
 
 Si une instance RabbitMQ locale contient encore les anciennes queues, elles peuvent rester présentes sans être consommées. Les services actifs déclarent et consomment désormais la topologie `ban.*`.
+
+### Reprises propres au writer
+
+Le writer réserve son budget dans le journal technique PostgreSQL. Il utilise
+les nouvelles files `ban.writer.retry.v1` (quorum) et
+`ban.writer.quarantine.v1`, sans changer `ban.writer`. L'attente a un TTL de
+30 secondes et un retour **au writer seulement**, via l'échange par défaut.
+Le dead-lettering quorum `at-least-once`, avec `reject-publish`, conserve les
+messages en attente lorsque la cible est indisponible. RabbitMQ 3.10+ et le
+feature flag `stream_queue` sont requis ; contrôler les politiques opérateur.
+Le budget porte sur trois réessais applicatifs, distincts des doublons de
+livraison. Les transferts sont persistants, mandatory et confirmés avant ACK ;
+un échec conserve l'original puis le remet en file après temporisation.
+Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).

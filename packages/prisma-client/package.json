@@ -20,17 +20,25 @@
     "prisma:migrate:deploy": "prisma migrate deploy --config prisma.config.ts",
     "prisma:migrate:reset": "prisma migrate reset --config prisma.config.ts --force",
     "prisma:studio": "prisma studio --config prisma.config.ts",
-    "build": "tsup src/index.ts --format esm --dts",
+    "build": "tsup src/index.ts --format esm --dts --clean",
     "dev": "tsup src/index.ts --format esm --dts --watch"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.0.0",
-    "@prisma/client": "^7.0.0",
-    "@types/node": "^24.1.0",
-    "pg": "^8.16.3",
-    "prisma": "^7.0.0"
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/client": "catalog:",
+    "@types/node": "catalog:",
+    "dotenv": "catalog:",
+    "pg": "catalog:",
+    "prisma": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.15.5"
-  }
+    "@types/pg": "catalog:"
+  },
+  "files": [
+    "dist",
+    "prisma/schema.prisma",
+    "prisma/migrations",
+    "prisma.config.ts",
+    "scripts/bootstrap.sh"
+  ]
 }

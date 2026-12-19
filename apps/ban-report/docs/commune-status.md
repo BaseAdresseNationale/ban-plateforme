@@ -130,3 +130,11 @@ code invalide `400`, puis arrêt des serveurs et retrait vérifié des conteneur
 Qualification automatisée Mongo/PostgreSQL/Dépôt/HTTP réussie le même jour.
 Le montage réduit des alertes a été testé, pas l'application core BAL/exports
 complète ni une stack déployée.
+
+Recette répétée le 19 décembre 2026 avec Node.js 26.15.0, pnpm 12.29.0 et
+le pilote MongoDB 7.10.0. Les lectures GET et POST ont répondu `200` avec
+les mêmes statuts. La commune `2A999` affichait deux numéros, dont 50 %
+certifiés, et `2B999` affichait « Aucune révision ». Le code invalide a
+donné `400`. Le contrat automatisé a exercé la bascule de manifeste et
+les erreurs Dépôt avant la recette. Les ressources dédiées ont été retirées
+après vérification de leur identité.

@@ -12,7 +12,7 @@ import express from 'express'
 import { Pool } from 'pg'
 import rascal from 'rascal'
 
-import { reportTopology } from '@ban/rabbitmq/report'
+import { publishConfirmed, reportTopology } from '@ban/rabbitmq/report'
 
 import { createAlertProxy } from '../../ban-core-api/src/routes/alerts/index.js'
 import { createReportApp } from '../src/app.js'
@@ -20,7 +20,6 @@ import { createEventConsumer } from '../src/consumer.js'
 import { createDeliveryStore, enqueueDeliveries, runDeliveryBatch } from '../src/deliveries.js'
 import { createDestinationPolicy } from '../src/destinations.js'
 import { EventConflict } from '../src/event.js'
-import { publishConfirmed } from '../src/publication.js'
 import { createReportRabbitConfig } from '../src/rabbitmq.config.js'
 import { createReportReader } from '../src/reads.js'
 import { createEventRepository } from '../src/repository.js'
@@ -494,7 +493,7 @@ try {
     active.on('error', () => {})
     const consumer = createEventConsumer(writer, {
       retry: (value, attempt) =>
-        publishConfirmed(active, 'reportRetry', value, { headers: { 'report-attempts': attempt } }),
+        publishConfirmed(active, 'reportRetry', value, { 'report-attempts': attempt }),
       failed: (reason) => publishConfirmed(active, 'reportFailed', { reason }),
     })
     const subscription = await active.subscribe('reportCollect')
