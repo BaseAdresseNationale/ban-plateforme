@@ -7,9 +7,10 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts",
-    "test": "vitest run src/coordinates.test.ts src/index.test.ts && node --import tsx --test src/gazetteer*.test.ts",
+    "test": "vitest run src --exclude 'src/gazetteer-*.test.ts' && node --import tsx --test src/gazetteer-*.test.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
     "gazetteer:setup": "node --import tsx src/gazetteer-cli.ts",
     "gazetteer:check": "node --import tsx src/gazetteer-cli.ts --check",
     "test:http": "node --import tsx --test tests/gazetteer-http.integration.ts"
@@ -18,6 +19,6 @@
     "@ban-team/gazetteer": "^3.2.0",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^20.1.1"
+    "rascal": "catalog:"
   }
 }

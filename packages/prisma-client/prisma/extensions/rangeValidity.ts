@@ -427,9 +427,7 @@ export type DiffCallOptions = {
 }
 
 export type WindowGeoFilter =
-  | { kind: 'france' }
-  | { kind: 'commune'; cog: string }
-  | { kind: 'departement'; dep: string } // ex: '64', '971', '2A'
+  { kind: 'france' } | { kind: 'commune'; cog: string } | { kind: 'departement'; dep: string } // ex: '64', '971', '2A'
 
 export type DiffWindowArgs = {
   from: AtInput

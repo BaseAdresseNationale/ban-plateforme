@@ -152,6 +152,6 @@ export function preparationError(dbPath: string, message: string): Error {
     `${message}\nFichier attendu : ${dbPath}\n` +
       'Préparation : pnpm --filter @ban/old-district gazetteer:setup\n' +
       'Configurer GAZETTEER_DB_PATH ou autoriser GAZETTEER_DOWNLOAD_MODE=always pour un téléchargement sans interaction.\n' +
-      'old-district reste indisponible : résultats partiels possibles, sans rattrapage automatique.',
+      'old-district reste indisponible : le merger attend sa contribution pour publier les BAL.',
   )
 }

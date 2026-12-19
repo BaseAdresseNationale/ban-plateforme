@@ -16,7 +16,7 @@ export function startDevelopment(run = spawnSync, env = process.env, log = conso
   const available = preparation.status === 0
   if (!available) {
     log.warn(
-      '[old-district] Non démarré : Gazetteer indisponible. Les autres services continuent ; résultats partiels possibles, sans rattrapage automatique.',
+      '[old-district] Non démarré : Gazetteer indisponible. Le merger attend sa contribution pour publier les BAL.',
     )
   }
   const infra = run('bash', ['scripts/dev-infra-up.sh'], options)

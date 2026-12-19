@@ -41,7 +41,7 @@ Options:
 Description:
   - Télécharge les artifacts GitHub d'un run
   - Décompresse chaque service dans .services/<prefix>/<service>
-  - Génère docker-compose.ban.generated.yml (apps Node 24)
+  - Génère docker-compose.ban.generated.yml (apps Node 26)
   - Lance l'infra (docker-compose.infra.yml)
   - Mode docker : lance chaque app dans un container + fusionne les overrides par service (.services/**/compose.override.yml)
   - Mode local  : lance chaque app avec "node dist/index.js" en arrière-plan
@@ -179,6 +179,8 @@ echo "  - Connexions RabbitMQ, PostgreSQL et MongoDB configurées (URI masquées
 echo "  - RABBITMQ_HOST=$RABBITMQ_HOST  PG_HOST=$PG_HOST  MONGO_HOST=$MONGO_HOST"
 echo ""
 
+NODE_IMAGE_VERSION="$(bash "$SCRIPTPATH/node-version.sh")"
+
 ### === Nettoyage containers orphelins ===
 echo "🧹 Nettoyage containers orphelins..."
 docker compose -f docker-compose.infra.yml down --remove-orphans || true
@@ -219,7 +221,7 @@ if [ "$START_MODE" == "docker" ]; then
 
     cat >> "$GEN_COMPOSE" <<EOF
   $name:
-    image: node:24
+    image: node:${NODE_IMAGE_VERSION}
     container_name: $name
     working_dir: $workdir
     volumes:
@@ -267,7 +269,7 @@ EOF
     fi
     if ! docker compose --env-file "$ENV_FILE" "${compose_args[@]}" "${preparation_args[@]}" old-district node dist/gazetteer-cli.js; then
       old_district_available=false
-      echo "⚠️ old-district non démarré : Gazetteer indisponible ; résultats partiels possibles, sans rattrapage automatique."
+      echo "⚠️ old-district non démarré : Gazetteer indisponible ; le merger attend sa contribution pour publier les BAL."
     fi
   fi
   if [ "$old_district_available" = true ]; then
@@ -301,7 +303,7 @@ else
   if [ -f "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js" ]; then
     if ! GAZETTEER_DB_PATH="$old_district_db_path" node "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js"; then
       old_district_available=false
-      echo "⚠️ old-district non démarré : Gazetteer indisponible ; résultats partiels possibles, sans rattrapage automatique."
+      echo "⚠️ old-district non démarré : Gazetteer indisponible ; le merger attend sa contribution pour publier les BAL."
     fi
   fi
 

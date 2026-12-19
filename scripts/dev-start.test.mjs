@@ -121,7 +121,7 @@ test('failed or refused preparation excludes only old-district and warns about i
     'run',
     'dev',
   ])
-  assert.match(warnings[0], /résultats partiels.*sans rattrapage/)
+  assert.match(warnings[0], /merger attend sa contribution/)
 })
 
 test('interruption or infra failure does not start the remaining processes', () => {
