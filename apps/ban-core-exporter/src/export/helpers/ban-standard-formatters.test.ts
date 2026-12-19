@@ -33,7 +33,7 @@ it('keeps private targeting/retention metadata out of FULL and business DIFF', (
     ...base,
     meta: {
       ...base.meta,
-      ban: { targetKeys: ['synthetic-target'] },
+      ban: { targetKeys: ['synthetic-target'], legacyDeprecatedId: '96001_a001_00012' },
       interopSelection: { retainedKey: '96001_a001_00012' },
     },
   }

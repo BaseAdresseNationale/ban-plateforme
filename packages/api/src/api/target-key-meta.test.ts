@@ -20,3 +20,13 @@ describe('narrow target-key persistence metadata', () => {
     expect(targetKeyBanMetaSchema.parse({})).toEqual({})
   })
 })
+
+it('preserves explicit deprecated legacy identifiers without accepting empty or oversized IDs', () => {
+  expect(targetKeyBanMetaSchema.parse({ legacyDeprecatedId: '96001_a001_00012' })).toEqual({
+    legacyDeprecatedId: '96001_a001_00012',
+  })
+  expect(targetKeyBanMetaSchema.safeParse({ legacyDeprecatedId: '' }).success).toBe(false)
+  expect(targetKeyBanMetaSchema.safeParse({ legacyDeprecatedId: 'a'.repeat(513) }).success).toBe(
+    false,
+  )
+})
