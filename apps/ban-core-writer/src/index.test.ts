@@ -69,12 +69,16 @@ vi.mock('mongodb', () => ({
 }))
 vi.mock('rascal', () => ({
   default: {
-    BrokerAsPromised: { create: async () => ({ subscribe: async () => ({ on: mocks.on }) }) },
+    BrokerAsPromised: {
+      create: async () => ({
+        subscribe: async (name: string) => ({ on: name === 'input' ? mocks.on : vi.fn() }),
+      }),
+    },
   },
 }))
 vi.mock('./rabbitmq.config.js', () => ({
   rabbitmqConfig: {},
-  subscriptions: { balReady: 'input' },
+  subscriptions: { balReady: 'input', administrativeContextUpdated: 'administrative' },
 }))
 
 describe('writer message completion', () => {
