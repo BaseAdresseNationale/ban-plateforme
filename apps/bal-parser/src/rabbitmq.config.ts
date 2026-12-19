@@ -10,6 +10,8 @@ import {
   subscriptionDefaults,
 } from '@ban/rabbitmq'
 
+import { reportTopology } from './reports/rabbitmq.js'
+
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('parser')
 const enrichmentQueues = ['beautifier', 'target-key', 'old-district'].map(rabbitQueues.service)
@@ -28,15 +30,20 @@ export const rabbitmqConfig = {
       connection: connectionConfig,
       exchanges: {
         [exchangeName]: exchangesConfig.pipeline,
+        ...reportTopology.exchanges,
       },
       // Mandatory routing requires only one destination. Declare all three before consuming a BAL.
-      queues: Object.fromEntries(
-        [queueName, ...enrichmentQueues].map((name) => [
-          name,
-          { assert: true, options: queueOptions },
-        ]),
-      ),
+      queues: {
+        ...Object.fromEntries(
+          [queueName, ...enrichmentQueues].map((name) => [
+            name,
+            { assert: true, options: queueOptions },
+          ]),
+        ),
+        ...reportTopology.queues,
+      },
       bindings: {
+        ...reportTopology.bindings,
         [`${exchangeName}[${routingKeys.balUploaded}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
@@ -50,12 +57,14 @@ export const rabbitmqConfig = {
         ),
       },
       subscriptions: {
+        ...reportTopology.subscriptions,
         [subscriptions.balUploaded]: {
           queue: queueName,
           ...subscriptionDefaults,
         },
       },
       publications: {
+        ...reportTopology.publications,
         [publications.dispatchEnrichments]: {
           exchange: exchangeName,
           routingKey: routingKeys.balParsed,
