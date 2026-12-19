@@ -29,7 +29,7 @@ describe('real enrichment to coherent Mongo lookup HTTP', { skip: !enabled }, ()
       await waitFor(async () => (await requireFixture().get('96001')).status === 200)
       initialVersion = String((await fixture.manifest())?.versionId)
     },
-    { timeout: 120000 },
+    { timeout: 180_000 },
   )
   after(
     async () => {

@@ -69,7 +69,7 @@ const db = {
 let runtime: Awaited<ReturnType<typeof startCoreApi>> | undefined
 let directory: string | undefined
 let base = ''
-const publications: unknown[] = []
+const publications: unknown[][] = []
 
 describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, () => {
   before(async () => {
@@ -133,7 +133,7 @@ describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, 
     assert.equal(response.status, 202)
     assert.deepEqual(await response.json(), { status: 'queued', source: 'text' })
     assert.equal(publications.length, 1)
-    assert.equal((publications[0] as unknown[])[0], balPublications.balUploaded)
+    assert.equal(publications[0]?.[0], balPublications.balUploaded)
     for (const route of ['/upload-bal', '/send-bal']) {
       const removed = await fetch(`${base}${route}`, {
         method: 'POST',

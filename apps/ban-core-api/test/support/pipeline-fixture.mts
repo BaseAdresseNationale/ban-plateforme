@@ -209,6 +209,10 @@ export async function createPipelineFixture() {
                 'RABBITMQ_DEFAULT_USER=lookup_test',
                 '--env',
                 'RABBITMQ_DEFAULT_PASS=lookup-test-only',
+                '--env',
+                'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+S 2:2 +SDcpu 1 +SDio 1',
+                '--env',
+                'RABBITMQ_CTL_ERL_ARGS=+S 1:1',
               ]
             : [
                 '--env',
@@ -593,12 +597,16 @@ export async function createPipelineFixture() {
         env: serviceEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
+      let spawnFailed = false
       const exited = new Promise<void>((done) => {
         child.once('exit', () => done())
-        child.once('error', () => done())
+        child.once('error', () => {
+          spawnFailed = true
+          done()
+        })
       })
       stoppers.push(async () => {
-        if (child.exitCode !== null || child.signalCode !== null) return
+        if (spawnFailed || child.exitCode !== null || child.signalCode !== null) return
         const force = setTimeout(() => child.kill('SIGKILL'), 5000)
         child.kill('SIGTERM')
         try {
@@ -614,15 +622,12 @@ export async function createPipelineFixture() {
         ready ||= buffer.includes('En écoute')
       })
       child.stderr?.resume()
-      try {
-        await waitFor(() => {
-          assert.equal(child.exitCode, null, `Owned ${name} exited before readiness`)
-          assert.equal(child.signalCode, null, `Owned ${name} was interrupted`)
-          return ready
-        })
-      } catch {
-        throw new Error(`Owned ${name} did not become ready`)
-      }
+      await waitFor(() => {
+        assert.equal(spawnFailed, false, `Owned ${name} could not start`)
+        assert.equal(child.exitCode, null, `Owned ${name} exited before readiness`)
+        assert.equal(child.signalCode, null, `Owned ${name} was interrupted`)
+        return ready
+      }, 45_000)
     }
     for (const service of ['ban-core-writer', 'merger', 'bal-parser']) await startService(service)
 
