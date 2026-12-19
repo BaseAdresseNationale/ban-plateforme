@@ -1,7 +1,7 @@
 # Outils PostgreSQL locaux
 
 Sauvegarder, restaurer dans une **nouvelle base** et contrôler l'inventaire.
-Prérequis : Node.js 24+, Bash, Docker CLI et conteneur Linux PostgreSQL démarré.
+Prérequis : Node.js 26 LTS, Bash, Docker CLI et conteneur Linux PostgreSQL démarré.
 Hôte Linux/macOS : terminal Bash ; Windows : WSL (environnement Linux), avec
 Node.js et Docker CLI disponibles dans WSL. Les exemples ne sont pas des commandes PowerShell.
 Vérifier le contexte Docker local, les clients/extensions et l'authentification
