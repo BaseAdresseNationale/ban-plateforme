@@ -8,18 +8,19 @@
   ],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test": "vitest run src"
   },
   "dependencies": {
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
-    "papaparse": "^5.4.1",
-    "rascal": "^20.1.1",
-    "uuid": "^9.0.0"
+    "papaparse": "catalog:",
+    "rascal": "catalog:",
+    "uuid": "catalog:"
   },
   "devDependencies": {
-    "@types/papaparse": "^5.3.16",
-    "@types/uuid": "^10.0.0"
+    "@types/papaparse": "catalog:"
   }
 }
