@@ -5,7 +5,7 @@ frontières a été vérifié séparément le 5 décembre 2026. Cette recette ob
 Mongo du contexte administratif ; la publication des documents lookup et leur lecture HTTP V1
 nécessitent des composants distincts.
 
-Prérequis : nouveau worktree isolé sur la version à vérifier, Node.js 24+, pnpm 10.12.4,
+Prérequis : nouveau worktree isolé sur la version à vérifier, Node.js et pnpm aux versions du manifeste,
 Docker local et images
 **déjà présentes** `postgis/postgis:17-3.4`, `mongo:6`, `rabbitmq:3.13-management`. Aucun `.env`
 personnel, service métier partagé ni donnée réelle. Conserver un seul terminal à la racine du
