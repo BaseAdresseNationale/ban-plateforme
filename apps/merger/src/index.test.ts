@@ -1,96 +1,86 @@
-import assert from 'node:assert/strict'
+import { afterEach, expect, it, vi } from 'vitest'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-type Handler = (
-  message: { fields: { routingKey: string } },
-  content: unknown,
-  ack: () => void,
-) => Promise<void>
-const mocks = vi.hoisted(() => ({
-  on: vi.fn<(event: string, handler: Handler) => void>(),
-  publish: vi.fn(),
-  create: vi.fn(),
-}))
-vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create: mocks.create } } }))
-vi.mock('./rabbitmq.config.js', () => ({
-  rabbitmqConfig: {},
-  subscriptions: { balEnriched: 'input' },
-  publications: { ready: 'output' },
+const mocks = vi.hoisted(() => ({ client: vi.fn(), broker: vi.fn(), store: vi.fn() }))
+vi.mock('mongodb', () => ({ MongoClient: mocks.client }))
+vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create: mocks.broker } } }))
+vi.mock('./mongoStore.js', () => ({
+  bodyCleanupIntervalSeconds: 300,
+  createMongoMergerStore: mocks.store,
 }))
 
-describe('merger asynchronous publication', () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.useFakeTimers()
-    mocks.on.mockReset()
-    mocks.publish.mockReset().mockResolvedValue(undefined)
-    mocks.create.mockReset().mockResolvedValue({
-      subscribe: vi.fn().mockResolvedValue({ on: mocks.on }),
-      publish: mocks.publish,
-    })
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
 
-  async function listener() {
-    await import('./index.js')
-    const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
-    assert.ok(callback)
-    return callback
-  }
-  const content = { id: 'synthetic-bal', rows: [{ __balRowIndex: 0, voie_nom: 'Voie fictive' }] }
+function configureMerger(retention?: string) {
+  vi.stubEnv('MERGER_MONGO_URL', 'mongodb://127.0.0.1:1')
+  vi.stubEnv('MERGER_MONGO_DB', 'fictive')
+  vi.stubEnv('MERGER_BODY_RETENTION_SECONDS', retention)
+}
 
-  it('publishes once when all enrichments arrive and cancels the fallback', async () => {
-    const handle = await listener()
-    const ack = vi.fn()
-    for (const enricher of ['beautifier', 'target-key', 'old-district']) {
-      await handle({ fields: { routingKey: `bal.enriched.${enricher}` } }, content, ack)
-    }
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(mocks.publish).toHaveBeenCalledOnce()
-    expect(ack).toHaveBeenCalledTimes(3)
-    expect(process.exit).not.toHaveBeenCalled()
+function mockMerger() {
+  const db = {}
+  const sweep = vi.fn().mockResolvedValue({ cleaned: 0, failed: 0, overdue: 0 })
+  const initializeCleanup = vi.fn().mockResolvedValue(undefined)
+  mocks.client.mockImplementation(function (this: object) {
+    Object.assign(this, { connect: vi.fn(), close: vi.fn(), db: () => db })
   })
+  mocks.broker.mockResolvedValue({ subscribe: vi.fn().mockResolvedValue({ on: vi.fn() }) })
+  mocks.store.mockReturnValue({ initializeCleanup, cleanPublishedBatch: sweep })
+  return { db, sweep, initializeCleanup }
+}
 
-  it('handles a failed fallback publication explicitly as a fatal failure', async () => {
-    const handle = await listener()
-    mocks.publish.mockRejectedValueOnce(new Error('Synthetic publish failure'))
-    await handle({ fields: { routingKey: 'bal.enriched.beautifier' } }, content, vi.fn())
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(mocks.publish).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledWith('[merger] Échec de publication partielle', {
-      code: 'UNKNOWN',
-    })
-    expect(process.exit).toHaveBeenCalledWith(1)
-  })
+it('loads the service without opening MongoDB or RabbitMQ', async () => {
+  const service = await import('./index.js')
+  expect(service.startMerger).toBeTypeOf('function')
+  expect(mocks.client).not.toHaveBeenCalled()
+  expect(mocks.broker).not.toHaveBeenCalled()
+})
 
-  it.each([
-    ['ECONNRESET', 'ECONNRESET'],
-    ['EPIPE', 'EPIPE'],
-    ['synthetic-private-code', 'UNKNOWN'],
-  ])('logs an allowlisted transport code for %s without raw error data', async (code, expected) => {
-    const handle = await listener()
-    const error = Object.assign(new Error('Synthetic private diagnostic'), { code })
-    mocks.publish.mockRejectedValueOnce(error)
-    await handle({ fields: { routingKey: 'bal.enriched.beautifier' } }, content, vi.fn())
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(console.error).toHaveBeenCalledExactlyOnceWith(
-      '[merger] Échec de publication partielle',
-      {
-        code: expected,
-      },
-    )
-    const diagnostic = JSON.stringify(vi.mocked(console.error).mock.calls)
-    expect(diagnostic).not.toContain(error.message)
-    expect(diagnostic).not.toContain(content.id)
-    expect(diagnostic).not.toContain('synthetic-private-code')
-    expect(process.exit).toHaveBeenCalledExactlyOnceWith(1)
-  })
+it.each(['', '-1', '0.5', '2147483648'])(
+  'rejects invalid retention %j before connecting',
+  async (value) => {
+    configureMerger(value)
+    const { startMerger } = await import('./index.js')
+    await expect(startMerger()).rejects.toThrow('MERGER_BODY_RETENTION_SECONDS')
+    expect(mocks.client).not.toHaveBeenCalled()
+    expect(mocks.broker).not.toHaveBeenCalled()
+  },
+)
+
+it('defaults to immediate eligibility and starts the sweep after initialization', async () => {
+  vi.useFakeTimers()
+  configureMerger()
+  const { db, sweep, initializeCleanup } = mockMerger()
+  const { startMerger } = await import('./index.js')
+  await startMerger()
+  expect(mocks.store).toHaveBeenCalledWith(db, 0)
+  expect(initializeCleanup).toHaveBeenCalledBefore(sweep)
+  expect(sweep).toHaveBeenCalledOnce()
+})
+
+it('waits for a sweep to finish and schedules another after a failure', async () => {
+  vi.useFakeTimers()
+  configureMerger('60')
+  const { db, sweep } = mockMerger()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  let rejectSweep = (_error: Error) => {}
+  sweep.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectSweep = reject
+      }),
+  )
+  const { startMerger } = await import('./index.js')
+  await startMerger()
+  expect(mocks.store).toHaveBeenCalledWith(db, 60)
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(sweep).toHaveBeenCalledOnce()
+  rejectSweep(new Error('Fictive database interruption'))
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(log).toHaveBeenCalledWith('[merger] Nettoyage périodique indisponible')
+  expect(sweep).toHaveBeenCalledTimes(2)
 })
