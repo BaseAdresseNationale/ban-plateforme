@@ -5,6 +5,11 @@ Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV bru
 au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
 sont plus montées et répondent 404.
 
+Le [registre d’exceptions de transfert d’identifiants](../ban-district-admin/docs/exceptions.md)
+est exposé par une façade HTTP vers le service administratif. Le
+[contrat public](docs/district-exceptions/openapi.yaml), sa configuration et la recette
+sont décrits dans le guide du service.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

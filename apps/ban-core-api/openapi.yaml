@@ -12,6 +12,10 @@ paths:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1file"
   /bal/text:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1text"
+  /api/district/authorized/cogs:
+    $ref: "./docs/district-exceptions/openapi.yaml#/paths/~1api~1district~1authorized~1cogs"
+  /api/district/authorized/cogs/{cog}:
+    $ref: "./docs/district-exceptions/openapi.yaml#/paths/~1api~1district~1authorized~1cogs~1{cog}"
   /api/data/full/{dep}:
     $ref: "./src/routes/data/exports/openapi.yaml#/paths/~1api~1data~1full~1{dep}"
   /api/data/diff/{dep}:
@@ -19,6 +23,9 @@ paths:
   /api/reports/exports/{token}:
     $ref: "./src/routes/data/exports/openapi.yaml#/paths/~1api~1reports~1exports~1{token}"
 components:
+  securitySchemes:
+    LegacyMachineToken:
+      $ref: "./docs/district-exceptions/openapi.yaml#/components/securitySchemes/LegacyMachineToken"
   parameters:
     DepartmentPath:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/parameters/DepartmentPath"
