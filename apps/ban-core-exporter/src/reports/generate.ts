@@ -16,6 +16,13 @@ export const reportExportQuery = `
   WITH selected AS (
     SELECT r.*, r.received_at::text AS received_cursor,
       ban.report_current_entity(r.type, r.target_id) AS current,
+      CASE r.type WHEN 'district' THEN CASE WHEN d.id IS NOT NULL THEN
+        jsonb_build_object('labels',d.labels,'meta',d.meta) END
+        WHEN 'toponym' THEN CASE WHEN t.id IS NOT NULL THEN
+        jsonb_build_object('labels',t.labels,'meta',t.meta,'geometry',t.geometry) END
+        ELSE CASE WHEN a.id IS NOT NULL THEN
+        jsonb_build_object('labels',a.labels,'meta',a.meta,'positions',a.positions) END
+      END AS metadata_entity,
       CASE WHEN r.operation = 'disable' THEN
         CASE r.type WHEN 'address' THEN 3 WHEN 'toponym' THEN 4 ELSE 5 END
       ELSE CASE r.type WHEN 'district' THEN 0 WHEN 'toponym' THEN 1 ELSE 2 END END AS sort_rank,
@@ -27,6 +34,8 @@ export const reportExportQuery = `
       )) AS recipient_cog
     FROM ban.change_report r
     LEFT JOIN ban.district d ON d.id = r.district_id
+    LEFT JOIN ban.common_toponym t ON r.type = 'toponym' AND t.id = r.target_id
+    LEFT JOIN ban.address a ON r.type = 'address' AND a.id = r.target_id
   )
   SELECT * FROM selected
   WHERE CASE WHEN left(recipient_cog, 2) IN ('97', '98')

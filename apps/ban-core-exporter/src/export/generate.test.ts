@@ -2,9 +2,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import * as storage from './storage.js'
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import * as storage from './storage.js'
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -121,6 +121,40 @@ describe('generateLocalExportFile', () => {
     vi.restoreAllMocks()
     process.chdir(previousCwd)
     await rm(tmpDir, { recursive: true, force: true })
+  })
+
+  it('reads all object types in one read-only repeatable snapshot and commits it', async () => {
+    const query = vi.fn((cursor) => cursor)
+    mocks.connect.mockResolvedValue({ query, release })
+    await generateLocalExportFile('snapshot', 'full', {
+      dataTypes: ['district', 'toponym', 'address'],
+      departements: ['96'],
+      at: '2026-01-01T00:00:00Z',
+      address_ids: null,
+      common_toponym_ids: null,
+      district_ids: null,
+    })
+    expect(query).toHaveBeenNthCalledWith(1, 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    expect(query).toHaveBeenLastCalledWith('COMMIT')
+    expect(query).toHaveBeenCalledTimes(5)
+  })
+
+  it('rolls back the snapshot on a conversion failure without hiding the original error', async () => {
+    const query = vi.fn((cursor) => cursor)
+    mocks.connect.mockResolvedValue({ query, release })
+    mocks.labelError = true
+    await expect(
+      generateLocalExportFile('rollback', 'full', {
+        dataTypes: ['district'],
+        departements: ['96'],
+        at: '2026-01-01T00:00:00Z',
+        address_ids: null,
+        common_toponym_ids: null,
+        district_ids: null,
+      }),
+    ).rejects.toThrow('No populated label')
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK')
+    expect(release).toHaveBeenCalledOnce()
   })
 
   it('rejects invalid selections before connecting or creating an output file', async () => {
@@ -248,7 +282,7 @@ describe('generateLocalExportFile', () => {
 
     expect(lines[0].meta.note).toBe('stream-start')
     expect(lines[0].meta).toMatchObject({
-      formatVersion: '0.4',
+      formatVersion: '0.5',
       exportType: 'full',
       format: 'ban-standard',
       request: { departments: ['33'] },
@@ -258,12 +292,14 @@ describe('generateLocalExportFile', () => {
       nodeKey: 'DISTRICT:::11111111-1111-4111-8111-111111111111',
       data: {
         id: '11111111-1111-4111-8111-111111111111',
-        labels: [{ isoCode: 'fra', value: 'Bordeaux' }],
+        label: { isoCode: 'fra', value: 'Bordeaux' },
+        alternativeLabels: [],
         status: 'active',
         updatedAt: '2026-01-15T00:00:00.000Z',
         integratedAt: null,
         meta: { insee: { cog: '33063' }, source: 'bal' },
       },
+      meta: { labelAFNOR: 'BORDEAUX' },
     })
     expect(lines[2].meta.note).toBe('stream-end')
     expect(Object.keys(lines[2].meta).sort()).toEqual(['generatedAt', 'note', 'stats'])

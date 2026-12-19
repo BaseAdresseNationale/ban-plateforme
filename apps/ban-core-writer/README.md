@@ -5,6 +5,23 @@ séparée pour les signalements, sans appliquer leurs propositions aux objets BA
 Le processus habituel démarre également ce consommateur. Un point d'entrée dédié permet
 de traiter uniquement les signalements, sans connexion MongoDB obligatoire.
 
+## Coordonnées natives des imports BAL
+
+Le writer conserve les coordonnées WGS84 et les valeurs `x`/`y` natives des
+nouveaux imports dans les géométries d'adresses et de toponymes. La projection
+native porte un identifiant EPSG et un nom usuel dans `geometry.legalMapProjection`.
+Le stockage conserve la précision fournie ; les exports 0.5 arrondissent les degrés
+à sept décimales et les mètres à deux. Aucune reprojection n'est effectuée.
+
+Le champ enrichi facultatif `ban_enrich_coordinate_system` déclare explicitement
+le référentiel des x/y, par exemple `EPSG:2154`. Il est prioritaire sur les
+conventions BAL connues. Hors de ces conventions, une déclaration explicite est
+requise ; une paire x/y incomplète ou non numérique est refusée. Les règles
+territoriales figurent dans la
+[spécification de publication](../ban-core-exporter/specifications/ban-diff/v0.5/specifications/SPECIFICATION_BAN_DIFF_V0.5.md).
+Une ligne sans coordonnées conserve une géométrie sans valeur exploitable.
+Les coordonnées historiques absentes restent indéterminées.
+
 ## Préparer le service
 
 Utiliser Node.js 26 et pnpm 12.29.0. La migration additive `0015_change_reports` est requise,

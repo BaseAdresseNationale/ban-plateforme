@@ -86,7 +86,7 @@ Cas de consolidation confirmé sur le jeu synthétique : une période commençan
 avant la création d'une adresse et finissant après sa désactivation renvoie
 `created` avec `isActive=false`. Cette classification est conservée : la création
 décrit l'apparition de l'objet pendant la période, son statut décrit l'état final.
-Le contrat v0.4 autorise donc `created` avec `status: "disabled"`.
+Le contrat v0.5 autorise donc `created` avec `status: "disabled"`.
 La migration de performance ne change pas cette règle métier.
 
 ## Benchmark de la candidate, en lecture seule

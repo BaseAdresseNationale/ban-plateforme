@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
 import { annotation, languages, messages, t, validateAnnotations } from './locales.mjs'
 import { render } from './site.mjs'
 
@@ -14,7 +15,7 @@ execFileSync(process.execPath, [fileURLToPath(new URL('./build.mjs', import.meta
   stdio: 'pipe',
 })
 const definitions = await readFile(
-  path.join(output, 'fr/ban-standard-definitions-v0.4.schema.html'),
+  path.join(output, 'fr/ban-standard-definitions-v0.5.schema.html'),
   'utf8',
 )
 
@@ -34,7 +35,7 @@ test('la régénération remplace les anciennes sorties et préserve les dossier
   const obsolete = path.join(output, 'obsolete', 'page.html')
   await mkdir(path.dirname(obsolete))
   await writeFile(obsolete, 'ancienne page fictive')
-  const reference = path.join(output, 'fr/ban-standard-definitions-v0.4.schema.html')
+  const reference = path.join(output, 'fr/ban-standard-definitions-v0.5.schema.html')
   await writeFile(reference, 'sortie à régénérer')
 
   execFileSync(process.execPath, [fileURLToPath(new URL('./build.mjs', import.meta.url))], {
@@ -48,42 +49,39 @@ test('la régénération remplace les anciennes sorties et préserve les dossier
 })
 
 test('la référence conserve les contraintes sensibles du contrat BAN', async () => {
-  const coordinates = block(definitions, '/$defs/point/properties/coordinates')
+  const coordinates = block(definitions, '/$defs/coordinate/properties/x')
   assert.match(coordinates, /Obligatoire dans cet objet/)
-  assert.match(coordinates, /<code>items<\/code>[\s\S]*?<code>false<\/code>/)
   assert.match(
-    block(definitions, '/$defs/point/properties/coordinates/prefixItems/0'),
-    /<code>-180<\/code>/,
+    block(definitions, '/$defs/coordinate'),
+    /<code>additionalProperties<\/code>[\s\S]*?<code>false<\/code>/,
   )
-  assert.match(
-    block(definitions, '/$defs/point/properties/coordinates/prefixItems/1'),
-    /<code>90<\/code>/,
-  )
+  assert.match(block(definitions, '/$defs/coordinate/oneOf/0/properties/x'), /<code>-180<\/code>/)
+  assert.match(block(definitions, '/$defs/coordinate/oneOf/0/properties/y'), /<code>90<\/code>/)
   const number = block(definitions, '/$defs/address/allOf/1/properties/number')
   assert.match(number, /Non exigé par ce bloc/)
   assert.match(number, /<code>minimum<\/code>[\s\S]*?<code>0<\/code>/)
   assert.match(
-    block(definitions, '/$defs/toponym/allOf/1/properties/geometry'),
+    block(definitions, '/$defs/toponym/allOf/1/properties/coordinates'),
     /Obligatoire dans cet objet/,
   )
   assert.match(
-    block(definitions, '/$defs/toponym/allOf/1/properties/geometry/anyOf/1'),
+    block(definitions, '/$defs/toponym/allOf/1/properties/coordinates/anyOf/1'),
     /&quot;null&quot;/,
   )
   assert.match(
     block(definitions, '/$defs/address'),
     /<code>unevaluatedProperties<\/code>[\s\S]*?<code>false<\/code>/,
   )
-  const full = await readFile(path.join(output, 'fr/ban-standard-full-v0.4.schema.html'), 'utf8')
+  const full = await readFile(path.join(output, 'fr/ban-standard-full-v0.5.schema.html'), 'utf8')
   assert.match(
     block(full, '/$defs/districtLine/properties/data/allOf/1/properties/status'),
     /<code>&quot;active&quot;<\/code>/,
   )
-  const diff = await readFile(path.join(output, 'fr/ban-standard-diff-v0.4.schema.html'), 'utf8')
+  const diff = await readFile(path.join(output, 'fr/ban-standard-diff-v0.5.schema.html'), 'utf8')
   for (const index of [0, 1]) {
     assert.match(
       block(diff, `/$defs/mkUpdatedAddress/properties/data/prefixItems/${index}`),
-      /ban-standard-definitions-v0\.4\.schema\.html#/,
+      /ban-standard-definitions-v0\.5\.schema\.html#/,
     )
   }
 })
@@ -125,11 +123,11 @@ test('tous les liens et ancres du rendu adapté pointent vers une cible existant
 
 test('les deux langues couvrent les annotations, sans repli silencieux', async () => {
   let count = 0
-  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.4/schemas'))).filter(
+  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.5/schemas'))).filter(
     (name) => name.endsWith('.json'),
   )) {
     const schema = JSON.parse(
-      await readFile(path.join(app, 'specifications/ban-diff/v0.4/schemas', name), 'utf8'),
+      await readFile(path.join(app, 'specifications/ban-diff/v0.5/schemas', name), 'utf8'),
     )
     count += validateAnnotations(schema, name)
     const missing = structuredClone(schema)
@@ -155,7 +153,7 @@ test('les deux langues couvrent les annotations, sans repli silencieux', async (
       )
     }
   }
-  assert.equal(count, 154)
+  assert.equal(count, 220)
   assert.throws(
     () => annotation({ description: 'English' }, 'description', 'fr'),
     /Missing fr translation/,
@@ -197,12 +195,12 @@ test('les traductions des guides préservent les champs techniques et les sectio
 })
 
 test('les trois schémas sources publiés sont des copies exactes', async () => {
-  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.4/schemas'))).filter(
+  for (const name of (await readdir(path.join(app, 'specifications/ban-diff/v0.5/schemas'))).filter(
     (name) => name.endsWith('.json'),
   )) {
     assert.deepEqual(
       await readFile(path.join(output, 'sources/schemas', name)),
-      await readFile(path.join(app, 'specifications/ban-diff/v0.4/schemas', name)),
+      await readFile(path.join(app, 'specifications/ban-diff/v0.5/schemas', name)),
     )
   }
   const css = await readFile(path.join(output, 'assets/dsfr.min.css'), 'utf8')

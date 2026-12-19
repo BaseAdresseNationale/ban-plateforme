@@ -5,20 +5,20 @@ import Cursor from 'pg-cursor'
 import { pool as pgPool } from '@ban/prisma-client'
 import { logger, normalizeExportSelection } from '@ban/tools'
 
-import { fullRequestConfigs } from './full/full-config.js'
 import { diffRequestConfigs } from './diff/diff-config.js'
-import { getExportStorageConfig, streamExport } from './storage.js'
-import { writeChunk } from './helpers/write-chunk.js'
+import { fullRequestConfigs } from './full/full-config.js'
 import {
   DiffOrderBuffer,
   closeCursor,
-  getDiffObjLine,
   getBanStandardEndLine,
   getBanStandardStartLine,
+  getDiffObjLine,
   getQueryParams,
   getSnapshotObjLine,
   streamCursorData,
 } from './helpers/index.js'
+import { writeChunk } from './helpers/write-chunk.js'
+import { getExportStorageConfig, streamExport } from './storage.js'
 import type {
   BanFormatter,
   DataExportParams,
@@ -92,6 +92,7 @@ const writeExportFile = async ({
       abort()
       signal.throwIfAborted()
     }
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
     await writeChunk(output, getBanStandardStartLine(exportType, params, dataTypes), signal)
 
     for (const dataType of dataTypes) {
@@ -131,9 +132,19 @@ const writeExportFile = async ({
 
     if (diffBuffer) await diffBuffer.flush(output, signal)
 
+    await client.query('COMMIT')
     await writeChunk(output, getBanStandardEndLine(statsByDataType), signal)
 
     return statsByDataType
+  } catch (error) {
+    if (!released) {
+      try {
+        await client.query('ROLLBACK')
+      } catch {
+        /* Preserve the original failure. */
+      }
+    }
+    throw error
   } finally {
     signal.removeEventListener('abort', abort)
     if (!released) {

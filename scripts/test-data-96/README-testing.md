@@ -76,7 +76,7 @@ des exports. Ne pas ajouter un export réel aux données de test versionnées.
 ## Validation applicative complémentaire
 
 Pour une évolution du schéma ou des scénarios, contrôler également les endpoints
-snapshot/diff aux dates du catalogue. Les contrôles des exports v0.4 sans données
+snapshot/diff aux dates du catalogue. Les contrôles des exports v0.5 sans données
 sont documentés dans le [guide de l'exporteur](../../apps/ban-core-exporter/README.md) :
 ils appartiennent à l'exporteur, pas au kit.
 

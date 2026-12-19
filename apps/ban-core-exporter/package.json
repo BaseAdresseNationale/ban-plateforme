@@ -26,6 +26,7 @@
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
+    "@nivalis/normadresse": "catalog:",
     "pg-cursor": "catalog:",
     "rascal": "catalog:",
     "zod": "catalog:"
