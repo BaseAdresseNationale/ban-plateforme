@@ -14,10 +14,6 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Démarrer en local](#démarrer-en-local)
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
-- [Service postal](#service-postal)
-- [Clés de ciblage](#clés-de-ciblage)
-
-- [Contexte administratif](#contexte-administratif)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -29,8 +25,12 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 
 ### 1. Préparer les outils et récupérer le projet
 
-Prérequis : **Node.js 24 ou supérieur**, **pnpm 10.12.4** selon le manifeste,
+Prérequis : **Node.js 26 LTS**, **pnpm 12** selon le manifeste,
 Docker avec Compose et un terminal Bash pour les scripts de lancement.
+Les versions exactes de référence sont inscrites dans `.nvmrc` pour Node.js
+et dans le champ `packageManager` du `package.json` racine pour pnpm. La CI et les
+images Node.js générées utilisent ces références.
+
 Docker Desktop convient sur macOS ; sous Windows, utiliser un environnement Bash
 adapté, par exemple WSL, avec Docker accessible.
 
@@ -48,6 +48,21 @@ branche avant de poursuivre :
 ```sh
 # Sélection de la version courante
 git switch main
+```
+
+Si vous utilisez nvm, chargez la référence Node.js dans ce terminal :
+
+```sh
+# Installation de la référence si nécessaire
+nvm install
+# Sélection de la référence pour ce terminal
+nvm use
+```
+
+Avec un autre gestionnaire, sélectionnez la version indiquée dans `.nvmrc`.
+Installez ensuite les dépendances :
+
+```sh
 # Installation des dépendances verrouillées
 pnpm install --frozen-lockfile
 ```
@@ -310,11 +325,17 @@ Le chemin `./data/gazetteer.sqlite` utilisé par le service est relatif à
 `apps/old-district/`. La commande ci-dessus crée seulement le dossier : elle
 ne télécharge et ne copie aucun fichier.
 
-Sans ce référentiel, `old-district` ne peut pas démarrer correctement ; les
-autres services peuvent continuer, mais le merger ne publie aucun lot incomplet.
-Installez le fichier avant de démarrer les applications.
+Sans ce référentiel, `old-district` ne démarre pas. Le merger conserve les
+contributions reçues en attente de celle d’`old-district`. Installez le
+fichier avant de démarrer les applications.
 
 ### 7. Démarrer les applications
+
+Si votre configuration locale existe déjà, renseignez `MERGER_MONGO_URL` et
+`MERGER_MONGO_DB` comme dans `.env.example`. Pour un lancement dans Docker,
+utilisez le modèle `.env.docker`. Ces deux variables sont requises aussi en
+production. Les instances du merger qui partagent les mêmes files RabbitMQ
+doivent utiliser la même base de fusion.
 
 ```sh
 # Démarrage des applications Node en mode développement avec rechargement
@@ -395,7 +416,7 @@ Dans un terminal intégré ouvert à cette racine, vérifiez la version du proje
 pnpm exec biome --version
 ```
 
-Le résultat attendu est `2.6.7`. L’extension de l’éditeur utilise le Biome du
+Le résultat attendu est `2.6.11`. L’extension de l’éditeur utilise le Biome du
 projet ; aucune installation globale n’est nécessaire. Les règles communes
 proviennent de [`biome.json`](./biome.json).
 
@@ -530,12 +551,9 @@ partagés ; un package n’est pas un microservice supplémentaire.
 ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
-│   ├── ban-district-admin/   # Commande de contexte administratif PostgreSQL
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── postal-code/          # API et référentiel postal PostgreSQL/PostGIS
-│   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
-│   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
+│   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
 │   ├── merger/                # Fusion des réponses des enrichisseurs
 │   ├── ban-core-writer/       # Construction des objets BAN et écriture
@@ -560,68 +578,6 @@ ban-platform/
 Les configurations et contrats propres à chaque application restent documentés
 auprès de son code ; les points d’entrée sont regroupés en fin de ce document.
 
-## Service postal
-
-`postal-code` est un service HTTP indépendant qui consulte un référentiel
-postal PostgreSQL/PostGIS. Son worker distinct consomme les messages BAL et fournit
-une contribution obligatoire au merger ; son lancement est explicite.
-
-La migration `0012_postal_reference` crée les tables du schéma `postal`.
-L’alimentation des références est une opération explicite à partir de fichiers
-locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
-Sans référentiel chargé, la consultation répond `503`.
-
-La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
-charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
-Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
-Les routes d’administration nécessitent une activation et des droits SQL explicites.
-
-Voir le [guide du service](apps/postal-code/README.md), les
-[formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
-[contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
-Le [guide du worker](apps/postal-code/ENRICHMENT.md) décrit le raccord BAL.
-
-## Clés de ciblage
-
-`target-key` enrichit les messages `bal.enrich` et publie
-`bal.enriched.target-key`. Il conserve une clé BAL permanente conforme lorsqu’elle
-est fournie ; sinon, son calcul s’appuie sur un registre PostgreSQL de codes de voie.
-Les clés de ciblage ne remplacent pas les UUID BAN.
-
-Le schéma `target_key` est créé par la migration `0014_target_key_registry`.
-Fournissez explicitement `PG_URL` et les paramètres RabbitMQ : le service ne
-charge pas de `.env` lorsqu’il est lancé seul. L’initialisation des communes du
-registre est une préparation distincte ; elle n’est jamais déduite automatiquement
-d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocation.
-
-Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
-les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
-en production reste conditionnée au suivi durable des enrichissements requis**. Le merger
-attend les enrichissements requis et ne publie plus après une simple attente.
-
-Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
-les limites de résolution et la conservation des codes ; la
-[procédure de vérification](apps/target-key/TESTING.md) décrit les tests isolés.
-
-## Contexte administratif
-
-`ban-district-admin` est une commande de consultation et d’enrichissement du
-contexte administratif d’une commune existante. Son worker distinct participe aux
-échanges RabbitMQ du pipeline BAL et diffuse les actualisations par une outbox.
-
-Le contexte est conservé dans `district_admin.context`, lié au district BAN.
-La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
-FULL/DIFF. Les références administratives sont versionnées et leur provenance
-est enregistrée avec le contexte.
-
-La migration `0013_district_administrative_context` et des droits PostgreSQL
-adaptés sont requis. Fournissez explicitement `PG_URL` : la commande ne charge
-pas le `.env` local. `refresh` simule par défaut ; seul `--apply` écrit.
-`read` consulte le contexte enregistré sans téléchargement de référence.
-
-Le [guide de la commande](apps/ban-district-admin/README.md) décrit la préparation,
-les droits, les statuts retournés et les exemples d’utilisation.
-
 ## Parcours d’un fichier BAL
 
 ### Services et échanges RabbitMQ
@@ -641,13 +597,10 @@ flowchart LR
     API -->|"bal.uploaded"| PIPELINE
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
     PARSER -->|"bal.parsed"| PIPELINE
-    PIPELINE -->|"bal.parsed · ban.orchestrator"| ORCH["orchestrator"]
-    ORCH -->|"bal.enrich"| PIPELINE
 
-    PIPELINE -->|"bal.enrich · 5 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district<br/>postal-code<br/>ban-district-admin"]
+    PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
-    ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
 
     PIPELINE -->|"bal.enriched.* · ban.merger"| MERGER["merger"]
     MERGER -->|"bal.ready"| PIPELINE
@@ -658,19 +611,19 @@ flowchart LR
 
 Une flèche pleine représente un transfert HTTP, un message ou une écriture,
 selon son libellé. La flèche pointillée représente une dépendance de lecture.
-Le regroupement des cinq enrichisseurs sert à garder le schéma lisible :
+Le regroupement des trois enrichisseurs sert à garder le schéma lisible :
 ils sont des processus indépendants, avec les queues `ban.beautifier`,
-`ban.target-key`, `ban.old-district`, `ban.postal-code` et `ban.ban-district-admin`.
+`ban.target-key` et `ban.old-district`.
 
 ### Du dépôt du fichier aux bases de données
 
 | Étape | Service | Transformation et résultat |
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
-| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
-| 3. Distribution | `orchestrator` | Ajoute les métadonnées d’orchestration et publie `bal.enrich`. Chaque enrichisseur reçoit le lot via sa propre queue. |
-| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district`, `postal-code`, `ban-district-admin` | Produisent les libellés/suffixes, clés, anciennes communes, données postales et contexte administratif. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Persiste les cinq réponses corrélées par empreinte source et index de ligne, puis publie `bal.ready` après confirmation RabbitMQ. |
+| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
+| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
+| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
+| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 
@@ -680,16 +633,16 @@ son analyse reste dans `bal-parser`. Les anciennes routes de démonstration
 
 ### Limites actuelles à connaître
 
-- Le merger conserve les contributions dans Mongo et attend les cinq enrichisseurs.
-  Un service arrêté ou retardé laisse le lot en attente, sans publication partielle.
-  Le diagnostic et les procédures de reprise sont décrits dans le [guide du merger](apps/merger/README.md).
+- Le merger garde les contributions reçues dans MongoDB. Un dépôt reste en
+  attente si un enrichisseur est arrêté ou retardé. Le
+  [README du merger](apps/merger/README.md) décrit sa configuration MongoDB
+  et la reprise de la fusion après redémarrage.
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
   Une erreur peut survenir entre les deux écritures ; le schéma ne garantit
   pas leur synchronisation atomique.
-- La projection lookup, activée explicitement, publie une version complète par commune
-  via son manifeste Mongo. Les écritures canoniques restent distinctes. Les reprises et
-  quarantaines sont décrites service par service ; les doublons restent possibles.
-  Voir le [guide du writer](apps/ban-core-writer/README.md).
+- Le pipeline BAL ne fournit pas un suivi de complétude par commune
+  avec une relance globale garantie. Les reprises et quarantaines doivent être
+  décrites service par service ; elles ne sont pas uniformes dans tout le pipeline.
 
 Les noms exacts, les bindings et les configurations locales sont détaillés dans
 [RABBITMQ.md](./RABBITMQ.md). Les contrats HTTP sont dans
@@ -758,6 +711,24 @@ et le [contrat HTTP](apps/ban-core-api/openapi.yaml).
 Le contrat NDJSON BAN v0.4 et ses outils sont dans
 [les spécifications d’export](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md).
 
+### Configuration S3 locale et anciens noms MinIO
+
+RustFS utilise les variables `RUSTFS_*` et le nom de service `rustfs`. Avant de
+redémarrer une installation configurée avec les anciens noms, reporter les
+valeurs dans la configuration suivante et conserver le volume RustFS existant :
+
+| Ancienne configuration | Configuration RustFS |
+| --- | --- |
+| `MINIO_ROOT_USER` | `RUSTFS_ACCESS_KEY` |
+| `MINIO_ROOT_PASSWORD` | `RUSTFS_SECRET_KEY` |
+| `MINIO_API_PORT` | `RUSTFS_API_PORT` |
+| `MINIO_CONSOLE_PORT` | `RUSTFS_CONSOLE_PORT` |
+| `http://minio:9000` dans le réseau Compose | `http://rustfs:9000` |
+
+Les anciens noms ne sont plus pris en charge. Sans valeurs `RUSTFS_*` explicites,
+les identifiants locaux par défaut de Compose sont `rustfsadmin`. Les variables
+`EXPORT_S3_*` restent les paramètres du client S3, également utilisé avec RustFS.
+
 ## Base PostgreSQL et migrations
 
 Prisma exécute des migrations SQL qui peuvent créer des fonctions, triggers,
@@ -786,15 +757,24 @@ Dans un terminal à la racine, après installation des dépendances et préparat
 des packages requis :
 
 ```sh
-# Construction de toutes les applications et de leurs dépendances
+# Construction des sorties de production des applications et dépendances
 pnpm build
+# Vérification des types des sources et des tests, sans émission
+pnpm typecheck
 # Exécution des suites test disponibles dans le workspace
 pnpm test
+# Vérification des builds et des véritables paquets de production
+pnpm test:artifacts
 # Vérification des conventions Biome du projet
 pnpm test:quality
 # Vérification de l’assistant .env et de son chargement, sur des fichiers fictifs
 pnpm test:env
 ```
+
+Les builds nettoient leur propre `dist` et en excluent les tests et les outils
+de développement. `pnpm typecheck` conserve la vérification des types de toutes
+les sources. Les règles de packaging sont décrites dans
+[les conventions de compilation](CONTRIBUTING.md#compilation-et-paquets-de-production).
 
 `pnpm test` ignore les packages sans script `test`. Il ne lance pas les suites
 PostgreSQL opt-in, les benchmarks ni les migrations. Sa réussite ne signifie
@@ -907,7 +887,3 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Santé et aperçu des contrats HTTP | [Guide de ban-core-api](apps/ban-core-api/README.md) |
-| Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |
-| Clés de ciblage et registre des voies | [Guide de target-key](apps/target-key/README.md) · [Vérifications](apps/target-key/TESTING.md) |
-
-| Contexte administratif des communes | [Guide de ban-district-admin](apps/ban-district-admin/README.md) |

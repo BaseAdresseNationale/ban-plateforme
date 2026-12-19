@@ -1,6 +1,6 @@
 /** Owned, synthetic integration infrastructure shared by the test and human recipe.
- * B2/C2/D2, orchestrator, merger, writer and API use their actual runtime factories.
- * CSV parsing uses the actual parser function; beauty and old-district are explicit fixtures.
+ * Parser, merger, writer and API use their compiled service entry points.
+ * Postal, administrative and target-key consumers are real; beauty and old-district use fixtures.
  */
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -20,8 +20,6 @@ import rascal from 'rascal'
 import { publishConfirmed, shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
 import { lookupCollections } from '@ban/shared-lib'
 
-import { parseBalForBan } from '../../../bal-parser/src/parseBalForBan.js'
-import { startLookupWriter } from '../../../ban-core-writer/src/lookup/worker.js'
 import { createAdministrativeConsumer } from '../../../ban-district-admin/src/consumer.js'
 import type { AdministrativeReference } from '../../../ban-district-admin/src/context.js'
 import { contentHash, fileKinds, referenceUrl } from '../../../ban-district-admin/src/context.js'
@@ -32,8 +30,6 @@ import {
   createAdministrativeRabbitConfig,
 } from '../../../ban-district-admin/src/rabbitmq.config.js'
 import { createDistrictRepository } from '../../../ban-district-admin/src/repository.js'
-import { startMerger } from '../../../merger/src/index.js'
-import { startOrchestrator } from '../../../orchestrator/src/index.js'
 import { startPostalWorker } from '../../../postal-code/src/worker.js'
 import { createConsumer as createTargetConsumer } from '../../../target-key/src/consumer.js'
 import {
@@ -418,10 +414,11 @@ export async function createPipelineFixture() {
       ] as const)
         Object.assign(vhost[field], source[field])
     const queues = {
-      parser: 'ban.parser',
+      parsed: 'ban.lookup-http-parsed',
       fixtures: 'ban.lookup-http-fixtures',
       observe: 'ban.lookup-http-observe',
       ready: 'ban.lookup-http-ready',
+      accepted: 'ban.lookup-http-accepted',
     }
     Object.assign(
       vhost.queues,
@@ -433,10 +430,11 @@ export async function createPipelineFixture() {
       ),
     )
     for (const [name, queue, key] of [
-      ['parser', queues.parser, 'bal.uploaded'],
-      ['fixtures', queues.fixtures, 'bal.enrich'],
+      ['parsed', queues.parsed, 'bal.parsed'],
+      ['fixtures', queues.fixtures, 'bal.parsed'],
       ['observe', queues.observe, 'bal.enriched.*'],
       ['ready', queues.ready, 'bal.ready'],
+      ['accepted', queues.accepted, 'bal.lookup.accepted'],
     ]) {
       Object.assign(vhost.bindings, {
         [`fixture-${name}`]: { source: 'ban.pipeline', destination: queue, bindingKey: key },
@@ -473,7 +471,8 @@ export async function createPipelineFixture() {
     const observed: { id: string; service: string }[] = [],
       failures: { stage: string; original?: { id?: string }; reason?: string }[] = [],
       parsed: Record<string, unknown>[] = [],
-      ready: unknown[] = []
+      ready: unknown[] = [],
+      accepted: Record<string, unknown>[] = []
     const subscribe = async (
       name: string,
       handler: (
@@ -505,11 +504,8 @@ export async function createPipelineFixture() {
     await subscribe(targetSubscriptions.balToTargetKey, (content, message, ack) =>
       target(content, message.properties.headers?.['target-key-attempts'], ack),
     )
-    await subscribe('fixture-parser', async (content, _message, ack) => {
-      const rows = await parseBalForBan(String(content.payload))
-      const input = { id: content.id, rows, meta: { filename: content.filename } }
-      parsed.push(input)
-      await publishConfirmed(activeBroker, 'fixture-parsed', input)
+    await subscribe('fixture-parsed', (content, _message, ack) => {
+      parsed.push(content)
       ack()
     })
     await subscribe('fixture-fixtures', async (content, _message, ack) => {
@@ -550,14 +546,15 @@ export async function createPipelineFixture() {
       ready.push(content)
       ack()
     })
+    await subscribe('fixture-accepted', (content, _message, ack) => {
+      accepted.push(content)
+      ack()
+    })
     for (const stage of ['postal', 'admin', 'target'])
       await subscribe(`fixture-failed-${stage}`, (content, _message, ack) => {
         failures.push({ stage, ...content })
         ack()
       })
-    stoppers.push(await startLookupWriter({ db, env: rabbitEnv }))
-    stoppers.push(await startMerger({ db, env: rabbitEnv }))
-    stoppers.push(await startOrchestrator({ env: rabbitEnv }))
     stoppers.push(
       await startPostalWorker({
         env: { ...rabbitEnv, PG_URL: pgUrl, POSTAL_CODE_RETRY_DELAY_MS: '50' },
@@ -570,6 +567,64 @@ export async function createPipelineFixture() {
         report: () => {},
       }),
     )
+    const serviceEnv = {
+      PATH: process.env.PATH,
+      PG_URL: pgUrl,
+      PG_HOST: '127.0.0.1',
+      PG_PORT: String(pgPort),
+      PG_DB: namespace,
+      PG_USER: 'lookup_test',
+      PG_PASSWORD: 'lookup-test-only',
+      MONGO_URI: mongoOwner,
+      MONGO_HOST: '127.0.0.1',
+      MONGO_PORT: String(mongoPort),
+      MONGO_DB: namespace,
+      MERGER_MONGO_URL: mongoOwner,
+      MERGER_MONGO_DB: namespace,
+      LOOKUP_ENABLED: '1',
+      ...rabbitEnv,
+    }
+    const startService = async (name: string) => {
+      const entry = `${root}/apps/${name}/dist/index.js`
+      assert.ok(existsSync(entry), `Build ${name} before running the lookup recipe`)
+      const child = spawn(process.execPath, [entry], {
+        cwd: root,
+        env: serviceEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      const exited = new Promise<void>((done) => {
+        child.once('exit', () => done())
+        child.once('error', () => done())
+      })
+      stoppers.push(async () => {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        const force = setTimeout(() => child.kill('SIGKILL'), 5000)
+        child.kill('SIGTERM')
+        try {
+          await exited
+        } finally {
+          clearTimeout(force)
+        }
+      })
+      let ready = false
+      let buffer = ''
+      child.stdout?.on('data', (chunk) => {
+        buffer = (buffer + String(chunk)).slice(-1024)
+        ready ||= buffer.includes('En écoute')
+      })
+      child.stderr?.resume()
+      try {
+        await waitFor(() => {
+          assert.equal(child.exitCode, null, `Owned ${name} exited before readiness`)
+          assert.equal(child.signalCode, null, `Owned ${name} was interrupted`)
+          return ready
+        })
+      } catch {
+        throw new Error(`Owned ${name} did not become ready`)
+      }
+    }
+    for (const service of ['ban-core-writer', 'merger', 'bal-parser']) await startService(service)
+
     const mongoRead = `mongodb://lookup_reader:lookup-test-only@127.0.0.1:${mongoPort}/${namespace}?authSource=${namespace}`
     apiDirectory = await mkdtemp(path.join(os.tmpdir(), 'ban-lookup-api-'))
     const apiEntry = `${root}/apps/ban-core-api/dist/index.js`
@@ -689,6 +744,7 @@ export async function createPipelineFixture() {
       observed,
       failures,
       ready,
+      accepted,
       parsed,
       db,
       stop,

@@ -11,6 +11,8 @@ import express from 'express'
 import type { Db } from 'mongodb'
 
 import { startCoreApi } from '../src/index.js'
+import { publications as balPublications } from '../src/rabbitmq.config.js'
+import { createBalRouter } from '../src/routes/bal/index.js'
 import { storedDocument } from '../src/lookup/test-support.js'
 
 const enabled = process.env.RUN_LOOKUP_HTTP_TESTS === '1'
@@ -89,16 +91,12 @@ describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, 
           mongoClosed++
         },
       }),
-      loadLegacy: async () => ({
+      loadLegacy: async (uploadDirectory) => ({
         dataRoutes,
         reportRoutes,
-        publications: {
-          legacyBalUploaded: 'legacy-upload',
-          balUploaded: 'upload',
-        },
-        publish: async (...input) => {
+        balRoutes: createBalRouter(uploadDirectory, async (...input) => {
           publications.push(input)
-        },
+        }),
         close: async () => {
           legacyClosed++
         },
@@ -135,6 +133,7 @@ describe('real loopback HTTP with synthetic read adapters', { skip: !enabled }, 
     assert.equal(response.status, 202)
     assert.deepEqual(await response.json(), { status: 'queued', source: 'text' })
     assert.equal(publications.length, 1)
+    assert.equal((publications[0] as unknown[])[0], balPublications.balUploaded)
     for (const route of ['/upload-bal', '/send-bal']) {
       const removed = await fetch(`${base}${route}`, {
         method: 'POST',

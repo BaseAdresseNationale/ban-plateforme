@@ -1,0 +1,229 @@
+import type { Pool, PoolClient } from 'pg'
+
+import type { BalMessage } from '@ban/rabbitmq'
+import { canonicalBanUuid } from '@ban/shared-lib'
+
+import type { DepositProgress } from './deposit.js'
+import { InvalidBalError, PermanentWriterError } from './errors.js'
+import { getBanObjectsFromBalRows, isToponymWithoutAddress } from './helper.js'
+
+type BanObjects = ReturnType<typeof getBanObjectsFromBalRows>
+
+// Caractères supprimés par String.trim(), pour retrouver les COG historiques à la lecture.
+const cogPadding =
+  ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007' +
+  '\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+
+export class BalLifecycleRegressionError extends PermanentWriterError {
+  constructor() {
+    super('BAL refusée : des Ban-ID manquent pour une commune déjà intégrée avec cycle de vie')
+    this.name = 'BalLifecycleRegressionError'
+  }
+}
+
+async function assertActiveParents(
+  client: PoolClient,
+  table: 'district' | 'common_toponym' | 'address',
+  ids: string[],
+) {
+  const unique = [...new Set(ids)].sort()
+  if (!unique.length) return
+  const { rows } = await client.query(
+    `SELECT id FROM ban.${table} WHERE id = ANY($1::uuid[]) AND "isActive" FOR SHARE`,
+    [unique],
+  )
+  if (rows.length !== unique.length) throw new PermanentWriterError('Parent BAN absent ou inactif')
+}
+
+async function writePostgres(client: PoolClient, objects: BanObjects) {
+  const jsonArray = (value: unknown) => (value as unknown[]).map((item) => JSON.stringify(item))
+  for (const district of Object.values(objects.districts)) {
+    await client.query(
+      `INSERT INTO ban.district AS d (id, labels, "updateDate", meta, config)
+       VALUES ($1, $2::jsonb[], now(), $3, '{"balLifecycle":true}')
+       ON CONFLICT (id) DO UPDATE SET labels = EXCLUDED.labels, "updateDate" = now(),
+         meta = COALESCE(d.meta, '{}') || EXCLUDED.meta,
+         config = COALESCE(d.config, '{}') || EXCLUDED.config
+       WHERE d."isActive" AND (d.labels, d.meta, d.config) IS DISTINCT FROM
+         (EXCLUDED.labels, COALESCE(d.meta, '{}') || EXCLUDED.meta,
+          COALESCE(d.config, '{}') || EXCLUDED.config)`,
+      [district.id, jsonArray(district.labels), district.meta],
+    )
+  }
+  await assertActiveParents(client, 'district', Object.keys(objects.districts))
+  for (const toponym of Object.values(objects.commonToponyms)) {
+    await client.query(
+      `INSERT INTO ban.common_toponym AS t (id, "districtID", labels, geometry, "updateDate", meta)
+       VALUES ($1, $2, $3::jsonb[], $4, now(), $5)
+       ON CONFLICT (id) DO UPDATE SET "districtID" = EXCLUDED."districtID",
+         labels = EXCLUDED.labels, geometry = EXCLUDED.geometry, "updateDate" = now(),
+         meta = COALESCE(t.meta, '{}') || EXCLUDED.meta
+       WHERE t."isActive" AND (t."districtID", t.labels, t.geometry, t.meta) IS DISTINCT FROM
+         (EXCLUDED."districtID", EXCLUDED.labels, EXCLUDED.geometry,
+          COALESCE(t.meta, '{}') || EXCLUDED.meta)`,
+      [toponym.id, toponym.districtID, jsonArray(toponym.labels), toponym.geometry, toponym.meta],
+    )
+  }
+  const parents = Object.values(objects.addresses).flatMap((address) => [
+    address.mainCommonToponymID as string,
+    ...(address.secondaryCommonToponymIDs as string[]),
+  ])
+  await assertActiveParents(client, 'common_toponym', [
+    ...Object.keys(objects.commonToponyms),
+    ...parents,
+  ])
+  for (const address of Object.values(objects.addresses)) {
+    await client.query(
+      `INSERT INTO ban.address AS a
+         (id, "districtID", "mainCommonToponymID", "secondaryCommonToponymIDs",
+          number, suffix, labels, positions, certified, "updateDate", meta)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb[], $8::jsonb[], $9, now(), $10)
+       ON CONFLICT (id) DO UPDATE SET "districtID" = EXCLUDED."districtID",
+         "mainCommonToponymID" = EXCLUDED."mainCommonToponymID",
+         "secondaryCommonToponymIDs" = EXCLUDED."secondaryCommonToponymIDs",
+         number = EXCLUDED.number, suffix = EXCLUDED.suffix, labels = EXCLUDED.labels,
+         positions = EXCLUDED.positions, certified = EXCLUDED.certified,
+         "updateDate" = now(), meta = COALESCE(a.meta, '{}') || EXCLUDED.meta
+       WHERE a."isActive" AND
+         (a."districtID", a."mainCommonToponymID", a."secondaryCommonToponymIDs",
+          a.number, a.suffix, a.labels, a.positions, a.certified, a.meta) IS DISTINCT FROM
+         (EXCLUDED."districtID", EXCLUDED."mainCommonToponymID", EXCLUDED."secondaryCommonToponymIDs",
+          EXCLUDED.number, EXCLUDED.suffix, EXCLUDED.labels, EXCLUDED.positions,
+          EXCLUDED.certified, COALESCE(a.meta, '{}') || EXCLUDED.meta)`,
+      [
+        address.id,
+        address.districtID,
+        address.mainCommonToponymID,
+        address.secondaryCommonToponymIDs,
+        address.number === null ? null : Number(address.number),
+        address.suffix ?? null,
+        jsonArray(address.labels),
+        jsonArray(address.positions),
+        address.certified,
+        address.meta,
+      ],
+    )
+  }
+  await assertActiveParents(client, 'address', Object.keys(objects.addresses))
+}
+
+export async function persistBal(
+  pool: Pool,
+  message: BalMessage,
+  publish: (objects: BanObjects, withIds: boolean) => Promise<void>,
+  progress?: DepositProgress,
+) {
+  if (!message.rows.length) throw new InvalidBalError('BAL vide')
+  for (const row of message.rows) {
+    if (!row.commune_insee?.trim()) throw new InvalidBalError('Code INSEE manquant')
+    const number = row.numero?.trim() ?? ''
+    if (number && (!/^\d+$/.test(number) || Number(number) > 99_999)) {
+      throw new InvalidBalError('Numéro BAL invalide : entier de 0 à 99999 attendu')
+    }
+  }
+  if (progress?.deposit.postgres_done && progress.deposit.with_ids === null) {
+    throw new Error('Décision de persistance durable absente')
+  }
+  const withIds = progress?.deposit.postgres_done
+    ? progress.deposit.with_ids === true
+    : message.rows.every(
+        (row) =>
+          row.id_ban_commune &&
+          row.id_ban_toponyme &&
+          (!row.numero?.trim() || isToponymWithoutAddress(row) || row.id_ban_adresse),
+      )
+  let objects: BanObjects
+  try {
+    objects = getBanObjectsFromBalRows(message.rows, 'fra', withIds)
+  } catch (error) {
+    if (error instanceof TypeError) throw new InvalidBalError(error.message)
+    throw error
+  }
+  const codes = [...new Set(message.rows.map((row) => row.commune_insee?.trim()))].sort()
+  const districtIds = [
+    ...new Set(
+      message.rows.flatMap((row) =>
+        row.id_ban_commune ? [canonicalBanUuid(row.id_ban_commune)] : [],
+      ),
+    ),
+  ].sort()
+  const lockKeys = [
+    ...codes.map((code) => `cog:${code}`),
+    ...districtIds.map((id) => `id:${id}`),
+  ].sort()
+  const client = progress?.client ?? (await pool.connect())
+  const locked: string[] = []
+  try {
+    // Verrous de session : la publication reste sérialisée après le COMMIT PostgreSQL.
+    for (const code of lockKeys) {
+      await client.query('SELECT pg_advisory_lock(182015, hashtext($1))', [code])
+      locked.push(code)
+    }
+    if (progress?.deposit.completed) return
+    if (progress) {
+      const newer = await client.query(
+        'SELECT 1 FROM ban.writer_partition WHERE key = ANY($1::text[]) AND rank > $2::bigint LIMIT 1',
+        [lockKeys, progress.deposit.rank],
+      )
+      if (newer.rows.length)
+        throw new PermanentWriterError('Dépôt dépassé par une intégration plus récente')
+    }
+    await client.query('BEGIN')
+    try {
+      if (!progress?.deposit.postgres_done || !withIds) {
+        if (withIds) await writePostgres(client, objects)
+        else {
+          const { rows } = await client.query(
+            `WITH districts AS (
+             SELECT id, meta, config FROM ban.district
+             UNION ALL SELECT id, meta, config FROM ban.district_h
+           )
+           SELECT 1 FROM districts d WHERE
+           (btrim(d.meta->'insee'->>'cog', $3) = ANY($1::text[]) OR d.id = ANY($2::uuid[]))
+           AND (d.config->>'balLifecycle' = 'true'
+             OR EXISTS (SELECT 1 FROM ban.common_toponym t WHERE t."districtID" = d.id)
+             OR EXISTS (SELECT 1 FROM ban.common_toponym_h t WHERE t."districtID" = d.id)
+             OR EXISTS (SELECT 1 FROM ban.address a WHERE a."districtID" = d.id)
+             OR EXISTS (SELECT 1 FROM ban.address_h a WHERE a."districtID" = d.id)) LIMIT 1`,
+            [codes, districtIds, cogPadding],
+          )
+          if (rows.length) throw new BalLifecycleRegressionError()
+        }
+        if (progress && !progress.deposit.postgres_done) {
+          for (const key of lockKeys) {
+            await client.query(
+              'INSERT INTO ban.writer_partition (key, rank) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET rank=EXCLUDED.rank',
+              [key, progress.deposit.rank],
+            )
+          }
+          await client.query(
+            'UPDATE ban.writer_deposit SET postgres_done=true, with_ids=$2 WHERE id=$1',
+            [message.id, withIds],
+          )
+        }
+      }
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    }
+    if (progress) {
+      progress.deposit.postgres_done = true
+      progress.deposit.with_ids = withIds
+    }
+    // Un échec Mongo ne supprime pas la preuve durable d'intégration PostgreSQL.
+    await publish(objects, withIds)
+    if (progress)
+      await client.query('UPDATE ban.writer_deposit SET completed=true WHERE id=$1', [message.id])
+  } finally {
+    try {
+      for (const code of locked.reverse()) {
+        await client.query('SELECT pg_advisory_unlock(182015, hashtext($1))', [code])
+      }
+      if (!progress) client.release()
+    } catch {
+      if (!progress) client.release(true)
+      else progress.broken = true
+    }
+  }
+}

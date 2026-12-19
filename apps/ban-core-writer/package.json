@@ -9,26 +9,21 @@
   "scripts": {
     "test:prisma": "tsx  --env-file=../../.env src/test/prisma-test.ts",
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json",
-    "test": "vitest run",
-    "lookup:worker": "tsx src/lookup/worker.ts",
-    "test:lookup:mongo": "RUN_LOOKUP_MONGO_TESTS=1 vitest run src/lookup/mongo-store.test.ts",
-    "test:lookup:worker": "RUN_LOOKUP_WORKER_TESTS=1 vitest run src/lookup/worker.test.ts"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
-    "@ban/config": "workspace:*",
     "@ban/api": "workspace:*",
+    "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "@ban/tools": "workspace:*",
-    "mongodb": "^6.18.0",
-    "pg": "^8.16.3",
-    "rascal": "^20.1.1",
     "@ban/shared-lib": "workspace:*",
-    "@etalab/project-legal": "0.6.0",
-    "@mapbox/tilebelt": "1.0.2",
-    "proj4": "2.8.1"
+    "@ban/tools": "workspace:*",
+    "mongodb": "catalog:",
+    "pg": "catalog:",
+    "rascal": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.15.5"
+    "@types/pg": "catalog:"
   }
 }

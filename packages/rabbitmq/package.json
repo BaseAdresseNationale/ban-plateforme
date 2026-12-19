@@ -5,25 +5,19 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts src/pipeline.ts --format esm --dts",
-    "dev": "tsup src/index.ts src/pipeline.ts --format esm --dts --watch",
-    "test": "vitest run"
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "dev": "tsup src/index.ts --format esm --dts --watch",
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
-    "dotenv": "^17.2.1",
-    "rascal": "^20.1.1"
+    "dotenv": "catalog:",
+    "rascal": "catalog:"
   },
   "devDependencies": {
-    "@types/rascal": "^10.2.1"
+    "@types/rascal": "catalog:"
   },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./pipeline": {
-      "types": "./dist/pipeline.d.ts",
-      "default": "./dist/pipeline.js"
-    }
-  }
+  "files": [
+    "dist"
+  ]
 }

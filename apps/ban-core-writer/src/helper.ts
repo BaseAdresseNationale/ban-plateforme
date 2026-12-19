@@ -1,14 +1,5 @@
 import type { BalRow } from '@ban/rabbitmq'
-import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
-import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBalObjectIds } from '@ban/shared-lib'
-
-const legacyDeprecatedId = (value: unknown): { legacyDeprecatedId?: string } => {
-  if (value === undefined) return {}
-  if (typeof value !== 'string' || !value || value.length > 512) {
-    throw new TypeError('Invalid deprecated legacy identifier')
-  }
-  return { legacyDeprecatedId: value }
-}
+import { canonicalBanUuid } from '@ban/shared-lib'
 
 type Label = {
   isoCode: string
@@ -28,49 +19,18 @@ type Position = {
 type BalEntity = Record<string, unknown> & {
   id: string
   positions?: Position[]
-  secondaryCommonToponymIDs?: string[]
   meta: {
     ban: Record<string, unknown> & { oldDistrict?: { labels: Label[]; code: string } | null }
-    laPoste?: PostalMetadata
     [key: string]: unknown
   }
 }
 
-const targetKeys = (value: unknown): { targetKeys?: string[] } => {
-  if (value === undefined) return {}
-  if (
-    !Array.isArray(value) ||
-    value.length > 100 ||
-    value.some((key) => typeof key !== 'string' || !key || key.length > 1024)
-  ) {
-    throw new TypeError('Invalid target-key metadata')
-  }
-  return { targetKeys: [...value] }
-}
+export const EMPTY_TOPONYM_BAL_IDENTIFIER = 99_999 // Valeur utilisée dans la BAL pour indiquer un toponyme sans numero.
 
-const addressInterop = (row: Record<string, unknown>) => {
-  const provided = row.cle_interop
-  const computed = row.ban_enrich_deprecated_cle_interop
-  const retained = row.ban_enrich_retained_cle_interop
-  for (const value of [provided, computed, retained]) {
-    if (value !== undefined && (typeof value !== 'string' || value.length > 512)) {
-      throw new TypeError('Invalid interop metadata')
-    }
-  }
-  return {
-    ...(provided !== undefined || computed !== undefined
-      ? {
-          interop: {
-            ...(provided !== undefined ? { balProvidedKey: provided } : {}),
-            ...(computed !== undefined ? { banComputedKey: computed } : {}),
-          },
-        }
-      : {}),
-    ...(retained !== undefined ? { interopSelection: { retainedKey: retained } } : {}),
-  }
-}
-
-export { EMPTY_TOPONYM_BAL_IDENTIFIER }
+export const isToponymWithoutAddress = (row: BalRow) =>
+  // Détecter le préfixe conserve le comportement historique de parseInt sans base.
+  !!row.numero &&
+  parseInt(row.numero, /^\s*[+-]?0x/i.test(row.numero) ? 16 : 10) === EMPTY_TOPONYM_BAL_IDENTIFIER
 
 const getLabelsFromRow =
   (row: BalRow, defaultIsoCode: string = 'fra') =>
@@ -106,60 +66,6 @@ const getItemPositions = (item: { positions?: Position[] } | undefined, row: Bal
   return position
 }
 
-type PostalMetadata = {
-  codePostal: string[]
-  libelleAcheminement: string | null
-  libellesAcheminement: Record<string, string>
-  statuses: string[]
-}
-
-/** Preserve each code/label pair and all terminal states across position rows. */
-const getPostalMetadata = (
-  previous: PostalMetadata | undefined,
-  enrichment: unknown,
-): PostalMetadata => {
-  const empty = previous ?? {
-    codePostal: [],
-    libelleAcheminement: null,
-    libellesAcheminement: {},
-    statuses: [],
-  }
-  if (enrichment === undefined) return empty
-  if (!enrichment || typeof enrichment !== 'object') throw new Error('Invalid postal enrichment')
-  const value = enrichment as Record<string, unknown>
-  if (
-    !['matched', 'not-found', 'ambiguous'].includes(String(value.status)) ||
-    !Array.isArray(value.codes) ||
-    !value.codes.every((code) => typeof code === 'string' && /^\d{5}$/.test(code)) ||
-    !value.labels ||
-    typeof value.labels !== 'object' ||
-    Array.isArray(value.labels)
-  )
-    throw new Error('Invalid postal enrichment')
-  if (
-    (value.status === 'matched' && value.codes.length === 0) ||
-    (value.status !== 'matched' && value.codes.length !== 0) ||
-    Object.keys(value.labels).some((code) => !(value.codes as string[]).includes(code))
-  )
-    throw new Error('Invalid postal enrichment')
-  const incoming = value.labels as Record<string, unknown>
-  const labels = { ...empty.libellesAcheminement }
-  for (const code of value.codes as string[]) {
-    const label = incoming[code]
-    if (typeof label !== 'string' || !label.trim()) throw new Error('Invalid postal enrichment')
-    if (labels[code] !== undefined && labels[code] !== label)
-      throw new Error('Inconsistent postal delivery labels')
-    labels[code] = label
-  }
-  const codes = [...new Set([...empty.codePostal, ...(value.codes as string[])])].sort()
-  return {
-    codePostal: codes,
-    libelleAcheminement: codes.length === 1 ? labels[codes[0]] : null,
-    libellesAcheminement: labels,
-    statuses: [...new Set([...empty.statuses, String(value.status)])].sort(),
-  }
-}
-
 export const getBanObjectsFromBalRows = (
   rows: BalRow[],
   defaultIsoCode: string,
@@ -169,10 +75,38 @@ export const getBanObjectsFromBalRows = (
   const commonToponyms: Record<string, BalEntity> = {}
   const districts: Record<string, BalEntity> = {}
 
+  const standardizeLabel = (label: string) => {
+    const string_norm = label.normalize('NFD').replace(/\p{Diacritic}/gu, '') // Old method: .replace(/[\u0300-\u036f]/g, "");
+
+    return string_norm.trim().toUpperCase().replace(/\s+/g, '_')
+  }
   rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
+    const cog = row.commune_insee?.trim()
 
-    const rowIds = getBalObjectIds(row, isWithId)
+    const rowIds: { idDistrict?: string; idCommonToponym?: string; idAddress?: string } = {}
+
+    // Utilisation des IDs-BAN stables si disponibles, sinon
+    // fallback sur des IDs instables générés à partir des données de la BAL
+    if (isWithId) {
+      if (row.id_ban_commune) rowIds.idDistrict = canonicalBanUuid(row.id_ban_commune)
+      if (row.id_ban_toponyme) rowIds.idCommonToponym = canonicalBanUuid(row.id_ban_toponyme)
+      if (row.id_ban_adresse && !isToponymWithoutAddress(row))
+        rowIds.idAddress = canonicalBanUuid(row.id_ban_adresse)
+    } else {
+      // - District : Code INSEE
+      if (cog) rowIds.idDistrict = `no-id-district--${cog}` // FIXME: Réccuperer l'ID-BAN de la commune ou générer un ID à partir du code INSEE
+      // - CommonToponyme : [ID District (Without Prefix)] + Label dans un format standardisé (Latin-1, Majustule, Underscore en remplacement des espaces)
+      if (getterLabels('voie_nom')[0]?.value)
+        rowIds.idCommonToponym = `no-id-toponym--${
+          rowIds.idDistrict?.split('--')[1]
+        }--${standardizeLabel(getterLabels('voie_nom')[0].value)}`
+      // - Adresse : [ID District (Without Prefix)] + [ID CommonToponym (Without Prefix)] + Numero+suffix
+      if ((row.numero?.trim() || row.id_ban_adresse) && !isToponymWithoutAddress(row))
+        rowIds.idAddress = `no-id-address--${rowIds.idDistrict?.split('--')[1]}--${
+          rowIds.idCommonToponym?.split('--')?.[2] || 'unknown'
+        }--${row.numero?.trim() || `sans-numero-${row.id_ban_adresse}`}${row.suffixe ? `-${row.suffixe}` : ''}`
+    }
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
 
@@ -181,23 +115,21 @@ export const getBanObjectsFromBalRows = (
       districts[rowIds.idDistrict] = {
         ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
-        ...(row.ban_enrich_administrative_context
-          ? { administrativeContext: getAdministrativeContext(row, rowIds.idDistrict) }
-          : {}),
         labels: getterLabels('commune_nom') || [],
         meta: {
           ban: {
             source: row.source || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            ...targetKeys(row.ban_enrich_ban_target_keys_district),
-            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_district),
+            DEPRECATED_cleInterop: row.cle_interop || '',
+            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
+            targetKeys: row.ban_enrich_ban_target_keys_district || [''],
           },
           dgfip: {
             codeDepartement: row.code_departement || '',
           },
           insee: {
-            cog: row.commune_insee || '',
-            mainCog: row.ban_enrich_main_cog || row.commune_insee,
+            cog: cog || '',
+            mainCog: row.ban_enrich_main_cog || cog,
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || true,
           },
@@ -226,24 +158,25 @@ export const getBanObjectsFromBalRows = (
             source: row.source || '',
             sourceNomVoie: row.ban_source_nom_voie || '', // TODO: WHAT IS THIS?
             hashIdFix: row.ban_enrich_hash_id_fix || '',
+            DEPRECATED_id: '???',
             DEPRECATED_groupId: row.slug || '',
-            ...targetKeys(row.ban_enrich_ban_target_keys_toponym),
-            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_toponym),
+            DEPRECATED_cleInterop: row.cle_interop || '',
+            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
+            targetKeys: row.ban_enrich_ban_target_keys_toponym || [''],
           },
           dgfip: {
             cadastre: (row.cadastre_parcelles || row.cad_parcelles || null)?.split('|') || [],
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: getPostalMetadata(
-            commonToponyms[rowIds.idCommonToponym]?.meta?.laPoste,
-            row.ban_enrich_postal,
-          ),
+          laPoste: {
+            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
+          },
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
@@ -257,26 +190,26 @@ export const getBanObjectsFromBalRows = (
         id: rowIds.idAddress,
         mainCommonToponymID: rowIds.idCommonToponym,
         secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires
-          ? row.id_ban_toponymes_secondaires.split('|')
+          ? row.id_ban_toponymes_secondaires.split('|').map(canonicalBanUuid)
           : [],
         districtID: rowIds.idDistrict,
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('lieudit_complement_nom') || [],
-        number: row.numero,
+        number: row.numero?.trim() ? row.numero : null,
         suffix: row.suffixe,
         certified:
           row.certification_commune !== undefined &&
           [1, '1', 'oui', 'true', true].includes(row.certification_commune),
         positions: getItemPositions(addresses[rowIds.idAddress as string], row),
         meta: {
-          ...addressInterop(row),
           ban: {
             source: row.source || '',
             sourcePosition: row.ban_source_source_position || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
-            ...targetKeys(row.ban_enrich_ban_target_keys_address),
-            ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_address),
+            DEPRECATED_cleInterop: row.cle_interop || '',
+            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
+            targetKeys: row.ban_enrich_ban_target_keys_address || [''],
             oldDistrict:
               row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
                 ? {
@@ -295,15 +228,14 @@ export const getBanObjectsFromBalRows = (
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: getPostalMetadata(
-            addresses[rowIds.idAddress]?.meta?.laPoste,
-            row.ban_enrich_postal,
-          ),
+          laPoste: {
+            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
+          },
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
@@ -316,12 +248,4 @@ export const getBanObjectsFromBalRows = (
     commonToponyms,
     addresses,
   }
-}
-
-function getAdministrativeContext(row: Record<string, unknown>, districtId: string) {
-  const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
-  if (context.districtId !== districtId || context.sourceCog !== row.commune_insee) {
-    throw new Error('Administrative context belongs to another district')
-  }
-  return context
 }

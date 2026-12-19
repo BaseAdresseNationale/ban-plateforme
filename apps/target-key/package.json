@@ -7,22 +7,15 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
-    "dev": "node --import tsx --watch src/index.ts",
-    "test": "vitest run",
-    "test:postgres": "vitest run src/registry.postgres.test.ts",
-    "test:service": "vitest run src/service.integration.test.ts"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "dev": "tsx watch src/index.ts || true",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test": "vitest run src"
   },
   "dependencies": {
     "@ban/config": "workspace:*",
-    "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "@nivalis/normadresse": "3.2.0",
-    "pg": "^8.16.3",
-    "rascal": "^20.1.1",
-    "@ban/shared-lib": "workspace:*"
-  },
-  "devDependencies": {
-    "@types/pg": "^8.15.5"
+    "@nivalis/normadresse": "catalog:",
+    "rascal": "catalog:"
   }
 }

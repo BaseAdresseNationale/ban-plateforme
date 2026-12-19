@@ -4,16 +4,19 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "!dist/docs",
+    "!dist/schema-docs"
   ],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json",
-    "test": "vitest run",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "test": "vitest run src",
     "lint": "biome lint",
     "docs:check": "node --import tsx src/documentation/openapi.ts check",
     "docs:build": "node --import tsx src/documentation/openapi.ts build",
     "docs:dev": "node --import tsx src/documentation/preview.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
     "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts",
     "test:lookup:pipeline": "RUN_LOOKUP_PIPELINE_TESTS=1 tsx --test test/lookup.pipeline.mts",
     "lookup:recipe": "tsx scripts/lookup-recipe.mts"
@@ -22,21 +25,21 @@
     "@ban/api": "workspace:*",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
-    "express": "^4.18.2",
-    "mongodb": "^6.18.0",
-    "multer": "^2.0.2",
-    "nanoid": "^5.1.6",
-    "pg": "^8.16.3",
-    "rascal": "^20.1.1",
-    "uuid": "^9.0.0",
-    "@ban/shared-lib": "workspace:*"
+    "dotenv": "catalog:",
+    "express": "^5.3.0",
+    "mongodb": "catalog:",
+    "multer": "^2.5.0",
+    "nanoid": "^6.0.2",
+    "pg": "catalog:",
+    "rascal": "catalog:",
+    "uuid": "catalog:"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
     "@types/express": "^5.0.3",
-    "@types/multer": "^2.0.0",
-    "@types/uuid": "^10.0.0",
-    "swagger-ui-dist": "5.34.1"
+    "@types/multer": "^2.3.0",
+    "swagger-ui-dist": "5.36.0"
   }
 }

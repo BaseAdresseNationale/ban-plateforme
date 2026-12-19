@@ -10,27 +10,25 @@ import { createCoreApp } from './app.js'
 import { readCoreApiConfig } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
 
-type LegacyRuntime = Pick<
-  CoreAppOptions,
-  'dataRoutes' | 'reportRoutes' | 'publish' | 'publications'
-> & {
+type LegacyRuntime = Pick<CoreAppOptions, 'balRoutes' | 'dataRoutes' | 'reportRoutes'> & {
   close(): Promise<void>
 }
 interface Runtime {
   env?: NodeJS.ProcessEnv
-  loadLegacy?: () => Promise<LegacyRuntime>
+  loadLegacy?: (uploadDirectory?: string) => Promise<LegacyRuntime>
   connectMongo?: (uri: string, database: string) => Promise<{ db: Db; close(): Promise<void> }>
   report?: (event: string) => void
   uploadDirectory?: string
 }
 
-async function loadLegacyRuntime(): Promise<LegacyRuntime> {
+async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntime> {
   // Existing export/report routes initialize their PG/RabbitMQ modules only at explicit startup.
   const [
     { default: dataRoutes },
     { default: reportRoutes },
-    { publications, rabbitmqConfig },
-    { publishRabbitMqMessage, setRabbitMqBroker },
+    { rabbitmqConfig },
+    { setRabbitMqBroker },
+    { createBalRouter },
     { default: rascal },
     { pgPool },
   ] = await Promise.all([
@@ -38,6 +36,7 @@ async function loadLegacyRuntime(): Promise<LegacyRuntime> {
     import('./routes/reports/index.js'),
     import('./rabbitmq.config.js'),
     import('./rabbitmq.broker.js'),
+    import('./routes/bal/index.js'),
     import('rascal'),
     import('@ban/api'),
   ])
@@ -48,8 +47,7 @@ async function loadLegacyRuntime(): Promise<LegacyRuntime> {
     return {
       dataRoutes,
       reportRoutes,
-      publications,
-      publish: publishRabbitMqMessage,
+      balRoutes: createBalRouter(uploadDirectory),
       async close() {
         try {
           await broker.shutdown()
@@ -101,12 +99,10 @@ export async function startCoreApi(runtime: Runtime = {}) {
         return { db: client.db(database), close: () => client.close() }
       })
     )(config.mongoUri, config.mongoDatabase)
-    legacy = await (runtime.loadLegacy ?? loadLegacyRuntime)()
+    legacy = await (runtime.loadLegacy ?? loadLegacyRuntime)(runtime.uploadDirectory)
     const app = createCoreApp({
       ...legacy,
       lookup: createLookupReader(createMongoLookupStore(mongo.db)),
-      report,
-      uploadDirectory: runtime.uploadDirectory,
     })
     server = await new Promise<Server>((resolveServer, reject) => {
       const listener = app.listen(config.port, config.host, () => {

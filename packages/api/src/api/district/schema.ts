@@ -1,9 +1,7 @@
 import { z } from 'zod'
-
 import { getUUIDv4 } from '@ban/tools'
 
-import { banID, label, pgDateString } from '../ban-generic.shema.js'
-import { targetKeyBanMetaSchema } from '../target-key-meta.js'
+import { label, banID, pgDateString } from '../ban-generic.shema.js'
 
 const supportedBalLangs = ['fra'] as const
 
@@ -22,7 +20,6 @@ export const districtInseeMetaSchema = z.object({
 })
 
 export const districtMetaSchema = z.object({
-  ban: targetKeyBanMetaSchema.optional(),
   insee: districtInseeMetaSchema.optional(),
   bal: z.record(z.any()).optional(),
 })

@@ -94,14 +94,9 @@ describe('shared RabbitMQ topology', () => {
     expect(routingKeys).toEqual({
       balUploaded: 'bal.uploaded',
       balParsed: 'bal.parsed',
-      balEnrich: 'bal.enrich',
       balBeautified: 'bal.enriched.beautifier',
       balEnrichedTargetKey: 'bal.enriched.target-key',
       balEnrichedOldDistrict: 'bal.enriched.old-district',
-      balEnrichedPostalCode: 'bal.enriched.postal-code',
-
-      balEnrichedAdministrativeContext: 'bal.enriched.ban-district-admin',
-      administrativeContextUpdated: 'district.administrative-context.updated',
       balEnrichedAll: 'bal.enriched.*',
       balReady: 'bal.ready',
       exportRequested: 'export.requested',

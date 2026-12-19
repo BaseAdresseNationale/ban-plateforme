@@ -63,8 +63,9 @@ supplémentaire à la limite BSON vérifiée par le writer avant publication.
 
 ## Recette humaine
 
-**Statut : exécutée le 5 décembre 2026**, sous Node.js 24.11.1 et pnpm 10.12.4,
-avec les six requêtes ci-dessous puis arrêt et nettoyage vérifiés.
+**Statut :** les six requêtes et le nettoyage ont été vérifiés manuellement le 5 décembre 2026
+sous Node.js 24.11.1 et pnpm 10.12.4. Le parcours ci-dessous utilise désormais Node.js 26
+et pnpm 12 selon les versions verrouillées du dépôt.
 
 Dans un terminal à la racine d’un worktree sans `.env` personnel, disposer de Docker local
 et des images locales `postgis/postgis:17-3.4`, `rabbitmq:3.13-management`, `mongo:6`.
@@ -80,8 +81,10 @@ Le mode recette crée trois conteneurs dédiés avec ports loopback libres et st
 une base fictive, un utilisateur Mongo limité à `find` sur les trois collections de lecture,
 et un dossier temporaire possédé pour l’API et ses éventuels uploads. Les noms, labels et
 ID sont vérifiés avant écriture et nettoyage. Il migre et initialise ses propres données,
-parse le [CSV fictif](../../test/fixtures/lookup-bal.csv), exécute les consommateurs B2/C2/D2
-et le workflow durable du writer, puis garde l’API disponible pour des observations humaines.
+transmet le [CSV fictif](../../test/fixtures/lookup-bal.csv) au parseur et exécute les
+consommateurs postal, administratif et target-key. Le merger attend les cinq contributions.
+Le writer publie les objets BAN avant la projection Lookup, puis l’API reste disponible
+pour les observations humaines.
 Les contributions beauty/old-district sont explicitement simulées, sans Gazetteer réel.
 Aucun token ou secret personnel n’est nécessaire ; les identifiants de test sont générés
 et confinés aux seules ressources jetables.
@@ -115,8 +118,8 @@ uniquement les contrôles ASCII U+0000–U+001F et U+007F. Les autres caractère
 y compris un suffixe C1 fictif U+0085, restent accessibles par leur URL encodée.
 
 Revenir au premier terminal et utiliser `Ctrl+C`. Attendre les journaux de suppression des
-trois conteneurs par ID vérifié ; les connexions, le processus API et son dossier temporaire
-sont également fermés/supprimés. Ne pas lancer un nettoyage global Docker. La lecture
+trois conteneurs par ID vérifié. Les processus, leurs connexions et le dossier temporaire
+de l’API sont également nettoyés. Ne pas lancer un nettoyage global Docker. La lecture
 elle-même ne crée aucune ressource MongoDB.
 
 ## Vérifications automatisées
@@ -148,8 +151,8 @@ mixtes regroupés en un objet à plusieurs positions, les collisions legacy, le 
 alias C1 effectivement généré, une panne postale et sa reprise, le refresh administratif,
 et une BAL portant deux communes avec panne/reprise. Il vérifie un rôle Mongo limité à
 la lecture des trois collections et l’absence de connexion PostgreSQL du processus API
-pendant le lookup. La fonction de parsing CSV est réelle ; beauty et old-district restent
-des contributions fictives déclarées. Ce test transversal est nécessaire pour vérifier les
+pendant le lookup. Le parseur, le merger, le writer et l’API démarrent depuis leurs
+entrées compilées. Beauty et old-district restent des contributions fictives déclarées. Ce test transversal est nécessaire pour vérifier les
 raccordements entre consommateurs, publication versionnée et réponse HTTP.
 
 Les tests hérités des exports nécessitent les variables fictives de
