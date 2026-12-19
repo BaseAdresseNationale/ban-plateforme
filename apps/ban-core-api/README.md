@@ -5,6 +5,9 @@ Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV bru
 au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
 sont plus montées et répondent 404.
 
+Les lectures de communes disposent d’un [guide de recette isolée](docs/district/README.md)
+et d’un [contrat OpenAPI dédié](src/routes/district/openapi.yaml).
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
