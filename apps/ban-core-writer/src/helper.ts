@@ -1,6 +1,6 @@
 import type { BalRow } from '@ban/rabbitmq'
 import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
-import { EMPTY_TOPONYM_BAL_IDENTIFIER, getBalObjectIds } from '@ban/shared-lib'
+import { canonicalBanUuid, getBalObjectIds } from '@ban/shared-lib'
 
 const legacyDeprecatedId = (value: unknown): { legacyDeprecatedId?: string } => {
   if (value === undefined) return {}
@@ -28,7 +28,6 @@ type Position = {
 type BalEntity = Record<string, unknown> & {
   id: string
   positions?: Position[]
-  secondaryCommonToponymIDs?: string[]
   meta: {
     ban: Record<string, unknown> & { oldDistrict?: { labels: Label[]; code: string } | null }
     laPoste?: PostalMetadata
@@ -70,7 +69,7 @@ const addressInterop = (row: Record<string, unknown>) => {
   }
 }
 
-export { EMPTY_TOPONYM_BAL_IDENTIFIER }
+export { EMPTY_TOPONYM_BAL_IDENTIFIER, isToponymWithoutAddress } from '@ban/shared-lib'
 
 const getLabelsFromRow =
   (row: BalRow, defaultIsoCode: string = 'fra') =>
@@ -171,8 +170,16 @@ export const getBanObjectsFromBalRows = (
 
   rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
+    const cog = row.commune_insee?.trim()
+    const legacyFallbackInterop =
+      !isWithId && row.ban_enrich_ban_target_keys_district === undefined
+        ? {
+            DEPRECATED_cleInterop: row.cle_interop || '',
+            DEPRECATED_cleInteropBAN: row.ban_enrich_deprecated_cle_interop || '',
+          }
+        : {}
 
-    const rowIds = getBalObjectIds(row, isWithId)
+    const rowIds = getBalObjectIds(row, isWithId, getterLabels('voie_nom')[0]?.value)
 
     // TODO: Gérer les fusions profondes (plusieurs lignes pour une même entité) cf. oldDistrict
 
@@ -182,7 +189,7 @@ export const getBanObjectsFromBalRows = (
         ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
         ...(row.ban_enrich_administrative_context
-          ? { administrativeContext: getAdministrativeContext(row, rowIds.idDistrict) }
+          ? { administrativeContext: getAdministrativeContext(row) }
           : {}),
         labels: getterLabels('commune_nom') || [],
         meta: {
@@ -190,14 +197,15 @@ export const getBanObjectsFromBalRows = (
             source: row.source || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_district),
+            ...legacyFallbackInterop,
             ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_district),
           },
           dgfip: {
             codeDepartement: row.code_departement || '',
           },
           insee: {
-            cog: row.commune_insee || '',
-            mainCog: row.ban_enrich_main_cog || row.commune_insee,
+            cog: cog || '',
+            mainCog: row.ban_enrich_main_cog || cog,
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || true,
           },
@@ -228,6 +236,7 @@ export const getBanObjectsFromBalRows = (
             hashIdFix: row.ban_enrich_hash_id_fix || '',
             DEPRECATED_groupId: row.slug || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_toponym),
+            ...legacyFallbackInterop,
             ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_toponym),
           },
           dgfip: {
@@ -235,7 +244,7 @@ export const getBanObjectsFromBalRows = (
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
@@ -257,13 +266,13 @@ export const getBanObjectsFromBalRows = (
         id: rowIds.idAddress,
         mainCommonToponymID: rowIds.idCommonToponym,
         secondaryCommonToponymIDs: row.id_ban_toponymes_secondaires
-          ? row.id_ban_toponymes_secondaires.split('|')
+          ? row.id_ban_toponymes_secondaires.split('|').map(canonicalBanUuid)
           : [],
         districtID: rowIds.idDistrict,
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('lieudit_complement_nom') || [],
-        number: row.numero,
+        number: row.numero?.trim() ? row.numero : null,
         suffix: row.suffixe,
         certified:
           row.certification_commune !== undefined &&
@@ -276,6 +285,7 @@ export const getBanObjectsFromBalRows = (
             sourcePosition: row.ban_source_source_position || '',
             hashIdFix: row.ban_enrich_hash_id_fix || '',
             ...targetKeys(row.ban_enrich_ban_target_keys_address),
+            ...legacyFallbackInterop,
             ...legacyDeprecatedId(row.ban_enrich_legacy_deprecated_id_address),
             oldDistrict:
               row.ban_enrich_old_district_code && row.ban_enrich_old_district_name
@@ -295,7 +305,7 @@ export const getBanObjectsFromBalRows = (
             DEPRECATED_codeFantoir: row.ban_enrich_code_fantoir || '',
           },
           insee: {
-            cog: row.commune_insee || '',
+            cog: cog || '',
             mainCog: row.ban_enrich_main_cog || '',
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
@@ -318,9 +328,13 @@ export const getBanObjectsFromBalRows = (
   }
 }
 
-function getAdministrativeContext(row: Record<string, unknown>, districtId: string) {
+function getAdministrativeContext(row: BalRow) {
   const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
-  if (context.districtId !== districtId || context.sourceCog !== row.commune_insee) {
+  if (
+    !row.id_ban_commune ||
+    canonicalBanUuid(context.districtId) !== canonicalBanUuid(row.id_ban_commune) ||
+    context.sourceCog !== row.commune_insee?.trim()
+  ) {
     throw new Error('Administrative context belongs to another district')
   }
   return context

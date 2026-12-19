@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { InvalidLookupInput } from './contracts.js'
 import { prepareLookupDocuments } from './documents.js'
-import { fixtureAdmin, fixtureBal, fixtureIds, fixtureRow } from './fixture.js'
+import { fixtureAdmin, fixtureBal, fixtureIds, fixtureRow } from './test-support/fixture.js'
 
 const now = new Date('2026-01-04T00:00:00.000Z')
 const prepared = (rows = [fixtureRow()]) =>

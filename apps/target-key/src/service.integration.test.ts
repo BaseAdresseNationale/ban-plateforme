@@ -13,13 +13,12 @@ import type { BrokerConfig, Recovery } from 'rascal'
 import rascal from 'rascal'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { rabbitExchanges, routingKeys } from '@ban/rabbitmq/pipeline'
+import type { PublishBroker } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed, rabbitExchanges, routingKeys } from '@ban/rabbitmq/pipeline'
 
 import type { Registry } from './consumer.js'
 import { createConsumer } from './consumer.js'
 import { shutdownFailedBroker } from './index.js'
-import type { PublishBroker } from './publish-confirmed.js'
-import { publishConfirmed } from './publish-confirmed.js'
 import { createRabbitConfig, subscriptions } from './rabbitmq.config.js'
 import { createRegistry } from './registry.js'
 
@@ -206,7 +205,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
       fixtureWitness: {
         source: rabbitExchanges.pipeline,
         destination: `${prefix}.witness`,
-        bindingKey: routingKeys.balEnrich,
+        bindingKey: routingKeys.balParsed,
       },
     }
     scope.publications = {
@@ -214,7 +213,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
       fixtureInput: {
         ...confirmed,
         exchange: rabbitExchanges.pipeline,
-        routingKey: routingKeys.balEnrich,
+        routingKey: routingKeys.balParsed,
       },
       fixtureMissing: {
         ...confirmed,

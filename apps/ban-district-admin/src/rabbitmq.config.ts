@@ -51,7 +51,7 @@ export function createAdministrativeRabbitConfig(
           administrativeInput: {
             source: rabbitExchanges.pipeline,
             destination: queue,
-            bindingKey: routingKeys.balEnrich,
+            bindingKey: routingKeys.balParsed,
           },
         },
         subscriptions: { [subscriptions.enrich]: { queue, ...subscriptionDefaults } },

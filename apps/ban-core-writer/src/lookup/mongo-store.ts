@@ -106,8 +106,27 @@ export const createMongoLookupStore = (
         sources.createIndex({ sourceId: 1, index: 1 }, { unique: true }),
       ])
     },
-    async reserveMessage(id, inputHash, districtIds) {
-      assertSize({ _id: id, inputHash, districtIds, generation: 1 })
+    async reserveMessage(id, inputHash, districtIds, canonicalRank) {
+      const request = { _id: id, inputHash, districtIds, generation: canonicalRank ?? 1 }
+      assertSize(request)
+      if (canonicalRank !== undefined) {
+        try {
+          await messages.insertOne(request)
+        } catch (error) {
+          if (!duplicate(error)) throw error
+          const previous = await messages.findOne({ _id: id })
+          if (
+            previous?.inputHash !== inputHash ||
+            previous.generation !== canonicalRank ||
+            hash(previous.districtIds) !== hash(districtIds)
+          ) {
+            throw new InvalidLookupInput(
+              'BAL identifier was reused with a different payload or rank',
+            )
+          }
+        }
+        return
+      }
       try {
         await counters.insertOne({ _id: 'global', value: 0 })
       } catch (error) {

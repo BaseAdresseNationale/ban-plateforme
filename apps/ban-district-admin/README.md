@@ -90,20 +90,19 @@ courant complet, après validation de la provenance. Il retire sa demande seulem
 confirmation RabbitMQ. Une panne peut produire un doublon ; aucune garantie « exactement une
 fois ». Plusieurs relais se répartissent les entrées avec `FOR UPDATE SKIP LOCKED`.
 
-Le worker s'abonne à `bal.enrich`. Il lit uniquement le stockage dédié et ajoute à chaque ligne :
+Le worker s'abonne à `bal.parsed`. Il lit uniquement le stockage dédié et ajoute à chaque ligne :
 `ban_enrich_administrative_context = {districtId,sourceCog,reference,context,contentHash,revision}`.
 Il préserve l'enveloppe, les métadonnées et les positions/lignes, puis publie sur
 `bal.enriched.ban-district-admin`. Les lignes d'une commune partagent une seule lecture de contexte.
+Le merger attend cinq contributions, dont celle du traitement administratif.
 Nom/type de commune, département, région, population et provenance sont transmis sans déductions.
 Zéro et absence de valeur restent distincts ; les codes postaux communaux ne remplacent pas le
 calcul postal géographique.
 
-**Prérequis :** district BAN déjà actif, COG correspondant et contexte administratif déjà enregistré.
-Un UUID nouvellement créé sans district persistant n'est pas résolu automatiquement. Aucun
-référentiel n'est téléchargé par le worker. Le contexte absent/périmé produit un diagnostic
-`context-missing-or-stale` en quarantaine, sans réponse d'enrichissement réussie. Après correction,
-rejouer le message original dans la file d'entrée. Le merger doit suivre durablement les
-enrichissements requis ; son délai historique ne doit pas servir de preuve de réussite.
+Pour ajouter le contexte, il faut un district BAN actif et un contexte enregistré
+pour le COG fourni. En cas de contexte absent ou périmé, le worker renvoie la ligne
+sans contexte administratif. Une BAL sans UUID communal reste admissible au
+traitement canonique. Les règles du writer déterminent les écritures autorisées.
 
 Une erreur SQL/publication déclenche jusqu'à trois reprises différées de 30 secondes, puis la
 quarantaine dédiée. Si la publication de reprise ou de quarantaine échoue, l'original reste

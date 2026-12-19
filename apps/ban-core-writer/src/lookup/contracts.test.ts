@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { canonicalJson, parseReadyBal, sourceHash } from './contracts.js'
-import { fixtureBal, fixtureRow } from './fixture.js'
+import { fixtureBal, fixtureRow } from './test-support/fixture.js'
 
 describe('required enrichment completion', () => {
   it('requires every named completion and a matching source fingerprint', () => {

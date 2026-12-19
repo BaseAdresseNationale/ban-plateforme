@@ -1,6 +1,7 @@
 # Vérifier target-key
 
-Depuis la racine, avec Node.js 24/pnpm 10.12.4 et les dépendances installées sans scripts :
+Depuis la racine, avec les versions de Node.js et pnpm du manifeste et après installation figée,
+génération de Prisma avec une URL fictive et compilation des packages :
 
 ```sh
 pnpm --filter @ban/target-key test
@@ -104,7 +105,7 @@ Le contrat transversal ajoute le producteur réel `prepareMessage`/`enrichMessag
 le helper du writer et ses validateurs : une adresse en deux casses garde deux positions
 et un seul identifiant legacy ; un autre UUID reste un objet distinct.
 
-Dans un terminal à la racine du worktree, Node.js 24 et pnpm 10.12.4, après génération
+Dans un terminal à la racine du worktree avec Node.js et pnpm du manifeste, après génération
 Prisma/construction des packages et avec les variables fictives documentées ci-dessus :
 
 ```sh

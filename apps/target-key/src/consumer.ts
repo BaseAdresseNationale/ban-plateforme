@@ -1,9 +1,10 @@
 import type { Recovery } from 'rascal'
 
+import type { PublishBroker } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed } from '@ban/rabbitmq/pipeline'
+
 import type { PreparedMessage } from './keys.js'
 import { InvalidTargetKeyInput, enrichMessage, prepareMessage } from './keys.js'
-import type { PublishBroker } from './publish-confirmed.js'
-import { publishConfirmed } from './publish-confirmed.js'
 import { publications } from './rabbitmq.config.js'
 import { RegistryUnavailable } from './registry.js'
 

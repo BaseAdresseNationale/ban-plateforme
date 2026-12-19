@@ -47,8 +47,8 @@ constatés. Les tests automatiques restent distincts, décrits dans
 [TESTING.md](../TESTING.md). Aucun token, PostgreSQL,
 MongoDB, RabbitMQ ou `.env` n'est requis pour cette recette pure de préparation.
 
-Dans un terminal à la racine du worktree de cette PR, utiliser Node.js 24+ et
-pnpm 10.12.4. Installer les dépendances verrouillées puis construire le petit
+Dans un terminal à la racine du dépôt, utiliser les versions de Node.js et pnpm
+du manifeste. Installer les dépendances verrouillées puis construire le
 package d'identités partagé :
 
 ```sh

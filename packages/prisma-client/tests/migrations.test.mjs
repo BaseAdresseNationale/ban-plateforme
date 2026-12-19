@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 18)
+  assert.equal(names.length, 20)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -39,12 +39,14 @@ test('preparation migrations sort before the first consumers without renaming hi
     names.indexOf('0005a_export_metadata_helpers') <
       names.indexOf('0006_normalize_export_filter_arguments'),
   )
-  assert.deepEqual(names.slice(-5), [
+  assert.deepEqual(names.slice(-7), [
     '0011_cache_diff_district_metadata',
+    '0012_allow_numberless_addresses',
     '0012_postal_reference',
     '0013_district_administrative_context',
     '0014_target_key_registry',
     '0016_admin_context_delivery',
+    '0020_writer_deposits',
   ])
 })
 

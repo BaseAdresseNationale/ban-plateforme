@@ -29,12 +29,10 @@ ou d’un calcul de statistiques/géographie n’est nécessaire dans l’API.
 
 ## Ordre et reprise
 
-Le rang monotone est `(génération BAL, révision administrative)` : la génération BAL
-est attribuée à la première réception durable du ReadyBal global par le writer,
-puis liée une fois à son identifiant et au hash complet. Elle ordonne les demandes
-de publication, sans prétendre ordonner les révisions métier ou les requêtes HTTP amont. Une reprise ne reçoit
-pas une génération nouvelle ; réutiliser le même identifiant avec un contenu
-modifié est refusé. Les trous du compteur ne portent aucune sémantique métier.
+Le rang monotone est `(rang canonique du dépôt, révision administrative)`.
+Le writer transmet le rang durable avec `bal.lookup.accepted`. Une relivraison
+tardive garde ce rang et ne peut pas remplacer une publication de rang supérieur.
+Le même identifiant avec un contenu ou un rang modifié est refusé.
 Un refresh conserve la génération BAL et ne remplace le manifeste que si sa version
 source est encore active ; sinon il repart de la nouvelle source active.
 Un refresh d’une ancienne BAL ne peut donc pas bloquer une BAL nouvelle.
@@ -107,7 +105,7 @@ il n’appelle aucun service et ne charge aucun `.env`.
 # Préparation des trois représentations depuis la BAL fictive fournie
 node --import tsx --input-type=module <<'JS'
 import { prepareLookupDocuments } from './apps/ban-core-writer/src/lookup/documents.ts'
-import { fixtureAdmin, fixtureBal } from './apps/ban-core-writer/src/lookup/fixture.ts'
+import { fixtureAdmin, fixtureBal } from './apps/ban-core-writer/src/lookup/test-support/fixture.ts'
 const documents = prepareLookupDocuments(fixtureBal(), fixtureAdmin, new Date('2026-01-04T00:00:00Z'))
 console.table(documents.map(({kind, banId, payload}) => ({kind, banId, id: payload.id})))
 console.log('Numéros uniques :', documents.find(item => item.kind === 'district').payload.nbNumeros)

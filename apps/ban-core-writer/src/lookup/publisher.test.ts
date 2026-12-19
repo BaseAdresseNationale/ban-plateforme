@@ -5,9 +5,9 @@ import type { LookupManifest } from '@ban/shared-lib'
 import type { ReadyBal } from './contracts.js'
 import { InvalidLookupInput, PublicationBusy } from './contracts.js'
 import type { PreparedLookup } from './documents.js'
-import { fixtureAdmin, fixtureBal, fixtureRow } from './fixture.js'
 import type { LookupRequest, LookupStore, LookupVersion } from './publisher.js'
 import { compareRank, createLookupPublisher } from './publisher.js'
+import { fixtureAdmin, fixtureBal, fixtureRow } from './test-support/fixture.js'
 
 const present = <T>(value: T | null | undefined): T => {
   if (value === undefined || value === null) throw new Error('Expected fixture value')

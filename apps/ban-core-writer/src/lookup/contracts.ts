@@ -1,5 +1,5 @@
-import type { ReadyBal } from '@ban/shared-lib'
-import { record, requiredEnrichers, sourceHash } from '@ban/shared-lib'
+import type { ReadyBal } from './enrichment-contract.js'
+import { record, requiredEnrichers, sourceHash } from './enrichment-contract.js'
 
 export class InvalidLookupInput extends Error {
   constructor(message = 'Invalid lookup input') {
@@ -14,7 +14,7 @@ export class PublicationBusy extends Error {
   }
 }
 
-export type { ReadyBal, RequiredEnricher } from '@ban/shared-lib'
+export type { ReadyBal, RequiredEnricher } from './enrichment-contract.js'
 export {
   canonicalJson,
   hash,
@@ -22,13 +22,17 @@ export {
   requiredEnrichers,
   sourceHash,
   sourceRows,
-} from '@ban/shared-lib'
+} from './enrichment-contract.js'
 export type AdministrativeContext = import('@ban/rabbitmq/pipeline').AdministrativeContextUpdate
 export const parseReadyBal = (value: unknown): ReadyBal => {
   if (
     !record(value) ||
     typeof value.id !== 'string' ||
     !/^[\w.-]{1,128}$/.test(value.id) ||
+    (value.canonicalRank !== undefined &&
+      (typeof value.canonicalRank !== 'number' ||
+        !Number.isSafeInteger(value.canonicalRank) ||
+        value.canonicalRank < 1)) ||
     !Array.isArray(value.rows) ||
     value.rows.length === 0 ||
     value.rows.length > 100_000 ||

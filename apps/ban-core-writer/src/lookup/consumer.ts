@@ -2,9 +2,9 @@ import type { Recovery } from 'rascal'
 
 import type { ConfirmedPublishBroker } from '@ban/rabbitmq/pipeline'
 import { publishConfirmed } from '@ban/rabbitmq/pipeline'
-import { InvalidEnrichment } from '@ban/shared-lib'
 
 import { InvalidLookupInput } from './contracts.js'
+import { InvalidEnrichment } from './enrichment-contract.js'
 import { lookupPublications } from './rabbitmq.config.js'
 
 export const createLookupConsumer =

@@ -19,6 +19,7 @@ export const startLookupWriter = async (
     db?: Db
     env?: Record<string, string | undefined>
     createBroker?: typeof rascal.BrokerAsPromised.create
+    administrativeQueue?: string
   } = {},
 ) => {
   const env = runtime.env ?? process.env,
@@ -41,7 +42,13 @@ export const startLookupWriter = async (
     await store.initialize()
     const publisher = createLookupPublisher(store)
     broker = await (runtime.createBroker ?? rascal.BrokerAsPromised.create)(
-      createLookupRabbitConfig(connection, vhost),
+      createLookupRabbitConfig(
+        connection,
+        vhost,
+        undefined,
+        undefined,
+        runtime.administrativeQueue,
+      ),
     )
     broker.on('error', () => report('broker-unavailable'))
     const consumer = createLookupConsumer(

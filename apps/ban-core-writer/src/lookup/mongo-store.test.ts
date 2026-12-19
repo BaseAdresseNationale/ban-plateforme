@@ -2,13 +2,13 @@
 import type { MongoClient } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { fixtureAdmin, fixtureBal, fixtureIds, fixtureRow } from './fixture.js'
 import {
   createMongoLookupStore,
   lookupStorageCollections as lookupCollections,
 } from './mongo-store.js'
 import { createLookupPublisher } from './publisher.js'
-import { createLookupTestResources } from './test-resources.js'
+import { fixtureAdmin, fixtureBal, fixtureIds, fixtureRow } from './test-support/fixture.js'
+import { createLookupTestResources } from './test-support/test-resources.js'
 
 const enabled = process.env.RUN_LOOKUP_MONGO_TESTS === '1'
 describe.skipIf(!enabled)('Mongo lookup publication on a disposable standalone instance', () => {
@@ -28,6 +28,18 @@ describe.skipIf(!enabled)('Mongo lookup publication on a disposable standalone i
     client = await resources.mongo()
   }, 30_000)
   afterAll(() => resources.cleanup(), 30_000)
+  it('keeps canonical order when publications arrive out of order', async () => {
+    const { publisher, store } = await setup()
+    const newer = { ...fixtureBal([fixtureRow({ numero: 13 })], 'newer'), canonicalRank: 42 }
+    const older = { ...fixtureBal([fixtureRow()], 'older'), canonicalRank: 41 }
+    expect(await publisher.publishBal(newer)).toBe('published')
+    expect(await publisher.publishBal(older)).toBe('superseded')
+    expect(await publisher.publishBal(newer)).toBe('duplicate')
+    await expect(publisher.publishBal({ ...newer, canonicalRank: 43 })).rejects.toThrow(
+      'different payload or rank',
+    )
+    expect((await store.manifest(fixtureIds[0]))?.generation).toBe(42)
+  })
   it('reserves one generation across simultaneous deliveries and publishes only a complete version', async () => {
     const { db, publisher } = await setup(),
       bal = fixtureBal()

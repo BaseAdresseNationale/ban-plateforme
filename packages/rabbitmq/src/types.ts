@@ -17,7 +17,6 @@ export type {
 export type RabbitMqServiceName =
   | 'ban-core-api'
   | 'bal-parser'
-  | 'orchestrator'
   | 'beautifier'
   | 'target-key'
   | 'old-district'

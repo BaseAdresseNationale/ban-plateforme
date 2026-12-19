@@ -48,7 +48,7 @@ describe('administrative enrichment acknowledgement', () => {
     expect(ack).toHaveBeenCalledExactlyOnceWith()
   })
 
-  it('quarantines missing required context without reporting an enrichment', async () => {
+  it('publishes the unchanged BAL when no administrative context exists', async () => {
     const publication = broker()
     const ack = vi.fn()
     await createAdministrativeConsumer({ read: vi.fn().mockResolvedValue(undefined) }, publication)(
@@ -57,8 +57,8 @@ describe('administrative enrichment acknowledgement', () => {
       ack,
     )
     expect(publication.publish).toHaveBeenCalledWith(
-      publications.failed,
-      expect.objectContaining({ reason: 'context-missing-or-stale' }),
+      publications.enriched,
+      administrativeBal,
       expect.anything(),
     )
     expect(ack).toHaveBeenCalledExactlyOnceWith()

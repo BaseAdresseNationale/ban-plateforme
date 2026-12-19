@@ -4,22 +4,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "district": "tsx src/index.ts",
     "test": "vitest run",
     "test:postgres": "RUN_DISTRICT_ADMIN_POSTGRES_TESTS=1 vitest run src/district-admin.postgres.test.ts",
     "worker": "tsx src/worker.ts",
-    "dev": "tsx watch src/worker.ts"
+    "dev": "tsx watch src/worker.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/prisma-client": "workspace:*",
-    "zod": "^3.25.76",
+    "zod": "catalog:",
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^20.1.1"
+    "rascal": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.15.5",
-    "pg": "^8.16.3",
-    "@types/rascal": "^10.2.1"
+    "@types/pg": "catalog:",
+    "pg": "catalog:",
+    "@types/rascal": "catalog:"
   }
 }

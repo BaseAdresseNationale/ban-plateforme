@@ -3,11 +3,7 @@ import type { Recovery } from 'rascal'
 import type { ConfirmedPublishBroker } from '@ban/rabbitmq/pipeline'
 import { publishConfirmed } from '@ban/rabbitmq/pipeline'
 
-import {
-  AdministrativeContextUnavailable,
-  AdministrativeInputError,
-  enrichAdministrativeContext,
-} from './enrichment.js'
+import { AdministrativeInputError, enrichAdministrativeContext } from './enrichment.js'
 import { publications } from './rabbitmq.config.js'
 import type { DistrictRepository } from './repository.js'
 
@@ -35,20 +31,15 @@ export const createAdministrativeConsumer =
     }
     const count = Number.isSafeInteger(attempts) && Number(attempts) >= 0 ? Number(attempts) : 0
     const invalid = failure instanceof AdministrativeInputError
-    const unavailable = failure instanceof AdministrativeContextUnavailable
     try {
-      if (!invalid && !unavailable && count < 3) {
+      if (!invalid && count < 3) {
         await publishConfirmed(broker, publications.retry, content, {
           'administrative-attempts': count + 1,
         })
         report('retry-confirmed')
       } else {
         await publishConfirmed(broker, publications.failed, {
-          reason: invalid
-            ? 'invalid-input'
-            : unavailable
-              ? 'context-missing-or-stale'
-              : 'retry-exhausted',
+          reason: invalid ? 'invalid-input' : 'retry-exhausted',
           original: content,
         })
         report('quarantine-confirmed')

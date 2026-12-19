@@ -21,9 +21,9 @@ export const createLookupRabbitConfig = (
   vhost = '/',
   queue = rabbitQueues.service('lookup-writer'),
   delay = 30_000,
+  admin = `${queue}.administrative`,
 ): RabbitMqBrokerConfig => {
-  const admin = `${queue}.administrative`,
-    confirmed = { confirm: true, options: { ...publishOptions, mandatory: true } }
+  const confirmed = { confirm: true, options: { ...publishOptions, mandatory: true } }
   const queues = Object.fromEntries(
     [queue, admin].flatMap((name) => [
       [name, { assert: true, options: queueOptions }],
@@ -52,7 +52,7 @@ export const createLookupRabbitConfig = (
           lookupInput: {
             source: rabbitExchanges.pipeline,
             destination: queue,
-            bindingKey: routingKeys.balReady,
+            bindingKey: routingKeys.balLookupAccepted,
           },
           lookupAdministrative: {
             source: rabbitExchanges.pipeline,

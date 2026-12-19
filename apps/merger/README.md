@@ -1,77 +1,124 @@
-# merger
+# Merger BAL
 
-Le merger persiste et corrèle les cinq contributions obligatoires `beautifier`, `target-key`,
-`old-district`, `postal-code` et `ban-district-admin`, puis publie `bal.ready` après confirmation
-RabbitMQ. Une attente ne vaut jamais achèvement : aucun timeout ne publie de BAL incomplète.
+Le merger associe les contributions de `beautifier`, `target-key` et
+`old-district`, `postal-code` et `ban-district-admin` au même identifiant de dépôt et aux mêmes index de lignes. Il
+publie `bal.ready` après réception des cinq contributions. En attendant, les
+corps reçus sont conservés dans GridFS, puis acquittés dans RabbitMQ. Un
+redémarrage ou une reprise par une autre instance conserve cette progression.
+Le journal indique quels enrichisseurs sont encore attendus. Une contribution
+invalide ou incompatible est transférée vers `ban.merger.quarantine.v1` avec
+confirmation avant acquittement.
 
-## Démarrage et configuration
+Chaque enrichisseur possède ses champs. Le merger vérifie que les colonnes
+source et les métadonnées métier concordent. Les lignes sont ordonnées par
+index et le résultat est stable quel que soit l'ordre d'arrivée. L'horodatage
+d'orchestration figurant dans certaines anciennes livraisons est ignoré lors
+de la comparaison et de la fusion.
 
-Node.js/pnpm des manifestes et packages construits, Mongo 6/RabbitMQ 3.13 dédiés.
-Dans un terminal à la racine du worktree :
+Un bail MongoDB renouvelable coordonne les instances lors de la publication.
+Après confirmation de `bal.ready`, le merger inscrit l'état publié avant
+d'acquitter la dernière contribution. Si le processus s'arrête entre la
+confirmation et l'inscription, la reprise peut republier le même contenu sous
+le même identifiant. Le writer sait dédupliquer cette livraison.
+
+## Configuration et stockage
+
+Renseigner `MERGER_MONGO_URL` avec l'URI MongoDB et `MERGER_MONGO_DB` avec une
+base réservée à l'état de fusion. Ajouter ces deux variables aux configurations
+existantes avant le démarrage, y compris en production. Les modèles
+`.env.example` et `.env.docker` fournissent des valeurs locales. Toutes les
+instances qui partagent les mêmes files RabbitMQ doivent utiliser cette même
+base MongoDB. Le service utilise
+`balMergerDeposits` pour les reçus et le bucket GridFS
+`balMergerContributions` pour les corps. La base du writer garde son rôle de
+publication. Les paramètres RabbitMQ suivent la
+[configuration du pipeline](../../RABBITMQ.md).
+
+Après la publication confirmée, les corps rattachés au reçu sont supprimés.
+Le reçu publié et les empreintes sont conservés pour identifier les doublons.
+`MERGER_BODY_RETENTION_SECONDS` vaut `0` par défaut, ce qui rend les corps
+éligibles immédiatement. Une valeur entière positive conserve les corps après
+l'inscription de la publication, pendant la durée indiquée en secondes. Le
+délai des reçus déjà planifiés reste celui enregistré. Pour un ancien reçu
+publié sans échéance et dont le nettoyage reste à faire, le délai part de sa
+première prise en charge. Configurer la même valeur sur les instances qui
+partagent la base. Mettre à jour toutes ces instances avant d'activer une
+durée positive.
+
+Le merger balaie les reçus publiés au démarrage puis cinq minutes après chaque
+passage. Un passage prend au plus 25 reçus à nettoyer. Le compte MongoDB doit
+autoriser la création de l'index de recherche au démarrage et le nettoyage du
+bucket. Une réservation par reçu coordonne les instances. Après un échec ou un
+arrêt, l'échéance initiale est conservée et le nettoyage peut reprendre après
+cinq minutes, y compris si une redélivrance concordante arrive à ce moment.
+Les logs agrègent les suppressions réussies et échouées, le nombre de reçus
+planifiés en retard (comptage plafonné à 100) et l'âge du plus ancien retard.
+Les corps et les identifiants de dépôt sont absents de ces diagnostics.
+
+Les contributions en attente restent disponibles jusqu'à leur complétion ou une
+intervention d'exploitation. Une interruption pendant un transfert GridFS peut
+laisser des fragments sans reçu. Leur inspection et leur retrait relèvent d'une
+opération explicite sur le bucket du merger. Le statut des dépôts en attente
+est lisible dans `balMergerDeposits` via le champ `status` et les clés de
+`contributions`.
+
+Les versions du merger qui publient encore des résultats partiels doivent
+être arrêtées avant d'introduire la version complète sur la même file.
+
+## Contrôles automatisés
+
+Depuis la racine du dépôt, `pnpm --filter @ban/merger test` vérifie la fusion,
+les doublons et les échecs de confirmation avec un broker simulé. La suite
+MongoDB ci-dessous utilise une base temporaire, qu'elle crée et supprime.
+Le serveur doit être une instance locale dédiée au test sur un port loopback
+non standard. Remplacer `<port-mongo>` par ce port.
 
 ```sh
-# Construction et démarrage du merger
+export MERGER_TEST_MONGO_URL='mongodb://127.0.0.1:<port-mongo>'
+RUN_BAN_MERGER_MONGO_TESTS=1 pnpm exec vitest run apps/merger/tests/mongoStore.integration.test.ts
+```
+
+## Recette manuelle proposée
+
+Dans deux terminaux à la racine et un client RabbitMQ connecté au **broker
+jetable** de la recette, prévoir une base MongoDB dédiée et un utilisateur
+RabbitMQ fictif. Dans le client, créer la file d'observation
+`ban.merger.recette-ready` et la lier à `ban.pipeline` avec la clé `bal.ready`.
+Ce binding permet au broker de confirmer le routage de la publication.
+
+Dans chaque terminal, renseigner les mêmes variables `RABBITMQ_HOST`,
+`RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `MERGER_MONGO_URL`
+et `MERGER_MONGO_DB` avec les destinations dédiées. Compiler, puis lancer un
+processus dans le premier terminal. La compilation crée le dossier
+`apps/merger/dist`.
+
+```sh
+pnpm --filter @ban/rabbitmq build
 pnpm --filter @ban/merger build
 node apps/merger/dist/index.js
 ```
 
-Variables : `MONGO_HOST`, `MONGO_PORT`, `MONGO_DB`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
-`RABBITMQ_USER`, `RABBITMQ_PASSWORD` ; `RABBITMQ_VHOST` facultatif (`/`). Le couple
-`MONGO_USER`/`MONGO_PASSWORD` active le mode SRV/TLS existant. Aucun `.env` n’est chargé par
-ce runtime. Aucun token HTTP. Ne démarrer que sur des destinations explicitement vérifiées.
+Dans le client RabbitMQ, publier les corps JSON suivants sur `ban.pipeline`,
+en indiquant le type `application/json` et la persistance du message.
 
-## Persistance et corrélation
+| Clé de routage | Corps |
+| --- | --- |
+| `bal.enriched.beautifier` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_beautified_suffixe":"bis"}]}` |
+| `bal.enriched.target-key` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_ban_target_keys_address":["clé fictive"]}]}` |
+| `bal.enriched.old-district` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_old_district_name":"Origine fictive"}]}` |
+| `bal.enriched.postal-code` | Même enveloppe, avec `ban_enrich_postal` dans la ligne. |
+| `bal.enriched.ban-district-admin` | Même enveloppe, avec `ban_enrich_administrative_context` dans la ligne. |
 
-`enrichmentJobs` conserve l’état global ; `enrichmentChunks` stocke séparément les contributions
-par blocs de 4 Mio ; `enrichmentCompletions` est écrit seulement après leurs blocs. ACK après
-stockage confirmé. Indices de lignes uniques, empreinte source, identité des lignes et métadonnées
-doivent correspondre. Une contribution ne remplace que les champs appartenant à son enrichisseur.
-Une copie ancienne de la ligne brute ne peut donc pas effacer un résultat postal/administratif.
-
-Le bail de publication permet la reprise après crash. La publication `bal.ready` est persistante,
-confirmée et mandatory avant l’état `published` et l’ACK final. Un crash dans cette fenêtre peut
-produire un doublon ; le writer est idempotent. Aucun stockage uniquement mémoire dans le runtime.
-Les contributions sont conservées pour diagnostic/reprise ; leur purge automatique est hors lot.
-
-Files `ban.merger`, `ban.merger.retry` (TTL 30 s, trois reprises), `ban.merger.dead-letter`.
-Les erreurs de routage/publication de reprise maintiennent l’original réessayable. La quarantaine
-conserve le service et le corps original ; un conflit de même identifiant ne doit pas être
-contourné par modification silencieuse de la source.
-
-## Diagnostic et reprise
-
-Dans le même terminal avec les mêmes variables Mongo :
-
-```sh
-# État durable d’un traitement fictif connu
-pnpm --filter @ban/merger status -- synthetic-merger
-```
-
-`received` et `missing` indiquent les contributeurs reçus/manquants ; `lastError` indique une
-reprise de publication échouée. `pending` n’est pas un succès. `readyPublished: true` signifie
-uniquement `bal.ready` confirmé, pas publication Mongo. Vérifier ensuite `lookupManifests`.
-Si une contribution manque, examiner la file `.retry`/`.dead-letter` du service correspondant
-(`ban.postal-code`, `ban.target-key`, `ban.ban-district-admin`, etc.). Corriger la cause et
-rejouer le corps original dans sa file d’entrée, identifiant/métadonnées/lignes conservés.
-Pour une quarantaine du merger, rejouer son `original` sur `bal.enriched.<service>` ; ne pas
-publier l’enveloppe de quarantaine comme une BAL. Conserver l’original de soumission pour les
-services hérités sans quarantaine ; ne pas inventer une contribution pour débloquer le traitement.
-Aucune nouvelle API de suivi ni mécanisme de réparation des données historiques n’est ajouté.
-
-## Vérification
-
-Recette humaine de publication : [writer](../ban-core-writer/README.md#recette-humaine).
-Elle utilise des contributions fictives ; la stack réelle dépend des cinq workers et de leurs
-stockages dédiés. Recette de diagnostic proposée : après les quatre premières contributions,
-`missing` contient le cinquième service et aucun manifeste n’est visible ; après sa réponse,
-`readyPublished` devient vrai. Ce parcours humain de stack n’a pas été exécuté séparément.
-
-```sh
-# Unités sans services
-pnpm --filter @ban/merger test
-# Raccord durable sur Mongo/RabbitMQ jetables, redémarrage et reprise compris
-RUN_LOOKUP_WORKFLOW_TESTS=1 pnpm test:lookup:workflow
-```
-
-Le test transversal est justifié par la persistance avant ACK et le raccord entre deux runtimes.
-Il est explicitement activable et nettoie seulement ses conteneurs nommés/labellisés.
+1. Publier les deux premières contributions. Vérifier leurs acquittements,
+   l'état en attente des contributions suivantes et l'absence de message dans la file
+   d'observation.
+2. Arrêter le premier processus, démarrer l'exécutable dans le second
+   terminal, puis publier les contributions restantes. Vérifier que la file
+   d'observation reçoit un seul message avec les cinq champs enrichis.
+3. Relire le message d'observation puis republier une contribution
+   identique. Vérifier l'acquittement et l'absence d'une nouvelle publication.
+4. Republier une contribution du même dépôt avec un libellé source modifié.
+   Vérifier un transfert vers `ban.merger.quarantine.v1` et aucune nouvelle
+   publication.
+5. Arrêter les processus restants. Supprimer le broker et la base MongoDB
+   jetables créés pour cette recette.

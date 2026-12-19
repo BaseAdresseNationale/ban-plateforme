@@ -36,7 +36,12 @@ export interface LookupVersion {
 }
 export type PublishResult = 'published' | 'duplicate' | 'superseded' | 'changed'
 export interface LookupStore {
-  reserveMessage(id: string, inputHash: string, districtIds: string[]): Promise<void>
+  reserveMessage(
+    id: string,
+    inputHash: string,
+    districtIds: string[],
+    canonicalRank?: number,
+  ): Promise<void>
   reserve(districtId: string, balId: string, inputHash: string): Promise<LookupRequest>
   manifest(districtId: string): Promise<LookupManifest | null>
   context(districtId: string): Promise<AdministrativeContext | null>
@@ -145,7 +150,12 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
         rows.push(row)
         partitions.set(row.id_ban_commune, rows)
       }
-      await store.reserveMessage(bal.id, inputHash(bal), [...partitions.keys()].sort())
+      await store.reserveMessage(
+        bal.id,
+        inputHash(bal),
+        [...partitions.keys()].sort(),
+        bal.canonicalRank,
+      )
       const preparedParts = []
       for (const [districtId, rows] of partitions) {
         const part: ReadyBal = {

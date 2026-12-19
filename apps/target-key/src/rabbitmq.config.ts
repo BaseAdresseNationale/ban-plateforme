@@ -50,7 +50,7 @@ export const createRabbitConfig = (
           targetKeyInput: {
             source: rabbitExchanges.pipeline,
             destination: queue,
-            bindingKey: routingKeys.balEnrich,
+            bindingKey: routingKeys.balParsed,
           },
         },
         subscriptions: {

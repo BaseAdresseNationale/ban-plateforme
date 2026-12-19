@@ -94,19 +94,16 @@ Les queues de service suivent la convention `ban.<service>` :
 | --- | --- |
 | API vers parser | `ban.parser` |
 | Parser | `ban.parser` |
-| Orchestrator | `ban.orchestrator` |
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
-| Service postal BAL | `ban.postal-code` |
+| Postal code | `ban.postal-code` |
 | Contexte administratif | `ban.ban-district-admin` |
 | Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
-| Writer canonique | `ban.writer` |
-| Writer lookup | `ban.lookup-writer` |
-| Refresh administratif lookup | `ban.lookup-writer.administrative` |
+| Writer | `ban.writer` |
 
-Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et les parcours target-key, postal et administratif les utilisent avec un retour explicite vers sa file d’entrée. Les autres services hérités restent à raccorder.
+Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et le parcours administratif les utilise avec un retour explicite vers sa file d’entrée. Les autres services hérités restent à raccorder.
 
 ## Routing keys
 
@@ -115,16 +112,16 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | Routing key | Signification |
 | --- | --- |
 | `bal.uploaded` | Une BAL a été soumise à la plateforme |
-| `bal.parsed` | La BAL a été parsée en lignes |
-| `bal.enrich` | Les lignes parsées doivent être traitées par les enrichisseurs |
+| `bal.parsed` | Le parseur a produit les lignes de la BAL |
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
-| `bal.enriched.postal-code` | Codes postaux, libellés et statut postal des lignes BAL |
-| `bal.enriched.ban-district-admin` | Contexte administratif disponible pour chaque ligne BAL |
+| `bal.enriched.postal-code` | Résultat d’enrichissement postal |
+| `bal.enriched.ban-district-admin` | Contexte administratif lorsqu’il est disponible |
 | `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
-| `bal.ready` | La BAL fusionnée est prête à être écrite |
+| `bal.ready` | Les cinq contributions concordent et la BAL fusionnée est prête à être écrite |
+| `bal.lookup.accepted` | Le writer a accepté la BAL et publié les objets BAN avant la projection Lookup V1 |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |
@@ -139,57 +136,88 @@ ban-core-api
     publient bal.uploaded -> ban.pipeline
     payload : { id, payload, filename }
 
-  routes internes /upload-bal et /send-bal
-    publient bal.parsed -> ban.pipeline
-    payload : { id, rows }
-
 bal-parser
   queue : ban.parser
   consomme bal.uploaded
-  publie bal.parsed -> ban.pipeline
-
-orchestrator
-  queue : ban.orchestrator
-  consomme bal.parsed
-  publie bal.enrich -> ban.pipeline
+  publie bal.parsed -> ban.pipeline avec confirmation
+  payload : { id, rows }
 
 beautifier
   queue : ban.beautifier
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.beautifier -> ban.pipeline
 
 target-key
   queue : ban.target-key
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.target-key -> ban.pipeline
 
 old-district
   queue : ban.old-district
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.old-district -> ban.pipeline
 
-postal-code
-  queue : ban.postal-code
-  consomme bal.enrich
-  publie bal.enriched.postal-code -> ban.pipeline
-
-ban-district-admin
-  queue : ban.ban-district-admin
-  consomme bal.enrich
-  publie bal.enriched.ban-district-admin -> ban.pipeline
-  relaie son outbox sur district.administrative-context.updated -> ban.pipeline
+postal-code et ban-district-admin
+  files : ban.postal-code et ban.ban-district-admin
+  consomment bal.parsed et publient leurs contributions respectives
 
 merger
   queue : ban.merger
   consomme bal.enriched.*
-  publie bal.ready -> ban.pipeline
+  conserve les contributions dans MongoDB
+  publie bal.ready -> ban.pipeline après réception des cinq contributions
 
 ban-core-writer
   queue : ban.writer
   consomme bal.ready
-  queue administrative : ban.writer-administrative-context
-  consomme district.administrative-context.updated
 ```
+
+Le parseur déclare les cinq files et leurs liaisons à `bal.parsed` avant de
+consommer les dépôts. Les files peuvent donc recevoir des messages même si
+les enrichisseurs démarrent plus tard. Une confirmation de publication ne
+vérifie pas que les cinq liaisons existent encore si elles sont modifiées
+pendant l’exploitation.
+
+### Passage à la distribution directe
+
+Sur une installation qui utilise encore `orchestrator`, effectuer ces étapes
+avant de rouvrir les dépôts BAL.
+
+1. Suspendre les nouveaux dépôts. Dans l’interface de gestion RabbitMQ, ouvrir
+   **Queues and Streams**, puis `ban.parser` dans le vhost du pipeline. Laisser
+   les anciens parseurs traiter les messages. Attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter les anciens parseurs.
+2. Laisser `orchestrator` tourner pendant qu’il termine le transfert aux
+   enrichisseurs. Ouvrir `ban.orchestrator` et attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter le service. Si la file reste occupée, résoudre
+   le blocage avec le relais encore en service.
+3. Sur la page de `ban.orchestrator`, ouvrir **Bindings**. Sur la ligne dont
+   la source est `ban.pipeline` et la clé de routage est `bal.parsed`, cliquer
+   sur **Unbind**. Vérifier que la ligne a disparu. Cette action conserve la
+   file et retire la liaison seule. Tant que la liaison est présente,
+   RabbitMQ continue à livrer dans cette file même si le service est arrêté.
+4. Démarrer les versions mises à jour des trois enrichisseurs et du parseur.
+   Dans **Exchanges → ban.pipeline → Bindings**, vérifier que `bal.parsed`
+   est lié aux files `ban.beautifier`, `ban.target-key` et `ban.old-district`,
+   et que `ban.orchestrator` a disparu des destinations de cette clé. Rouvrir
+   ensuite les dépôts.
+
+### Passage de trois à cinq enrichisseurs
+
+1. Suspendre les dépôts BAL. Laisser le parseur, les trois enrichisseurs et le
+   merger terminer. Vérifier dans RabbitMQ que `ban.parser`, `ban.beautifier`,
+   `ban.target-key`, `ban.old-district` et `ban.merger` sont à zéro en `Ready`
+   et `Unacked`. Vérifier dans la base MongoDB du merger que `balMergerDeposits`
+   ne contient plus de reçu `pending`. Résoudre les dépôts incomplets avec
+   les services actuels avant la bascule.
+2. Arrêter les anciens parseurs et mergers. Démarrer le merger à cinq, les
+   nouveaux parseurs et les enrichisseurs postal et administratif. Vérifier
+   que `bal.parsed` est lié aux cinq files et que `ban.orchestrator` ne reçoit
+   rien sur cette clé. Le nouveau merger nettoie aussi les anciens reçus
+   publiés à trois contributions.
+3. Déposer une BAL fictive, vérifier les cinq contributions et sa publication,
+   puis rouvrir les dépôts. Un contexte administratif absent peut conduire
+   à une contribution sans contexte. Une panne de lecture est rejouée.
 
 ## Flux des exports asynchrones
 
@@ -264,7 +292,7 @@ ce signalement ne constitue pas un flux retry/dead-letter.
 - `RetryableMessageError` ;
 - `FatalMessageError`.
 
-Les parcours target-key, postal et administratif implémentent leurs flux retry/DLQ et les confirmations mandatory ; voir les guides [target-key](apps/target-key/README.md), [postal](apps/postal-code/ENRICHMENT.md) et [administratif](apps/ban-district-admin/README.md#diffusion-du-contexte). Pour les services hérités encore dépourvus de ce flux, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
+Le parcours administratif implémente son flux retry/DLQ et les confirmations mandatory ; voir son [contrat et sa recette](apps/ban-district-admin/README.md#diffusion-du-contexte). Pour les services hérités encore dépourvus de ce flux, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
 
 ## Conventions Rascal
 
@@ -308,21 +336,19 @@ La topologie actuelle utilise :
 
 Si une instance RabbitMQ locale contient encore les anciennes queues, elles peuvent rester présentes sans être consommées. Les services actifs déclarent et consomment désormais la topologie `ban.*`.
 
-## Enrichissement postal des BAL
+### Reprises propres au writer
 
-`postal-code` consomme `bal.enrich` sur `ban.postal-code` et répond sur
-`bal.enriched.postal-code`. Le merger attend cette réponse obligatoire avant `bal.ready` ;
-son ancien timeout de publication partielle est supprimé.
-
-Le worker postal utilise des publications confirmées, persistantes et obligatoirement
-routées. Ses reprises passent par `ban.postal-code.retry` puis retournent uniquement à
-`ban.postal-code` par le dead-letter exchange par défaut et la clé de file dédiée.
-Après trois reprises, le message reste dans `ban.postal-code.dead-letter`. Un échec de
-publication de reprise/quarantaine conserve l'original à reprendre.
-
-Contrat postal, démarrage et recette fictive :
-[enrichissement postal](apps/postal-code/ENRICHMENT.md).
-
+Le writer réserve son budget dans le journal technique PostgreSQL. Il utilise
+les nouvelles files `ban.writer.retry.v1` (quorum) et
+`ban.writer.quarantine.v1`, sans changer `ban.writer`. L'attente a un TTL de
+30 secondes et un retour **au writer seulement**, via l'échange par défaut.
+Le dead-lettering quorum `at-least-once`, avec `reject-publish`, conserve les
+messages en attente lorsque la cible est indisponible. RabbitMQ 3.10+ et le
+feature flag `stream_queue` sont requis ; contrôler les politiques opérateur.
+Le budget porte sur trois réessais applicatifs, distincts des doublons de
+livraison. Les transferts sont persistants, mandatory et confirmés avant ACK ;
+un échec conserve l'original puis le remet en file après temporisation.
+Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
 
 ## Diffusion administrative
 
@@ -336,28 +362,3 @@ quarantaine dédiée après trois reprises. Les doublons restent possibles.
 La projection Mongo `administrativeContexts` est une source pour la préparation lookup ; elle ne publie pas
 en place les documents lookup. Schémas, configuration et limites :
 [service administratif](apps/ban-district-admin/README.md#diffusion-du-contexte).
-
-
-## Publication complète
-
-Le merger attend explicitement les cinq réponses, corrélées par empreinte source, indices et
-identités de lignes. Les contributions sont persistées dans Mongo avant ACK ; un redémarrage
-ne perd pas les enrichissements reçus. Aucun timeout n’annonce un succès incomplet.
-`bal.ready` contient la liste d’achèvement et son empreinte ; le writer lookup la vérifie.
-
-Orchestrator, merger et worker lookup ont chacun des reprises TTL 30 secondes et une quarantaine
-après trois reprises, avec publications persistantes, confirmées et mandatory. Un échec de
-publication de reprise maintient l’original réessayable. Les doublons restent possibles.
-Le worker lookup utilise `ban.lookup-writer` et une file indépendante
-`ban.lookup-writer.administrative` pour ne pas voler les événements du writer canonique.
-Chaque file a ses suffixes `.retry` et `.dead-letter`.
-
-Le diagnostic du [merger](apps/merger/README.md) distingue reçus, manquants, erreur et publication
-`bal.ready`. La visibilité Mongo dépend uniquement du manifeste communal ; voir les
-[invariants et procédures](apps/ban-core-writer/src/lookup/publication.md). Les services hérités
-beautifier/old-district gardent leurs parcours existants ; une réponse manquante reste visible
-comme manque et ne devient jamais un succès par attente.
-
-Le worker postal et le worker administratif doivent être démarrés explicitement : leurs entrées
-HTTP/CLI seules ne consomment pas `bal.enrich`. Voir leurs README et le
-[démarrage lookup](apps/ban-core-writer/README.md#démarrage).

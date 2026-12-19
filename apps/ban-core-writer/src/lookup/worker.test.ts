@@ -12,11 +12,18 @@ import {
   subscriptionDefaults,
 } from '@ban/rabbitmq/pipeline'
 
-import { fixtureAdmin, fixtureBal, fixtureIds } from './fixture.js'
 import { lookupStorageCollections as lookupCollections } from './mongo-store.js'
 import { createLookupRabbitConfig } from './rabbitmq.config.js'
-import { createLookupTestResources } from './test-resources.js'
+import { fixtureAdmin, fixtureBal, fixtureIds } from './test-support/fixture.js'
+import { createLookupTestResources } from './test-support/test-resources.js'
 import { startLookupWriter } from './worker.js'
+
+it('binds Lookup to the accepted writer output rather than the merger output', () => {
+  const config = createLookupRabbitConfig({ hostname: '127.0.0.1', port: 1 })
+  expect(config.vhosts?.['/']?.bindings).toMatchObject({
+    lookupInput: { bindingKey: 'bal.lookup.accepted' },
+  })
+})
 
 it('imports lookup writer without configuration, pool, broker or listener initialization', () => {
   const run = spawnSync(
@@ -84,7 +91,7 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
             ready: {
               ...confirmed,
               exchange: rabbitExchanges.pipeline,
-              routingKey: routingKeys.balReady,
+              routingKey: routingKeys.balLookupAccepted,
             },
             admin: {
               ...confirmed,

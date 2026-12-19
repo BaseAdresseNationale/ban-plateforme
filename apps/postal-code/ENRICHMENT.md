@@ -1,6 +1,6 @@
 # Enrichissement postal des BAL
 
-`postal-code` reçoit `bal.enrich`, appelle sa consultation existante, puis publie
+`postal-code` reçoit `bal.parsed`, appelle sa consultation existante, puis publie
 `bal.enriched.postal-code`. Les accès SQL et règles postales restent dans ce service.
 Les routes HTTP et leurs contrats [OpenAPI](openapi.yaml) ne changent pas.
 
@@ -64,9 +64,8 @@ code, sinon `null`. `statuses` conserve les états rencontrés sur toutes les po
 Un même code associé à deux libellés dans une préparation provoque une erreur.
 Les clés UUID BAN, clés de ciblage et clés d'interopérabilité ne sont pas modifiées.
 
-Le merger attend explicitement `beautifier`, `target-key`, `old-district` et `postal-code`.
-Une attente prolongée ne publie jamais un `bal.ready` partiel. Le résultat est conservé
-jusqu'à confirmation de la publication `bal.ready` ; une erreur de publication reste à reprendre.
+Le worker écoute `bal.parsed` comme les autres enrichisseurs. Le merger attend
+sa contribution et celle du contexte administratif avec les trois autres résultats.
 
 ## Erreurs et reprises
 
@@ -84,7 +83,7 @@ technique, jamais le message complet ou une URI de connexion.
 
 Une livraison répétée peut republier le même résultat : ce service n'écrit pas d'objet
 BAN et ne promet pas une livraison exactement une fois. Après réparation du référentiel,
-un opérateur peut republier `original` sur `bal.enrich` pour une reprise de la BAL complète,
+un opérateur peut republier `original` sur `bal.parsed` pour reprendre l'enrichissement postal,
 dans son environnement dédié et après vérification de sa révision. Aucun rejeu automatique
 des messages mis en quarantaine n'est ajouté ici.
 
@@ -139,8 +138,7 @@ Depuis un terminal à la racine, dépendances et packages préparés :
 ```sh
 # Unités postales et contrats sans services métier
 pnpm --filter @ban/postal-code test
-# Contrats du merger, du mapper writer et des confirmations broker
-pnpm --filter @ban/merger test
+# Contrats du mapper writer et des confirmations broker
 pnpm --filter @ban/ban-core-writer test
 pnpm --filter @ban/rabbitmq test
 # Intégration opt-in sur PostGIS et RabbitMQ jetables créés par le harnais
@@ -155,7 +153,7 @@ label et base effective avant écriture ; elle ferme les processus et supprime u
 ces conteneurs par ID après vérification. Aucun service partagé ni `.env` utilisateur.
 
 Ce test transversal est justifié par les raccordements entre référentiel SQL, worker
-RabbitMQ réel, merger et mapper writer. Trois scénarios vérifient le parcours nominal et
+RabbitMQ réel et mapper writer. Trois scénarios vérifient le parcours nominal et
 son rejeu, absence/ambiguïté, puis erreur technique, trois reprises TTL, quarantaine et
 rejeu explicite après correction d'une référence fictive. Les tests de consommation et
 de publication simulés couvrent aussi les messages non routables, l'échec des reprises,
@@ -171,9 +169,6 @@ tampon d'adresse de 10 m, puis son repli DGFIP/`codes-postaux`. Compose consulte
 postale existante : point strict `ST_Contains`, sans tampon ni nouvelle cascade de référentiels.
 Aucune gestion multicouche, correction historique ou alimentation réelle n'est introduite.
 
-Le merger livré ici reste en mémoire : un redémarrage perd les résultats déjà acquittés.
-Il faut alors rejouer la BAL complète. Ce merger ne fournit ni persistance des étapes
-ni publication Mongo cohérente par commune ; ces garanties nécessitent une coordination durable.
 Le test transversal s'arrête aux objets remis à l'enregistrement, sans utiliser les
 fonctions `recovery` comme raccourci de persistance. Les exports FULL/DIFF v0.4 restent
 inchangés et ne reçoivent aucun nouveau champ postal dans ce lot.

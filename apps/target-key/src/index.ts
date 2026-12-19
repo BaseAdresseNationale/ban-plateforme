@@ -14,7 +14,7 @@ interface Runtime {
   report?: (event: string) => void
 }
 
-/** Rascal20 attaches its partially initialized broker under a symbol on creation errors. */
+/** Rascal attaches its partially initialized broker under a symbol on creation errors. */
 export const shutdownFailedBroker = async (error: unknown) => {
   if (
     !error ||

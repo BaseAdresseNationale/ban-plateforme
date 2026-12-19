@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { AdministrativeContextUnavailable, enrichAdministrativeContext } from './enrichment.js'
+import { enrichAdministrativeContext } from './enrichment.js'
 import { administrativeBal, administrativeState, administrativeUpdate } from './test-support.js'
 
 describe('administrative BAL enrichment', () => {
@@ -23,10 +23,23 @@ describe('administrative BAL enrichment', () => {
     { ...administrativeState, cog: '96002' },
     { ...administrativeState, stored: undefined },
     { ...administrativeState, stored: { ...administrativeUpdate, sourceCog: '96002' } },
-  ])('blocks missing, inactive and stale required contexts %#', async (state) => {
-    await expect(
-      enrichAdministrativeContext(administrativeBal, { read: vi.fn().mockResolvedValue(state) }),
-    ).rejects.toBeInstanceOf(AdministrativeContextUnavailable)
+  ])('leaves no administrative data when the context is missing, inactive or stale %#', async (state) => {
+    const read = vi.fn().mockResolvedValue(state)
+    await expect(enrichAdministrativeContext(administrativeBal, { read })).resolves.toEqual(
+      administrativeBal,
+    )
+    expect(read).toHaveBeenCalledOnce()
+  })
+
+  it('lets a fallback row without a district UUID proceed without any fabricated context', async () => {
+    const read = vi.fn()
+    const row = { ...administrativeBal.rows[0], id_ban_commune: '', commune_insee: ' 96001 ' }
+    const rows = [{ ...row, ban_enrich_administrative_context: { revision: 1 } }]
+    await expect(enrichAdministrativeContext({ ...administrativeBal, rows }, { read })).resolves.toEqual({
+      ...administrativeBal,
+      rows: [row],
+    })
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('rejects invalid rows and conflicting COGs without partial output', async () => {

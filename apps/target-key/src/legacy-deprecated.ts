@@ -45,7 +45,10 @@ export const assignLegacyDeprecatedIds = (
   return rows.map((row): LegacyDeprecatedRow => {
     const ids = getBalObjectIds(row, isWithIds)
     const interop = row.ban_enrich_retained_cle_interop
-    if (typeof interop !== 'string' || interop.split('_').length < 3) {
+    if (
+      (interop === undefined && String(row.numero ?? '').trim()) ||
+      (interop !== undefined && (typeof interop !== 'string' || interop.split('_').length < 3))
+    ) {
       throw new InvalidTargetKeyInput()
     }
     const source = { ...row }
@@ -63,7 +66,7 @@ export const assignLegacyDeprecatedIds = (
             ),
           }
         : {}),
-      ...(ids.idCommonToponym
+      ...(ids.idCommonToponym && typeof interop === 'string'
         ? {
             ban_enrich_legacy_deprecated_id_toponym: select(
               'toponym',
@@ -72,7 +75,7 @@ export const assignLegacyDeprecatedIds = (
             ),
           }
         : {}),
-      ...(ids.idAddress
+      ...(ids.idAddress && typeof interop === 'string'
         ? { ban_enrich_legacy_deprecated_id_address: select('address', ids.idAddress, interop) }
         : {}),
     }

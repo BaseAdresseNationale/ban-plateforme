@@ -1,4 +1,4 @@
-/** Transverse integration: owned PostGIS + RabbitMQ, actual postal worker, merger and writer mapping.
+/** Transverse integration: owned PostGIS + RabbitMQ, actual postal worker and writer mapping.
  * No existing database, broker, environment file or external reference is used.
  */
 import assert from 'node:assert/strict'
@@ -14,8 +14,6 @@ import rascal from 'rascal'
 import { publishConfirmed } from '@ban/rabbitmq/pipeline'
 
 import { getBanObjectsFromBalRows } from '../../ban-core-writer/src/helper.js'
-import type { EnrichedBal } from '../../merger/src/merge.js'
-import { createEnrichmentMerger } from '../../merger/src/merge.js'
 import type { PostalEnrichment, PostalMessage } from '../src/enrichment.js'
 import { createPostalRabbitConfig } from '../src/rabbitmq.config.js'
 import { startPostalWorker } from '../src/worker.js'
@@ -146,7 +144,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         if (!pool) throw new Error('No owned pool')
         await pool.query('SELECT 1')
         return true
-      })
+      }, 45_000)
       const verified = await pool.query('SELECT current_database() AS db, current_user AS role')
       assert.deepEqual(verified.rows[0], { db: database, role: 'postal_test' })
       await pool.query(
@@ -172,7 +170,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         run('exec', resources[1].id, 'rabbitmq-diagnostics', '-q', 'check_running')
         run('exec', resources[1].id, 'rabbitmq-diagnostics', '-q', 'check_port_connectivity')
         return true
-      }, 25000)
+      }, 45_000)
       const config = createPostalRabbitConfig(
         {
           protocol: 'amqp',
@@ -201,7 +199,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
       Object.assign(vhost.publications, {
         testInput: {
           exchange: 'ban.pipeline',
-          routingKey: 'bal.enrich',
+          routingKey: 'bal.parsed',
           confirm: true,
           options: { persistent: true, mandatory: true },
         },
@@ -270,7 +268,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         }
       }
     },
-    { timeout: 30000 },
+    { timeout: 110_000 },
   )
 
   const send = async (input: unknown) => {
@@ -282,20 +280,12 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
     return received.filter((item) => item.id === id)[count - 1]
   }
 
-  it('passes codes and labels through actual consumption, joining and writer mapping, including replay', async () => {
+  it('passes codes and labels through actual consumption and writer mapping, including replay', async () => {
     const input = message('postal-nominal')
     await send(input)
     const enriched = await output(input.id)
     assert.deepEqual(enriched.meta, input.meta)
-    const outputs: EnrichedBal[] = []
-    const merger = createEnrichmentMerger(async (value) => {
-      outputs.push(value)
-    })
-    await merger.accept(enriched, 'postal-code')
-    for (const service of ['beautifier', 'target-key', 'old-district'])
-      await merger.accept(input, service)
-    assert.equal(outputs.length, 1)
-    const prepared = getBanObjectsFromBalRows(outputs[0].rows, 'fra')
+    const prepared = getBanObjectsFromBalRows(enriched.rows, 'fra')
     for (const object of [
       prepared.addresses[input.rows[0].id_ban_adresse],
       prepared.commonToponyms[input.rows[0].id_ban_toponyme],

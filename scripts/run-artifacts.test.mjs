@@ -1,12 +1,94 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const scriptDirectory = fileURLToPath(new URL('.', import.meta.url))
+
+test('Docker artifacts use the repository Node pin and reject invalid pins before cleanup', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ban-artifacts-docker-')))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const source = path.join(root, 'source')
+  const cwd = path.join(root, 'caller')
+  const bin = path.join(root, 'bin')
+  const archives = path.join(root, 'archives')
+  const log = path.join(root, 'docker.log')
+  for (const directory of [path.join(source, 'scripts'), cwd, bin, archives]) {
+    await mkdir(directory, { recursive: true })
+  }
+  for (const name of ['run-artifacts.sh', 'node-version.sh', 'load-env.mjs']) {
+    await copyFile(path.join(scriptDirectory, name), path.join(source, 'scripts', name))
+  }
+  await writeFile(path.join(source, '.nvmrc'), '26.99.7\n')
+  await writeFile(path.join(cwd, '.nvmrc'), '0.0.1\n')
+  await writeFile(path.join(cwd, 'fixture.env'), 'NODE_IMAGE_VERSION=0.0.2\n')
+  await writeFile(log, '')
+  for (const [command, body] of Object.entries({
+    docker: 'printf "%s\\n" "$*" >> "$TEST_DOCKER_LOG"',
+    fzf: 'exit 1',
+    gh: 'cp "$TEST_ARCHIVE_DIR"/*.tar.gz "$5/"',
+  })) {
+    await writeFile(path.join(bin, command), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  }
+  const deploy = path.join(root, 'deploy')
+  await mkdir(path.join(deploy, 'dist'), { recursive: true })
+  await writeFile(path.join(deploy, 'dist/index.js'), '// Synthetic artifact\n')
+  const packed = spawnSync(
+    'tar',
+    ['-C', deploy, '-czf', path.join(archives, 'apps-fixture.tar.gz'), '.'],
+    {
+      encoding: 'utf8',
+    },
+  )
+  assert.equal(packed.status, 0, packed.stderr)
+  const run = () =>
+    spawnSync(
+      'bash',
+      [
+        path.join(source, 'scripts/run-artifacts.sh'),
+        '--mode',
+        'docker',
+        '--run',
+        '123',
+        '--env-file',
+        'fixture.env',
+      ],
+      {
+        cwd,
+        env: {
+          PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+          TEST_ARCHIVE_DIR: archives,
+          TEST_DOCKER_LOG: log,
+        },
+        encoding: 'utf8',
+        timeout: 10_000,
+      },
+    )
+  const result = run()
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  const compose = await readFile(
+    path.join(cwd, '.services/docker-compose.ban.generated.yml'),
+    'utf8',
+  )
+  assert.match(compose, /image: node:26\.99\.7/)
+  assert.doesNotMatch(compose, /image: node:0\.0\.[12]/)
+  assert.match(await readFile(log, 'utf8'), /up -d/)
+
+  const preserved = path.join(cwd, '.services/preserved')
+  await writeFile(preserved, 'existing artifact')
+  await writeFile(path.join(source, '.nvmrc'), '26\n')
+  await writeFile(log, '')
+  const rejected = run()
+  assert.ifError(rejected.error)
+  assert.equal(rejected.status, 1)
+  assert.match(rejected.stderr, /version Node.js exacte/)
+  assert.equal(await readFile(preserved, 'utf8'), 'existing artifact')
+  assert.doesNotMatch(await readFile(log, 'utf8'), /compose/)
+})
 
 test('local artifacts launch apps and skip packages and nested dist', async (t) => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ban-artifacts-test-')))
