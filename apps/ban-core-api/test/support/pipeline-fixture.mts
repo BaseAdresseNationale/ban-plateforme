@@ -17,7 +17,7 @@ import { Pool } from 'pg'
 import type { BrokerConfig } from 'rascal'
 import rascal from 'rascal'
 
-import { publishConfirmed } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed, routingKeys, shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
 import { lookupCollections } from '@ban/shared-lib'
 
 import { createAdministrativeConsumer } from '../../../ban-district-admin/src/consumer.js'
@@ -32,7 +32,6 @@ import {
 import { createDistrictRepository } from '../../../ban-district-admin/src/repository.js'
 import { startPostalWorker } from '../../../postal-code/src/worker.js'
 import { createConsumer as createTargetConsumer } from '../../../target-key/src/consumer.js'
-import { shutdownFailedBroker } from '../../../target-key/src/index.js'
 import {
   createRabbitConfig as createTargetRabbitConfig,
   subscriptions as targetSubscriptions,
@@ -439,7 +438,7 @@ export async function createPipelineFixture() {
       ['fixtures', queues.fixtures, 'bal.parsed'],
       ['observe', queues.observe, 'bal.enriched.*'],
       ['ready', queues.ready, 'bal.ready'],
-      ['accepted', queues.accepted, 'bal.lookup.accepted'],
+      ['accepted', queues.accepted, routingKeys.balLookupAccepted],
     ]) {
       Object.assign(vhost.bindings, {
         [`fixture-${name}`]: { source: 'ban.pipeline', destination: queue, bindingKey: key },

@@ -63,9 +63,10 @@ supplémentaire à la limite BSON vérifiée par le writer avant publication.
 
 ## Recette humaine
 
-**Statut :** les six requêtes et le nettoyage ont été vérifiés manuellement le 5 décembre 2026
-sous Node.js 24.11.1 et pnpm 10.12.4. Le parcours ci-dessous utilise désormais Node.js 26
-et pnpm 12 selon les versions verrouillées du dépôt.
+**Statut : exécutée le 19 décembre 2026** sous Node.js 26.15.0 et pnpm 12.29.0.
+Les six requêtes ont répondu `200`, `200`, `200`, `200`, `404` et `400`. Les
+représentations, les comptages, les enveloppes d’erreur et la suppression des trois
+conteneurs dédiés ont été vérifiés.
 
 Dans un terminal à la racine d’un worktree sans `.env` personnel, disposer de Docker local
 et des images locales `postgis/postgis:17-3.4`, `rabbitmq:3.13-management`, `mongo:6`.
@@ -143,9 +144,10 @@ ferme/supprime. Il teste le démarrage effectif de l’API, les trois représent
 alias UUID/legacy, les erreurs, les montages BAL/exports/rapports et l’arrêt idempotent.
 Il ne prétend pas faire tourner un serveur MongoDB ou les workers métier.
 
-Qualification sous Node.js 24.11.1 et pnpm 10.12.4 : installation figée hors ligne,
-génération Prisma sur URL fictive sans connexion, build complet, **909 tests du workspace** (dont **107 tests API**, 75 intégrations non activées),
-**4 scénarios HTTP réels** et **6 scénarios du parcours complet** réussis.
+Qualification le 19 décembre 2026 sous Node.js 26.15.0 et pnpm 12.29.0 :
+installation verrouillée, génération Prisma sur URL fictive, build et vérification des
+types du workspace, 132 tests unitaires API, 4 scénarios HTTP et 6 scénarios du parcours
+complet.
 Le parcours complet couvre les enrichissements réellement exécutés, les UUID en casses
 mixtes regroupés en un objet à plusieurs positions, les collisions legacy, le rejeu, un
 alias C1 effectivement généré, une panne postale et sa reprise, le refresh administratif,
