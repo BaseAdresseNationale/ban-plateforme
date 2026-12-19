@@ -168,7 +168,8 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     port = inspectOwnedPort()
     owner = new Pool(connection('district_owner'))
     let ready = false
-    for (let attempt = 0; attempt < 100; attempt++) {
+    const readyBy = Date.now() + 60_000
+    while (Date.now() < readyBy) {
       try {
         await owner.query('SELECT 1')
         ready = true
@@ -182,7 +183,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     for (const file of ['.env', 'packages/prisma-client/.env']) {
       expect(existsSync(`${root}/${file}`), 'Personal environment must be absent').toBe(false)
     }
-    // Le runner réel découvre 0013 sans dépendre de la migration postale 0012.
+    // Le runner réel découvre toutes les migrations, dont le contexte administratif.
     const migration = spawnSync(
       'pnpm',
       [
@@ -243,7 +244,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     console.info(
       `[district-test] created ${name}; id:${containerId}; loopback:${port}; temporary storage`,
     )
-  }, 60000)
+  }, 120_000)
 
   afterAll(async () => {
     try {

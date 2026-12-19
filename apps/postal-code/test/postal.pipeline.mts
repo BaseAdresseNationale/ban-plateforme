@@ -144,7 +144,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         if (!pool) throw new Error('No owned pool')
         await pool.query('SELECT 1')
         return true
-      })
+      }, 45_000)
       const verified = await pool.query('SELECT current_database() AS db, current_user AS role')
       assert.deepEqual(verified.rows[0], { db: database, role: 'postal_test' })
       await pool.query(
@@ -170,7 +170,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         run('exec', resources[1].id, 'rabbitmq-diagnostics', '-q', 'check_running')
         run('exec', resources[1].id, 'rabbitmq-diagnostics', '-q', 'check_port_connectivity')
         return true
-      }, 25000)
+      }, 45_000)
       const config = createPostalRabbitConfig(
         {
           protocol: 'amqp',
@@ -268,7 +268,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         }
       }
     },
-    { timeout: 30000 },
+    { timeout: 110_000 },
   )
 
   const send = async (input: unknown) => {
