@@ -16,6 +16,12 @@ const numeric = (value: unknown) => {
 export const balGeometry = (row: Record<string, unknown>) => {
   const supplied = (value: unknown) => value !== undefined && value !== null && value !== ''
   const projected = supplied(row.x) || supplied(row.y)
+  if (!projected && !supplied(row.long) && !supplied(row.lat)) {
+    return {
+      type: 'Point',
+      coordinates: [undefined, undefined],
+    }
+  }
   const declared = row.ban_enrich_coordinate_system
   if (declared !== undefined && typeof declared !== 'string') {
     throw new Error('Invalid BAL coordinate reference')

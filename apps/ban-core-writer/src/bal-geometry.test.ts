@@ -47,6 +47,7 @@ describe('BAL geometry ingestion', () => {
 
   it('does not turn absent coordinates into zero or assume an ambiguous reference', () => {
     const row = { long: 2, lat: 48, commune_insee: '96001' }
+    expect(balGeometry({})).toEqual({ type: 'Point', coordinates: [undefined, undefined] })
     expect(balGeometry(row)).not.toHaveProperty('legalMapProjection')
     expect(() => balGeometry({ ...row, x: 1 })).toThrow('Missing')
     expect(() => balGeometry({ ...row, long: '  ' })).toThrow('Missing')

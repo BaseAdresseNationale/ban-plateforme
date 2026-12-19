@@ -35,7 +35,7 @@ test('la régénération remplace les anciennes sorties et préserve les dossier
   const obsolete = path.join(output, 'obsolete', 'page.html')
   await mkdir(path.dirname(obsolete))
   await writeFile(obsolete, 'ancienne page fictive')
-  const reference = path.join(output, 'fr/ban-standard-definitions-v0.4.schema.html')
+  const reference = path.join(output, 'fr/ban-standard-definitions-v0.5.schema.html')
   await writeFile(reference, 'sortie à régénérer')
 
   execFileSync(process.execPath, [fileURLToPath(new URL('./build.mjs', import.meta.url))], {

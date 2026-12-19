@@ -74,10 +74,10 @@ describe('BAL object construction', () => {
     expect(Object.keys(result.addresses)).toEqual(['address'])
     expect(result.addresses.address.positions).toEqual([
       expect.objectContaining({
-        geometry: expect.objectContaining({ coordinates: ['2.5', '48.5'] }),
+        geometry: expect.objectContaining({ coordinates: [2.5, 48.5] }),
       }),
       expect.objectContaining({
-        geometry: expect.objectContaining({ coordinates: ['3', '48.5'] }),
+        geometry: expect.objectContaining({ coordinates: [3, 48.5] }),
       }),
     ])
   })
