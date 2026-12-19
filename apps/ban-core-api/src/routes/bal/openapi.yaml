@@ -98,7 +98,7 @@ paths:
 components:
   responses:
     BalProcessingError:
-      description: Échec de traitement ou de publication du message BAL.
+      description: Échec de lecture du CSV ou de publication du message brut vers bal-parser.
       content:
         application/json:
           schema:

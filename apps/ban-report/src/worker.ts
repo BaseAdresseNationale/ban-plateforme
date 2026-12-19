@@ -3,9 +3,10 @@ import { pathToFileURL } from 'node:url'
 
 import rascal from 'rascal'
 
+import { publishConfirmed } from '@ban/rabbitmq/report'
+
 import { reportConfiguration } from './config.js'
 import { createEventConsumer } from './consumer.js'
-import { publishConfirmed } from './publication.js'
 import { createReportRabbitConfig } from './rabbitmq.config.js'
 import { createEventRepository } from './repository.js'
 
@@ -40,7 +41,7 @@ export async function startReportWorker() {
     const active = broker
     const consumer = createEventConsumer(createEventRepository(database), {
       retry: (value, attempt) =>
-        publishConfirmed(active, 'reportRetry', value, { headers: { 'report-attempts': attempt } }),
+        publishConfirmed(active, 'reportRetry', value, { 'report-attempts': attempt }),
       failed: (reason, event) => publishConfirmed(active, 'reportFailed', { reason, event }),
     })
     const subscription = await broker.subscribe('reportCollect')

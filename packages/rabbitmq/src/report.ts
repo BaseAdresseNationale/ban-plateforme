@@ -1,3 +1,6 @@
+export type { PublishBroker } from './publish-confirmed.js'
+export { publishConfirmed } from './publish-confirmed.js'
+
 export interface NotificationEvent {
   schemaVersion: 1
   eventId: string
