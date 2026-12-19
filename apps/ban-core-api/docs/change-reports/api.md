@@ -6,7 +6,7 @@ BAL et FULL/DIFF BAN conservent leur contrat.
 
 ## Démarrer le service
 
-Utiliser Node.js 24 et pnpm 10.12.4. La migration additive des signalements doit être
+Utiliser Node.js 26 et pnpm 12.29.0. La migration additive des signalements doit être
 appliquée à une base de développement dédiée après vérification de son identité.
 Le service utilise le pool PostgreSQL partagé de `@ban/api`, pas une connexion globale
 supplémentaire. Les nouvelles factories HTTP et l'authentification n'ouvrent aucune
