@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/lookup/v1/{id}:
+    $ref: "./docs/lookup/openapi.yaml#/paths/~1api~1lookup~1v1~1{id}"
   /ping:
     $ref: "./src/routes/health/openapi.yaml#/paths/~1ping"
   /health:
