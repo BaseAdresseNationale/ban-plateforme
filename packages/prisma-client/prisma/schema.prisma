@@ -231,3 +231,148 @@ enum enum_revisions_status {
 
   @@schema("ban")
 }
+
+model address_s {
+  id           String   @id @db.Uuid
+  import_id    String   @db.Uuid
+  source_id    String
+  type         String   @default("address")
+  target_id    String   @db.Uuid
+  district_id  String   @db.Uuid
+  operation    String
+  status       String
+  author       String?
+  external_ref String?
+  reported_at  DateTime? @db.Timestamptz(6)
+  received_at  DateTime  @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  revision     Int       @default(1)
+  changes      Json
+  submitted_changes Json
+  base         Json?
+  proposal     Json?
+  position_mode String?
+  input_hash    String
+
+  @@index([district_id, status, id])
+  @@schema("ban")
+}
+
+model common_toponym_s {
+  id           String   @id @db.Uuid
+  import_id    String   @db.Uuid
+  source_id    String
+  type         String   @default("toponym")
+  target_id    String   @db.Uuid
+  district_id  String   @db.Uuid
+  operation    String
+  status       String
+  author       String?
+  external_ref String?
+  reported_at  DateTime? @db.Timestamptz(6)
+  received_at  DateTime  @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  revision     Int       @default(1)
+  changes      Json
+  submitted_changes Json
+  base         Json?
+  proposal     Json?
+  position_mode String?
+  input_hash    String
+
+  @@index([district_id, status, id])
+  @@schema("ban")
+}
+
+model district_s {
+  id           String   @id @db.Uuid
+  import_id    String   @db.Uuid
+  source_id    String
+  type         String   @default("district")
+  target_id    String   @db.Uuid
+  district_id  String   @db.Uuid
+  operation    String
+  status       String
+  author       String?
+  external_ref String?
+  reported_at  DateTime? @db.Timestamptz(6)
+  received_at  DateTime  @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  revision     Int       @default(1)
+  changes      Json
+  submitted_changes Json
+  base         Json?
+  proposal     Json?
+  position_mode String?
+  input_hash    String
+
+  @@index([district_id, status, id])
+  @@schema("ban")
+}
+
+model report_source {
+  id String @id
+  label String
+  active Boolean @default(true)
+  @@schema("ban")
+}
+
+model report_token {
+  token_hash String @id
+  source_id String
+  permissions String[]
+  active Boolean @default(true)
+  @@schema("ban")
+}
+
+model report_import {
+  id String @id @db.Uuid
+  source_id String
+  format String
+  payload String
+  payload_hash String
+  status String @default("pending")
+  total Int @default(0)
+  accepted Int @default(0)
+  errors Json @default("[]")
+  received_at DateTime @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  dispatched_at DateTime? @db.Timestamptz(6)
+  @@schema("ban")
+}
+
+model report_reference {
+  source_id String
+  external_ref String
+  report_id String @db.Uuid
+  type String
+  input_hash String
+  @@id([source_id, external_ref])
+  @@schema("ban")
+}
+
+model report_recheck {
+  type String
+  target_id String @db.Uuid
+  @@id([type, target_id])
+  @@schema("ban")
+}
+
+model report_projection {
+  id String @id @db.Uuid
+  queued_at DateTime @default(now()) @db.Timestamptz(6)
+  @@schema("ban")
+}
+
+model report_export {
+  id String @id @db.Uuid
+  source_id String
+  export_type String
+  departments String[]
+  status String @default("pending")
+  report Json @default("{}")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  dispatched_at DateTime? @db.Timestamptz(6)
+  @@schema("ban")
+}

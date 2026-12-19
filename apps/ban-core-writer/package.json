@@ -16,6 +16,7 @@
   "dependencies": {
     "@ban/api": "workspace:*",
     "@ban/config": "workspace:*",
+    "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",

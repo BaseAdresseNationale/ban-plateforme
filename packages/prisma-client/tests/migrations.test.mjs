@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 16)
+  assert.equal(names.length, 17)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -40,6 +40,7 @@ test('preparation migrations sort before the first consumers without renaming hi
       names.indexOf('0006_normalize_export_filter_arguments'),
   )
   assert.ok(names.includes('0012_allow_numberless_addresses'))
+  assert.equal(names.at(-2), '0015_change_reports')
   assert.equal(names.at(-1), '0020_writer_deposits')
 })
 

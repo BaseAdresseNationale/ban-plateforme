@@ -23,15 +23,19 @@
     "@aws-sdk/lib-storage": "3.1190.0",
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
     "pg-cursor": "catalog:",
-    "rascal": "catalog:"
+    "rascal": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@gouvfr/dsfr": "1.15.4",
+    "@types/pg": "catalog:",
     "ajv": "8.20.0",
     "handlebars": "4.7.10",
     "json-schema-static-docs": "0.28.1",
-    "marked": "18.4.1"
+    "marked": "18.4.1",
+    "pg": "catalog:"
   }
 }

@@ -10,5 +10,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "zod": "catalog:"
+  }
 }
