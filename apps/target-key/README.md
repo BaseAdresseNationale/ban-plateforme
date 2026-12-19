@@ -52,12 +52,17 @@ remplacent ni les UUID BAN, ni les clés de ciblage, ni la clé d'interop redist
 
 La sélection est locale à la BAL : clé d'interop retenue pour l'adresse lorsqu'elle
 est libre, préfixe commune/voie pour le toponyme et code commune pour la commune.
-Une ligne sans numéro et sans clé permanente ne reçoit que l’identifiant de commune.
+Le `merger` reprend ces trois champs uniquement depuis la contribution de `target-key`.
+Une ligne sans clé retenue (notamment `99999`) conserve l’identifiant de commune.
+Elle reçoit aussi celui du toponyme si une autre ligne du même objet fournit une clé.
+Elle ne reçoit aucun identifiant historique d’adresse.
 Une collision entre objets distincts change seulement le code voie de l'identifiant
 legacy. Les lignes/positions du même objet partagent son identifiant ; la clé source
 et la clé retenue restent intactes. Le code de collision reprend le fallback HMAC
 historique de six caractères, avec réessais bornés et déterministes. Il n'introduit
 pas la convention temporaire `xNNN`. Le pseudo-code du registre de voies reste distinct.
+Si le remplacement du code voie porte l’identifiant au-delà de 512 caractères,
+le service refuse le dépôt avant validation de la transaction du registre.
 
 L'unicité vaut pour les objets de la BAL de remplacement, sans réservation permanente.
 Une BAL suivante peut réutiliser un identifiant. Le rejeu du même traitement retrouve
