@@ -117,7 +117,7 @@ et RabbitMQ propres au test. Les ports sont éphémères et liés à la boucle l
 Le test reprend la BAL Cocorico et ses sept signalements, vérifie la réception JSON,
 l'obsolescence automatique et le réimport d'un DIFF sous une autre source authentifiée.
 Il arrête ses seuls processus et supprime ses seuls conteneurs, volumes et fichiers.
-Il exige Node.js 24, Docker, les dépendances installées et un checkout sans `.env` personnel.
+Il exige Node.js 26, Docker, les dépendances installées et un checkout sans `.env` personnel.
 
 ```sh
 # Compiler les services et leurs dépendances depuis la racine du dépôt.

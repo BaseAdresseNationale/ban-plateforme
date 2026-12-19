@@ -67,7 +67,7 @@ test('signalements HTTP vers PostgreSQL et exports via quatre services et Rabbit
     '1',
     'Explicit RUN_REPORT_PIPELINE_TESTS=1 is required',
   )
-  assert.match(process.version, /^v24\./, 'Use the project Node.js 24 runtime')
+  assert.match(process.version, /^v26\./, 'Use the project Node.js 26 runtime')
   assert.equal(
     existsSync(path.join(root, '.env')),
     false,
