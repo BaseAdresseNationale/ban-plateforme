@@ -8,8 +8,12 @@ export {
 } from './administrative-context.js'
 export { exchangesConfig, rabbitExchanges } from './exchanges.js'
 export { publishOptions, queueOptions, subscriptionDefaults } from './policies.js'
-export { type ConfirmedPublishBroker, type PublishBroker, PublicationFailed, publishConfirmed } from './publish-confirmed.js'
+export {
+  type ConfirmedPublishBroker,
+  PublicationFailed,
+  type PublishBroker,
+  publishConfirmed,
+} from './publish-confirmed.js'
 export { rabbitQueues } from './queues.js'
-
 export { routingKeys } from './routing-keys.js'
 export type { RabbitMqBrokerConfig } from './types.js'
