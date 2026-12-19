@@ -7,11 +7,12 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
-    "dev": "tsx watch src/index.ts || true"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "dev": "tsx watch src/index.ts || true",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^20.1.1"
+    "rascal": "catalog:"
   }
 }

@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -7,7 +8,6 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const exchangeName = rabbitExchanges.pipeline
@@ -19,6 +19,7 @@ export const subscriptions = {
 
 export const publications = {
   ready: 'ready',
+  quarantine: 'quarantine',
 } as const
 
 export const rabbitmqConfig = {
@@ -29,6 +30,7 @@ export const rabbitmqConfig = {
         [exchangeName]: exchangesConfig.pipeline,
       },
       queues: {
+        [`${queueName}.quarantine.v1`]: { assert: true, options: queueOptions },
         [queueName]: {
           assert: true,
           options: queueOptions,
@@ -48,10 +50,16 @@ export const rabbitmqConfig = {
         },
       },
       publications: {
+        [publications.quarantine]: {
+          queue: `${queueName}.quarantine.v1`,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
+        },
         [publications.ready]: {
           exchange: exchangeName,
           routingKey: routingKeys.balReady,
-          options: publishOptions,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
         },
       },
     },
