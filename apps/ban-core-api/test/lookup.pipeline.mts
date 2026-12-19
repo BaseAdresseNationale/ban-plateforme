@@ -1,4 +1,4 @@
-/** Explicit integration of actual B2/C2/D2 consumers, durable workflow/publication and usual HTTP API.
+/** Explicit integration of real postal, administrative and target-key consumers, durable workflow/publication and usual HTTP API.
  * Beauty/old-district are identified fixtures; no real reference or Gazetteer is downloaded.
  */
 import assert from 'node:assert/strict'
@@ -72,6 +72,7 @@ describe('real enrichment to coherent Mongo lookup HTTP', { skip: !enabled }, ()
       new Set(test.observed.filter((item) => item.id === initialId).map((item) => item.service)),
       new Set(['postal-code', 'ban-district-admin', 'target-key', 'beautifier', 'old-district']),
     )
+    await waitFor(() => test.accepted.some((item) => item.id === initialId))
     assert.equal(test.failures.length, 0)
     assert.equal(await test.apiSqlConnections(), 0)
   })

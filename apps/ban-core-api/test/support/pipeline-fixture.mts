@@ -17,7 +17,7 @@ import { Pool } from 'pg'
 import type { BrokerConfig } from 'rascal'
 import rascal from 'rascal'
 
-import { publishConfirmed, shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed } from '@ban/rabbitmq/pipeline'
 import { lookupCollections } from '@ban/shared-lib'
 
 import { createAdministrativeConsumer } from '../../../ban-district-admin/src/consumer.js'
@@ -32,6 +32,7 @@ import {
 import { createDistrictRepository } from '../../../ban-district-admin/src/repository.js'
 import { startPostalWorker } from '../../../postal-code/src/worker.js'
 import { createConsumer as createTargetConsumer } from '../../../target-key/src/consumer.js'
+import { shutdownFailedBroker } from '../../../target-key/src/index.js'
 import {
   createRabbitConfig as createTargetRabbitConfig,
   subscriptions as targetSubscriptions,
