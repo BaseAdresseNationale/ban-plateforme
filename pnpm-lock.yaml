@@ -490,15 +490,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/prisma-client
       zod:
-        specifier: ^3.25.76
-        version: 3.25.76
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@types/pg':
-        specifier: ^8.15.5
-        version: 8.15.5
+        specifier: 'catalog:'
+        version: 8.23.1
       pg:
-        specifier: ^8.16.3
-        version: 8.16.3
+        specifier: 'catalog:'
+        version: 8.23.1
 
   apps/beautifier:
     dependencies:
