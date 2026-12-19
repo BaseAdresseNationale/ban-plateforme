@@ -4,10 +4,13 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts",
+    "build": "tsup src/index.ts --format esm --dts --clean",
     "dev": "tsup src/index.ts --format esm --dts --watch"
   },
   "dependencies": {
     "@ban/config": "workspace:*"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }
