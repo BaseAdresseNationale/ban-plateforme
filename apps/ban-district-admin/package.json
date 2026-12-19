@@ -1,0 +1,24 @@
+{
+  "name": "@ban/ban-district-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "district": "tsx src/index.ts",
+    "test": "vitest run",
+    "test:postgres": "RUN_DISTRICT_ADMIN_POSTGRES_TESTS=1 vitest run src/district-admin.postgres.test.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
+  },
+  "dependencies": {
+    "@ban/prisma-client": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/pg": "catalog:",
+    "pg": "catalog:"
+  }
+}
