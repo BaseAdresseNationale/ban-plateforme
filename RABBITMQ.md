@@ -97,10 +97,12 @@ Les queues de service suivent la convention `ban.<service>` :
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
+| Contexte administratif | `ban.ban-district-admin` |
+| Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
 | Writer | `ban.writer` |
 
-Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, mais les services ne les utilisent pas encore.
+Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et le parcours administratif les utilise avec un retour explicite vers sa file d’entrée. Les autres services hérités restent à raccorder.
 
 ## Routing keys
 
@@ -113,6 +115,8 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
+| `bal.enriched.ban-district-admin` | Contexte administratif disponible pour chaque ligne BAL |
+| `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
 | `bal.ready` | Les trois contributions concordent et la BAL fusionnée est prête à être écrite |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
@@ -264,7 +268,7 @@ ce signalement ne constitue pas un flux retry/dead-letter.
 - `RetryableMessageError` ;
 - `FatalMessageError`.
 
-Les services n’implémentent pas encore le flux retry/DLQ. Lorsqu’il sera ajouté, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
+Le parcours administratif implémente son flux retry/DLQ et les confirmations mandatory ; voir son [contrat et sa recette](apps/ban-district-admin/README.md#diffusion-du-contexte). Pour les services hérités encore dépourvus de ce flux, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
 
 ## Conventions Rascal
 
@@ -321,3 +325,16 @@ Le budget porte sur trois réessais applicatifs, distincts des doublons de
 livraison. Les transferts sont persistants, mandatory et confirmés avant ACK ;
 un échec conserve l'original puis le remet en file après temporisation.
 Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
+
+## Diffusion administrative
+
+`ban-district-admin` consomme `bal.enrich`, lit son stockage dédié puis publie
+`bal.enriched.ban-district-admin`. L'actualisation du contexte passe par une outbox
+transactionnelle et `district.administrative-context.updated` vers la file séparée du writer.
+Ses publications exigent persistance, confirmation broker et routage mandatory avant ACK.
+Les reprises ont un TTL de 30 secondes et un retour vers la file exacte d'origine, puis une
+quarantaine dédiée après trois reprises. Les doublons restent possibles.
+
+La projection Mongo `administrativeContexts` est une source pour la préparation lookup ; elle ne publie pas
+en place les documents lookup. Schémas, configuration et limites :
+[service administratif](apps/ban-district-admin/README.md#diffusion-du-contexte).

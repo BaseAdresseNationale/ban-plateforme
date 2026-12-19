@@ -1,4 +1,5 @@
 import type { BalRow } from '@ban/rabbitmq'
+import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
 import { canonicalBanUuid } from '@ban/shared-lib'
 
 type Label = {
@@ -170,6 +171,9 @@ export const getBanObjectsFromBalRows = (
       districts[rowIds.idDistrict] = {
         ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
+        ...(row.ban_enrich_administrative_context
+          ? { administrativeContext: getAdministrativeContext(row) }
+          : {}),
         labels: getterLabels('commune_nom') || [],
         meta: {
           ban: {
@@ -305,4 +309,16 @@ export const getBanObjectsFromBalRows = (
     commonToponyms,
     addresses,
   }
+}
+
+function getAdministrativeContext(row: BalRow) {
+  const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
+  if (
+    !row.id_ban_commune ||
+    canonicalBanUuid(context.districtId) !== canonicalBanUuid(row.id_ban_commune) ||
+    context.sourceCog !== row.commune_insee?.trim()
+  ) {
+    throw new Error('Administrative context belongs to another district')
+  }
+  return context
 }
