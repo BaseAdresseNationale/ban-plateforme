@@ -272,7 +272,7 @@ export const getBanObjectsFromBalRows = (
         mainCommonToponym: commonToponyms[rowIds.idCommonToponym as string] || {},
         districts: districts[rowIds.idDistrict as string] || {},
         labels: getterLabels('lieudit_complement_nom') || [],
-        number: row.numero?.trim() ? row.numero : null,
+        number: String(row.numero ?? '').trim() ? row.numero : null,
         suffix: row.suffixe,
         certified:
           row.certification_commune !== undefined &&
