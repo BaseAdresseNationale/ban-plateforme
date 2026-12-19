@@ -9,7 +9,7 @@ historique ou export FULL/DIFF n’est modifié. Le traitement annuel du COG res
 
 ## Utiliser
 
-Node.js 24, pnpm 10.12.4 et `PG_URL` fourni explicitement ; aucun `.env` personnel chargé.
+Node.js et pnpm aux versions du manifeste, et `PG_URL` fourni explicitement.
 Les packages Prisma doivent être générés/construits selon la procédure du projet.
 La migration additive `0013_district_administrative_context` passe par le runner Prisma,
 jamais au lancement de la commande. Elle ne dépend pas de la migration postale 0012.
