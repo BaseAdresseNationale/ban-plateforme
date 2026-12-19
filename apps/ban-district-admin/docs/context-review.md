@@ -164,8 +164,7 @@ pnpm --filter @ban/ban-district-admin district read \
 ```
 
 Attendre JSON `status: missing`, raison `district-missing`, et code de sortie non nul.
-Un message BAL pour cette commune serait mis en quarantaine et ne compterait pas comme un
-enrichissement réussi. Les unités et le contrat transversal couvrent ce raccord asynchrone.
+Un message BAL pour cette commune peut continuer sans contexte administratif. Les unités et le contrat transversal couvrent ce raccord asynchrone.
 
 Après inspection, arrêter les PID enregistrés puis contrôler une dernière fois les labels avant
 de supprimer **uniquement** les trois conteneurs créés ici. Ne pas remplacer les noms par une

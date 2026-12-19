@@ -14,7 +14,7 @@ describe('administrative RabbitMQ topology', () => {
     )
     const vhost = config.vhosts?.['/synthetic']
     expect(vhost?.bindings).toMatchObject({
-      administrativeInput: { bindingKey: routingKeys.balEnrich },
+      administrativeInput: { bindingKey: routingKeys.balParsed },
     })
     expect(vhost?.queues?.['synthetic-admin.retry']).toMatchObject({
       options: {

@@ -663,7 +663,7 @@ flowchart LR
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
     PARSER -->|"bal.parsed"| PIPELINE
 
-    PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
+    PIPELINE -->|"bal.parsed · 5 files distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district<br/>postal-code<br/>ban-district-admin"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
     ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
@@ -677,9 +677,9 @@ flowchart LR
 
 Une flèche pleine représente un transfert HTTP, un message ou une écriture,
 selon son libellé. La flèche pointillée représente une dépendance de lecture.
-Le regroupement des trois enrichisseurs sert à garder le schéma lisible :
+Le regroupement des cinq enrichisseurs sert à garder le schéma lisible :
 ils sont des processus indépendants, avec les queues `ban.beautifier`,
-`ban.target-key` et `ban.old-district`.
+`ban.target-key`, `ban.old-district`, `ban.postal-code` et `ban.ban-district-admin`.
 
 ### Du dépôt du fichier aux bases de données
 
@@ -687,9 +687,9 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
 | 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
-| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
-| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
+| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les cinq files d’enrichissement, déclarées au démarrage du parseur. |
+| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district`, `postal-code`, `ban-district-admin` | Produisent respectivement les libellés/suffixes, les clés, les informations d’ancienne commune, les codes postaux et le contexte administratif. Chacun publie son résultat sur `bal.enriched.<service>`. |
+| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les cinq contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 

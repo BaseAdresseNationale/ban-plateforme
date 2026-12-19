@@ -7,9 +7,8 @@ conserve le contexte complet dans `administrativeContexts` (`_id = districtId`, 
 Il ne consulte pas directement `district_admin.context` ou une source administrative externe.
 Les mises à jour conditionnelles empêchent une révision ancienne de remplacer une révision
 supérieure. La commune issue de la BAL reprend le contexte seulement si la ligne contient
-`ban_enrich_administrative_context`. Dans le parcours à trois enrichisseurs, le parseur
-publie sur `bal.parsed` et l’enrichisseur administratif écoute la route de test `bal.enrich`.
-Une BAL standard peut donc produire une commune sans ce contexte.
+`ban_enrich_administrative_context`. Le merger attend cinq contributions après
+`bal.parsed`. Une commune sans contexte disponible peut être publiée sans cet enrichissement.
 Les exports FULL/DIFF v0.4 conservent leurs représentations.
 
 Le writer confirme le stockage Mongo avant d’appeler `onContextUpdated`, puis acquitte le

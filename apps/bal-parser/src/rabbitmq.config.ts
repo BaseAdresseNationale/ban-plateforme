@@ -1,5 +1,6 @@
 import {
   type RabbitMqBrokerConfig,
+  balEnrichers,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -12,7 +13,7 @@ import {
 
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('parser')
-const enrichmentQueues = ['beautifier', 'target-key', 'old-district'].map(rabbitQueues.service)
+const enrichmentQueues = balEnrichers.map(rabbitQueues.service)
 
 export const subscriptions = {
   balUploaded: 'balUploaded',
@@ -29,7 +30,7 @@ export const rabbitmqConfig = {
       exchanges: {
         [exchangeName]: exchangesConfig.pipeline,
       },
-      // Mandatory routing requires only one destination. Declare all three before consuming a BAL.
+      // Mandatory routing requires only one destination. Declare every destination before consumption.
       queues: Object.fromEntries(
         [queueName, ...enrichmentQueues].map((name) => [
           name,

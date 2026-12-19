@@ -23,6 +23,8 @@ function setup() {
         beautifier: contribution,
         'target-key': contribution,
         'old-district': contribution,
+        'postal-code': contribution,
+        'ban-district-admin': contribution,
       },
       renew,
     ),
@@ -43,23 +45,22 @@ function setup() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('merger consumption', () => {
-  it('acknowledges durable partial states and sends nothing before three contributions', async () => {
+  it('acknowledges durable partial states and sends nothing before five contributions', async () => {
     const { ack, broker, receive, finalize, consume } = setup()
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    receive.mockImplementationOnce(async () => ({
-      status: 'pending',
-      missing: ['target-key', 'old-district'],
-    }))
-    receive.mockImplementationOnce(async () => ({ status: 'pending', missing: ['old-district'] }))
-    for (const enricher of expectedEnrichers.slice(0, 2)) {
+    for (const [index, enricher] of expectedEnrichers.slice(0, -1).entries()) {
+      receive.mockResolvedValueOnce({
+        status: 'pending',
+        missing: expectedEnrichers.slice(index + 1),
+      })
       await consume(`bal.enriched.${enricher}`, input, ack)
     }
-    expect(ack.mock.calls).toEqual([[], []])
+    expect(ack.mock.calls).toEqual([[], [], [], []])
     expect(broker.publish).not.toHaveBeenCalled()
     expect(finalize).not.toHaveBeenCalled()
   })
 
-  it('acknowledges the third contribution after confirmation and durable finalization', async () => {
+  it('acknowledges the fifth contribution after confirmation and durable finalization', async () => {
     const { ack, broker, session, renew, finalize, consume } = setup()
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     let persist = () => {}
@@ -71,7 +72,7 @@ describe('merger consumption', () => {
       await operation?.(id, publish)
       await marker
     })
-    const processing = consume('bal.enriched.old-district', input, ack)
+    const processing = consume('bal.enriched.ban-district-admin', input, ack)
     await vi.waitFor(() => expect(broker.publish).toHaveBeenCalledOnce())
     expect(broker.publish).toHaveBeenCalledWith(publications.ready, input, {
       options: { headers: {} },

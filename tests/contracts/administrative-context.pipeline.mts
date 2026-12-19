@@ -318,7 +318,7 @@ test('livraison administrative réelle sur ressources jetables', {
         publications: {
           input: {
             exchange: 'ban.pipeline',
-            routingKey: 'bal.enrich',
+            routingKey: 'bal.parsed',
             confirm: true,
             options: { persistent: true, mandatory: true },
           },
