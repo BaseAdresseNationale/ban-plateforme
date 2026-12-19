@@ -112,8 +112,8 @@ services:
       RUSTFS_ADDRESS: 0.0.0.0:9000
       RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
       RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-${MINIO_ROOT_USER:-rustfsadmin}}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-rustfsadmin}}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
     volumes:
       - rustfs_data:/data
     healthcheck:
@@ -123,9 +123,7 @@ services:
       retries: 30
     restart: unless-stopped
     networks:
-      ban-net:
-        aliases:
-          - minio
+      - ban-net
 
   rustfs-init:
     image: amazon/aws-cli:2.27.55
@@ -134,8 +132,8 @@ services:
       rustfs:
         condition: service_healthy
     environment:
-      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-${MINIO_ROOT_USER:-rustfsadmin}}
-      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-rustfsadmin}}
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
       AWS_DEFAULT_REGION: ${EXPORT_S3_REGION:-us-east-1}
       AWS_EC2_METADATA_DISABLED: "true"
     entrypoint: ["/bin/sh", "-ec"]

@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+
+import type { BalRow } from '@ban/rabbitmq'
+
+import {
+  contributionDigest,
+  enricherFromRoutingKey,
+  fuseContributions,
+  parseContribution,
+} from './contribution.js'
+
+const base = { __balRowIndex: 0, voie_nom: 'Voie fictive', numero: '2' }
+
+const message = (rows: BalRow[] = [base], meta?: Record<string, unknown>) => ({
+  id: 'synthetic-bal',
+  rows,
+  meta,
+})
+
+describe('enrichment contributions', () => {
+  it('accepts only the three canonical enrichment routes', () => {
+    expect(enricherFromRoutingKey('bal.enriched.old-district')).toBe('old-district')
+    expect(() => enricherFromRoutingKey('bal.enriched.unknown')).toThrow('Unknown enrichment route')
+  })
+
+  it('canonicalizes row order and indexes and ignores the legacy transport timestamp', () => {
+    const a = parseContribution(
+      message([base, { ...base, __balRowIndex: 1 }], {
+        filename: 'fictive',
+        orchestratedAt: '2026-01-01',
+      }),
+    )
+    const b = parseContribution(
+      JSON.stringify({
+        id: a.id,
+        rows: [
+          { ...base, __balRowIndex: '1' },
+          { ...base, __balRowIndex: '0' },
+        ],
+        meta: { orchestratedAt: '2026-02-01', filename: 'fictive' },
+      }),
+    )
+    expect(a).toEqual(b)
+    expect(contributionDigest(a)).toBe(contributionDigest(b))
+    expect(a.meta).toEqual({ filename: 'fictive' })
+  })
+
+  it('checks row indexes and rejects repeated or missing indexes', () => {
+    expect(() => parseContribution(message([base, base]))).toThrow('Duplicate BAL row index')
+    expect(() => parseContribution({ id: 'synthetic', rows: [{}] })).toThrow(
+      'Invalid BAL row index',
+    )
+  })
+
+  it('uses the owner of each enrichment field and preserves the original rows', () => {
+    const baseWithLegacyKeys = {
+      ...base,
+      ban_enrich_beautified_suffixe: 'ancienne-valeur',
+      ban_enrich_old_district_code: 'ancienne-valeur',
+    }
+    const beauty = parseContribution(
+      message([{ ...baseWithLegacyKeys, ban_enrich_beautified_suffixe: 'bis' }]),
+    )
+    const target = parseContribution(
+      message([{ ...baseWithLegacyKeys, ban_enrich_ban_target_keys_address: ['fiction'] }]),
+    )
+    const old = parseContribution(message([{ ...base, ban_enrich_old_district_code: '' }]))
+    const before = structuredClone({ beauty, target, old })
+    const expected = {
+      id: 'synthetic-bal',
+      rows: [
+        {
+          ...base,
+          ban_enrich_beautified_suffixe: 'bis',
+          ban_enrich_ban_target_keys_address: ['fiction'],
+          ban_enrich_old_district_code: '',
+        },
+      ],
+    }
+    const result = fuseContributions({
+      'old-district': old,
+      'target-key': target,
+      beautifier: beauty,
+    })
+    expect(result).toEqual(expected)
+    expect(JSON.stringify(result)).toBe(
+      JSON.stringify(
+        fuseContributions({ beautifier: beauty, 'target-key': target, 'old-district': old }),
+      ),
+    )
+    expect({ beauty, target, old }).toEqual(before)
+  })
+
+  it('refuses different source records and a missing row', () => {
+    const beauty = parseContribution(message())
+    const old = parseContribution(message())
+    expect(() =>
+      fuseContributions({
+        beautifier: beauty,
+        'target-key': parseContribution(message([{ ...base, numero: '3' }])),
+        'old-district': old,
+      }),
+    ).toThrow('Contributions disagree on source rows')
+    expect(() =>
+      fuseContributions({
+        beautifier: beauty,
+        'target-key': parseContribution(message([base, { ...base, __balRowIndex: 1 }])),
+        'old-district': old,
+      }),
+    ).toThrow('Contributions disagree on deposit metadata or row count')
+  })
+})
