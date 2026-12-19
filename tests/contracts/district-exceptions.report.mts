@@ -112,7 +112,7 @@ async function reportCompanion(directory: string) {
 test('real district exception relay and report collector across worktrees', {
   skip: !enabled,
 }, async (t) => {
-  assert.equal(Number(process.versions.node.split('.')[0]), 24, 'Manifest Node engine required')
+  assert.equal(Number(process.versions.node.split('.')[0]), 26, 'Manifest Node engine required')
   assert.ok(process.env.BAN_REPORT_COMPANION_DIR, 'Explicit report companion directory required')
   const report = await reportCompanion(process.env.BAN_REPORT_COMPANION_DIR)
   const companion = report.directory
