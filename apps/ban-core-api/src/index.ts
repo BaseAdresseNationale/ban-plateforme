@@ -8,6 +8,7 @@ import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { rabbitmqConfig } from './rabbitmq.config.js'
 import { createBalRouter } from './routes/bal/index.js'
 import { createReportAuthenticator } from './routes/change-reports/auth.js'
+import { createReportExportRouter } from './routes/change-reports/exports.js'
 import { createChangeReportRouter } from './routes/change-reports/router.js'
 import dataRoutes from './routes/data/index.js'
 import healthRoutes from './routes/health/index.js'
@@ -24,6 +25,13 @@ app.use(
     repository: new ChangeReportRepository(pgPool),
     authenticate: authenticateReports,
     sql: pgPool,
+  }),
+)
+app.use(
+  '/api/data/change-reports',
+  createReportExportRouter({
+    sql: pgPool,
+    authenticate: authenticateReports,
   }),
 )
 

@@ -11,11 +11,12 @@
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run src",
+    "test": "vitest run src scripts/report-export-schedule.test.mjs",
     "test:storage:s3": "node scripts/test-storage-s3.mjs",
     "docs:build": "node scripts/schema-docs/build.mjs",
     "docs:preview": "pnpm run docs:build && node scripts/schema-docs/serve.mjs",
     "docs:check": "node --test scripts/schema-docs/check.test.mjs",
+    "test:reports:postgres": "RUN_REPORT_EXPORT_POSTGRES_TESTS=1 vitest run src/reports/generate.postgres.test.ts",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {

@@ -5,6 +5,7 @@ import multer from 'multer'
 import { reportLimits } from '@ban/shared-lib'
 
 import { authenticateReport, reportError, requireReportPermission } from './auth.js'
+import { createReportExportHandlers } from './exports.js'
 import { createReportHandlers } from './handlers.js'
 import type { ReportAuthenticator, ReportRepository, ReportSqlClient } from './types.js'
 
@@ -48,6 +49,11 @@ export const createChangeReportRouter = (options: {
     handlers.upload,
   )
   router.get('/imports/:importId', requireReportPermission('read'), handlers.getImport)
+  router.get(
+    '/exports/:exportId',
+    requireReportPermission('read'),
+    createReportExportHandlers(options.sql).get,
+  )
   router.get('/', requireReportPermission('read'), handlers.list)
   router.get('/:reportId', requireReportPermission('read'), handlers.get)
   router.use(reportBodyError)
