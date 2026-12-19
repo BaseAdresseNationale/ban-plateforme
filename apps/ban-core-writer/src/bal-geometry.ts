@@ -12,8 +12,14 @@ const numeric = (value: unknown) => {
   return parsed
 }
 
+interface BalGeometry {
+  type: 'Point'
+  coordinates: [number, number] | [undefined, undefined]
+  legalMapProjection?: ReturnType<typeof balCoordinateSystem> & { coordinates: [number, number] }
+}
+
 /** Preserve supplied precision in storage; rounding belongs to publication. */
-export const balGeometry = (row: Record<string, unknown>) => {
+export const balGeometry = (row: Record<string, unknown>): BalGeometry => {
   const supplied = (value: unknown) => value !== undefined && value !== null && value !== ''
   const projected = supplied(row.x) || supplied(row.y)
   if (!projected && !supplied(row.long) && !supplied(row.lat)) {
