@@ -12,6 +12,14 @@ paths:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1file"
   /bal/text:
     $ref: "./src/routes/bal/openapi.yaml#/paths/~1bal~1text"
+  /api/change-reports:
+    $ref: "./docs/change-reports/openapi.yaml#/paths/~1api~1change-reports"
+  /api/change-reports/imports:
+    $ref: "./docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1imports"
+  /api/change-reports/imports/{importId}:
+    $ref: "./docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1imports~1{importId}"
+  /api/change-reports/{reportId}:
+    $ref: "./docs/change-reports/openapi.yaml#/paths/~1api~1change-reports~1{reportId}"
   /api/data/full/{dep}:
     $ref: "./src/routes/data/exports/openapi.yaml#/paths/~1api~1data~1full~1{dep}"
   /api/data/diff/{dep}:
@@ -19,6 +27,11 @@ paths:
   /api/reports/exports/{token}:
     $ref: "./src/routes/data/exports/openapi.yaml#/paths/~1api~1reports~1exports~1{token}"
 components:
+  securitySchemes:
+    ReportBearer:
+      type: http
+      scheme: bearer
+      description: Token producteur opaque de 32 caractères, droits submit/read distincts.
   parameters:
     DepartmentPath:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/parameters/DepartmentPath"

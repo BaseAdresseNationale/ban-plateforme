@@ -5,6 +5,12 @@ Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV bru
 au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
 sont plus montées et répondent 404.
 
+La collecte et la consultation des signalements disposent d'un contrat séparé :
+[API et tokens producteurs](docs/change-reports/api.md),
+[format CSV](docs/change-reports/csv.md) et
+[OpenAPI des signalements](docs/change-reports/openapi.yaml).
+Le contrat principal [openapi.yaml](openapi.yaml) référence ces nouvelles routes.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
