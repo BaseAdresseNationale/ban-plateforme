@@ -34,7 +34,7 @@ export interface BalRow extends Record<string, unknown> {
   lat?: number | string
   lieudit_complement_nom?: string
   long?: number | string
-  numero?: string
+  numero?: number | string
   position?: string
   slug?: string
   source?: string

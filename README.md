@@ -14,6 +14,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Démarrer en local](#démarrer-en-local)
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
+- [Clés de ciblage](#clés-de-ciblage)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -553,7 +554,7 @@ ban-platform/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
 │   ├── beautifier/            # Normalisation des libellés et suffixes
-│   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
+│   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
 │   ├── merger/                # Fusion des réponses des enrichisseurs
 │   ├── ban-core-writer/       # Construction des objets BAN et écriture
@@ -578,6 +579,28 @@ ban-platform/
 Les configurations et contrats propres à chaque application restent documentés
 auprès de son code ; les points d’entrée sont regroupés en fin de ce document.
 
+## Clés de ciblage
+
+`target-key` enrichit les messages `bal.parsed` et publie
+`bal.enriched.target-key`. Il conserve une clé BAL permanente conforme lorsqu’elle
+est fournie ; sinon, son calcul s’appuie sur un registre PostgreSQL de codes de voie.
+Les clés de ciblage ne remplacent pas les UUID BAN.
+
+Le schéma `target_key` est créé par la migration `0014_target_key_registry`.
+Fournissez explicitement `PG_URL` et les paramètres RabbitMQ : le service ne
+charge pas de `.env` lorsqu’il est lancé seul. L’initialisation des communes du
+registre est une préparation distincte ; elle n’est jamais déduite automatiquement
+d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocation.
+
+Les erreurs techniques disposent de trois reprises différées de 30 secondes.
+Les ambiguïtés et entrées invalides sont mises en quarantaine. Le merger attend une
+contribution positive de chacun des enrichisseurs avant de préparer l'écriture.
+Un message en quarantaine exige donc un traitement explicite avant un éventuel rejeu.
+
+Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
+les limites de résolution et la conservation des codes ; la
+[procédure de vérification](apps/target-key/TESTING.md) décrit les tests isolés.
+
 ## Parcours d’un fichier BAL
 
 ### Services et échanges RabbitMQ
@@ -601,6 +624,7 @@ flowchart LR
     PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
+    ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
 
     PIPELINE -->|"bal.enriched.* · ban.merger"| MERGER["merger"]
     MERGER -->|"bal.ready"| PIPELINE
@@ -887,3 +911,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Santé et aperçu des contrats HTTP | [Guide de ban-core-api](apps/ban-core-api/README.md) |
+| Clés de ciblage et registre des voies | [Guide de target-key](apps/target-key/README.md) · [Vérifications](apps/target-key/TESTING.md) |
