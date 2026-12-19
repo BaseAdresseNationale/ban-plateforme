@@ -12,6 +12,8 @@ import { createWriterConsumer } from './consumer.js'
 import { createMongoPublication } from './mongoPublication.js'
 import { persistBal } from './persistBal.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
+import type { ReportProjectionCollection } from './reports/projection.js'
+import { startReportService } from './reports/service.js'
 
 const mongoUrl =
   env.MONGO.username && env.MONGO.password
@@ -28,6 +30,32 @@ export async function startWriter() {
   await publication.initialize()
 
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+  const reportService = await startReportService(
+    pgPool,
+    {
+      protocol: 'amqp',
+      hostname: env.RABBIT.host,
+      port: env.RABBIT.port,
+      user: env.RABBIT.user,
+      password: env.RABBIT.password,
+    },
+    {
+      collection:
+        process.env.REPORT_MONGO_ENABLED === 'true'
+          ? (mongoDb.collection('changeReports') as unknown as ReportProjectionCollection)
+          : undefined,
+      onError: (stage) => logger.error(`[writer] report ${stage} failed; queued work retained`),
+    },
+  )
+  let stopping = false
+  const stop = async () => {
+    if (stopping) return
+    stopping = true
+    await reportService.stop()
+    await broker.shutdown()
+    await mongoClient.close()
+    await pgPool.end()
+  }
   const subscription = await broker.subscribe(subscriptions.balReady)
 
   const consume = createWriterConsumer(
@@ -54,8 +82,15 @@ export async function startWriter() {
   })
 
   logger.log('[writer] En écoute sur bal.ready...')
+  return stop
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await startWriter()
+  const stop = await startWriter()
+  process.once('SIGINT', () => {
+    void stop()
+  })
+  process.once('SIGTERM', () => {
+    void stop()
+  })
 }

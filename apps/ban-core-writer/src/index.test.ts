@@ -16,9 +16,13 @@ const mocks = vi.hoisted(() => ({
   end: vi.fn(),
   cleanup: vi.fn(),
   connect: vi.fn(),
+  startReports: vi.fn(async () => ({ stop: vi.fn() })),
 }))
 vi.mock('@ban/config', () => ({
-  env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
+  env: {
+    MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' },
+    RABBIT: { host: '127.0.0.1', port: 1, user: 'synthetic', password: 'synthetic' },
+  },
 }))
 vi.mock('@ban/api', () => ({ pgPool: {} }))
 vi.mock('./consumer.js', () => ({
@@ -72,6 +76,7 @@ vi.mock('rascal', () => ({
     BrokerAsPromised: { create: async () => ({ subscribe: async () => ({ on: mocks.on }) }) },
   },
 }))
+vi.mock('./reports/service.js', () => ({ startReportService: mocks.startReports }))
 vi.mock('./rabbitmq.config.js', () => ({
   rabbitmqConfig: {},
   subscriptions: { balReady: 'input' },
@@ -98,6 +103,7 @@ describe('writer message completion', () => {
   it('acknowledges only after PostgreSQL and MongoDB publication succeed', async () => {
     const ack = vi.fn()
     await (await listener())({ properties: {} }, { id: 'synthetic-bal', rows: [] }, ack)
+    expect(mocks.startReports).toHaveBeenCalledOnce()
     expect(mocks.persist).toHaveBeenCalledOnce()
     expect(mocks.mongo).toHaveBeenCalledOnce()
     expect(mocks.mongo.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
@@ -124,6 +130,7 @@ describe('writer message completion', () => {
   it('does not connect or subscribe when its module is imported', async () => {
     await import('./index.js')
     expect(mocks.connect).not.toHaveBeenCalled()
+    expect(mocks.startReports).not.toHaveBeenCalled()
     expect(mocks.on).not.toHaveBeenCalled()
   })
   it('acknowledges a completed publication even when obsolete-version cleanup fails', async () => {

@@ -28,7 +28,9 @@ export default Ban
 // FOR RECOVERY & INTERNAL USE ONLY (not to be confused with the public API of the package, which is what we want to export in @ban/api)
 // -------------------------
 
+export type { BanObjects } from './api/ban-generic.shema.js'
 export type { MongoCollections } from './recovery/api-mongo-ban.js'
 export { writeInMongoDb } from './recovery/api-mongo-ban.js'
-export { writeInPgDb, getFromPgDb } from './recovery/api-pg-ban.js'
-export type { BanObjects } from './api/ban-generic.shema.js'
+export { getFromPgDb, writeInPgDb } from './recovery/api-pg-ban.js'
+export type { ReportImportJob } from './reports/repository.js'
+export { ChangeReportRepository, reportFromRow, reportTable } from './reports/repository.js'

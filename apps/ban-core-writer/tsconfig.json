@@ -6,5 +6,6 @@
     "rootDir": "src"
   },
   "composite": true,
-  "include": ["src", "src/types", "src/api"]
+  "include": ["src", "src/types", "src/api"],
+  "exclude": ["src/**/*.postgres-test.ts"]
 }
