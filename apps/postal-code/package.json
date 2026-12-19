@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
     "dev": "tsx src/index.ts",
     "test": "vitest run",
     "test:postgres": "RUN_POSTAL_POSTGRES_TESTS=1 vitest run src/postal.postgres.test.ts",
