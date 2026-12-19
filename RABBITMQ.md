@@ -109,7 +109,7 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | Routing key | Signification |
 | --- | --- |
 | `bal.uploaded` | Une BAL a été soumise à la plateforme |
-| `bal.enrich` | Les lignes parsées doivent être traitées par les enrichisseurs |
+| `bal.parsed` | Le parseur a produit les lignes de la BAL |
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
@@ -132,22 +132,22 @@ ban-core-api
 bal-parser
   queue : ban.parser
   consomme bal.uploaded
-  publie bal.enrich -> ban.pipeline avec confirmation
+  publie bal.parsed -> ban.pipeline avec confirmation
   payload : { id, rows }
 
 beautifier
   queue : ban.beautifier
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.beautifier -> ban.pipeline
 
 target-key
   queue : ban.target-key
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.target-key -> ban.pipeline
 
 old-district
   queue : ban.old-district
-  consomme bal.enrich
+  consomme bal.parsed
   publie bal.enriched.old-district -> ban.pipeline
 
 merger
@@ -161,7 +161,7 @@ ban-core-writer
   consomme bal.ready
 ```
 
-Le parseur déclare les trois files et leurs liaisons à `bal.enrich` avant de
+Le parseur déclare les trois files et leurs liaisons à `bal.parsed` avant de
 consommer les dépôts. Les files peuvent donc recevoir des messages même si
 les enrichisseurs démarrent plus tard. Une confirmation de publication ne
 vérifie pas que les trois liaisons existent encore si elles sont modifiées
@@ -169,13 +169,27 @@ pendant l’exploitation.
 
 ### Passage à la distribution directe
 
-Sur une installation qui utilise encore `orchestrator`, suspendre les nouveaux
-dépôts et laisser les anciens parseurs vider `ban.parser`. Arrêter ces parseurs,
-puis laisser le relais terminer. Vérifier dans RabbitMQ que `ban.parser` et
-`ban.orchestrator` n’ont ni message prêt ni message en cours avant d’arrêter le
-relais. Si un message reste en attente, traiter le blocage avant la bascule.
-Démarrer les nouveaux parseurs, vérifier que les trois files sont liées à
-`bal.enrich`, puis rouvrir les dépôts.
+Sur une installation qui utilise encore `orchestrator`, effectuer ces étapes
+avant de rouvrir les dépôts BAL.
+
+1. Suspendre les nouveaux dépôts. Dans l’interface de gestion RabbitMQ, ouvrir
+   **Queues and Streams**, puis `ban.parser` dans le vhost du pipeline. Laisser
+   les anciens parseurs traiter les messages. Attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter les anciens parseurs.
+2. Laisser `orchestrator` tourner pendant qu’il termine le transfert aux
+   enrichisseurs. Ouvrir `ban.orchestrator` et attendre **Ready = 0** et
+   **Unacked = 0**, puis arrêter le service. Si la file reste occupée, résoudre
+   le blocage avec le relais encore en service.
+3. Sur la page de `ban.orchestrator`, ouvrir **Bindings**. Sur la ligne dont
+   la source est `ban.pipeline` et la clé de routage est `bal.parsed`, cliquer
+   sur **Unbind**. Vérifier que la ligne a disparu. Cette action conserve la
+   file et retire la liaison seule. Tant que la liaison est présente,
+   RabbitMQ continue à livrer dans cette file même si le service est arrêté.
+4. Démarrer les versions mises à jour des trois enrichisseurs et du parseur.
+   Dans **Exchanges → ban.pipeline → Bindings**, vérifier que `bal.parsed`
+   est lié aux files `ban.beautifier`, `ban.target-key` et `ban.old-district`,
+   et que `ban.orchestrator` a disparu des destinations de cette clé. Rouvrir
+   ensuite les dépôts.
 
 ## Flux des exports asynchrones
 

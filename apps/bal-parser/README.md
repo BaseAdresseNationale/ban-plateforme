@@ -1,7 +1,7 @@
 # bal-parser
 
 Ce service consomme les CSV reçus par les entrées BAL de l'API et publie leurs
-lignes normalisées dans `bal.enrich`, sous la forme `{ id, rows }`. La lecture CSV
+lignes normalisées dans `bal.parsed`, sous la forme `{ id, rows }`. La lecture CSV
 et l'adaptation des colonnes sont réalisées ici, avant les enrichissements.
 
 ## Formats acceptés
@@ -82,8 +82,10 @@ puis le supprime avec son volume.
 node --test apps/bal-parser/tests/delivery.rabbitmq.test.mjs
 ```
 
-Le test lance le vrai parseur et vérifie l’arrivée du même message persistant
-dans chacune des trois files. Il retire ensuite les trois liaisons, contrôle
+Le test vide une file de relais fictive et retire sa liaison avant de lancer
+le vrai parseur. Il vérifie l’arrivée du même message persistant dans chacune
+des trois files d’enrichissement et l’absence de livraison à l’ancienne file.
+Il retire ensuite les trois liaisons d’enrichissement, contrôle
 que l’original reste non acquitté, rétablit les liaisons et vérifie que RabbitMQ
 relivre le CSV et que les trois files reçoivent le résultat. Les enrichisseurs
 et les bases ne démarrent pas pour ce contrôle.
@@ -104,11 +106,11 @@ Consommer un message de chacune et vérifier que toutes contiennent le même
 `id`, une ligne à l’index 0 et le numéro `"0"`. La file `ban.parser` doit
 revenir à zéro, messages en cours compris.
 
-Dans l’interface de gestion, retirer les trois liaisons `bal.enrich`, puis
+Dans l’interface de gestion, retirer les trois liaisons `bal.parsed`, puis
 publier le même message avec l’identifiant `recette-reprise-fictive`. Vérifier
 que le parseur signale un envoi non confirmé et que l’original reste en cours.
 Rétablir les trois liaisons depuis `ban.pipeline` vers les files ci-dessus
-avec la clé `bal.enrich`. Après la relivraison, vérifier le nouvel identifiant
+avec la clé `bal.parsed`. Après la relivraison, vérifier le nouvel identifiant
 dans chaque file et l’acquittement de l’original. Arrêter le parseur et
 supprimer uniquement le broker dédié et son volume.
 

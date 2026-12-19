@@ -596,9 +596,9 @@ flowchart LR
 
     API -->|"bal.uploaded"| PIPELINE
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
-    PARSER -->|"bal.enrich"| PIPELINE
+    PARSER -->|"bal.parsed"| PIPELINE
 
-    PIPELINE -->|"bal.enrich · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
+    PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
 
@@ -620,8 +620,8 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | Étape | Service | Transformation et résultat |
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
-| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.enrich`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
-| 3. Distribution | RabbitMQ | Route `bal.enrich` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
+| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
+| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
 | 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
 | 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |

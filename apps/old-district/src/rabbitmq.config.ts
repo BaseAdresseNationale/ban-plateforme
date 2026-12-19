@@ -42,10 +42,10 @@ export const rabbitmqConfig = {
         },
       },
       bindings: {
-        [`${exchangeName}[${routingKeys.balEnrich}] -> ${queueName}`]: {
+        [`${exchangeName}[${routingKeys.balParsed}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
-          bindingKey: routingKeys.balEnrich,
+          bindingKey: routingKeys.balParsed,
         },
       },
       subscriptions: {

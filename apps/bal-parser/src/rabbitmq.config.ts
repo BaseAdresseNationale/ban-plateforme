@@ -44,8 +44,8 @@ export const rabbitmqConfig = {
         },
         ...Object.fromEntries(
           enrichmentQueues.map((name) => [
-            `${exchangeName}[${routingKeys.balEnrich}] -> ${name}`,
-            { source: exchangeName, destination: name, bindingKey: routingKeys.balEnrich },
+            `${exchangeName}[${routingKeys.balParsed}] -> ${name}`,
+            { source: exchangeName, destination: name, bindingKey: routingKeys.balParsed },
           ]),
         ),
       },
@@ -58,7 +58,7 @@ export const rabbitmqConfig = {
       publications: {
         [publications.dispatchEnrichments]: {
           exchange: exchangeName,
-          routingKey: routingKeys.balEnrich,
+          routingKey: routingKeys.balParsed,
           confirm: true,
           options: { ...publishOptions, mandatory: true },
         },

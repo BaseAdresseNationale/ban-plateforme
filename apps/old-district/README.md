@@ -2,7 +2,7 @@
 
 Le service `@ban/old-district` enrichit les lignes BAL avec le nom et le code
 de leur ancienne commune, quand le Gazetteer trouve une correspondance.
-Il consomme `bal.enrich` et publie sur `bal.enriched.old-district`.
+Il consomme `bal.parsed` et publie sur `bal.enriched.old-district`.
 
 Le worker traite un dépôt à la fois et limite chaque lot à 16 recherches
 Gazetteer simultanées. Entre les lots, il rend la main à la boucle événementielle
@@ -37,7 +37,7 @@ pnpm --filter @ban/old-district build
 ```
 
 Dans le client RabbitMQ de recette, publier un message JSON de type
-`application/json` sur `ban.pipeline`, avec la clé `bal.enrich` et le corps
+`application/json` sur `ban.pipeline`, avec la clé `bal.parsed` et le corps
 suivant.
 
 ```json
