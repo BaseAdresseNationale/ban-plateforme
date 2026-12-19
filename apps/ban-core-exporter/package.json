@@ -4,36 +4,40 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "!dist/docs",
+    "!dist/schema-docs"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run",
+    "test": "vitest run src",
     "test:storage:s3": "node scripts/test-storage-s3.mjs",
     "docs:build": "node scripts/schema-docs/build.mjs",
     "docs:preview": "pnpm run docs:build && node scripts/schema-docs/serve.mjs",
-    "docs:check": "node --test scripts/schema-docs/check.node.mjs",
-    "test:reports:postgres": "RUN_REPORT_EXPORT_POSTGRES_TESTS=1 vitest run src/reports/generate.postgres.test.ts"
+    "docs:check": "node --test scripts/schema-docs/check.test.mjs",
+    "test:reports:postgres": "RUN_REPORT_EXPORT_POSTGRES_TESTS=1 vitest run src/reports/generate.postgres.test.ts",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1099.0",
-    "@aws-sdk/lib-storage": "3.1099.0",
+    "@aws-sdk/client-s3": "^3.1190.0",
+    "@aws-sdk/lib-storage": "3.1190.0",
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
     "@ban/shared-lib": "workspace:*",
     "@ban/tools": "workspace:*",
-    "@nivalis/normadresse": "2.0.1",
-    "pg-cursor": "^2.17.0",
-    "zod": "^3.25.76"
+    "@nivalis/normadresse": "catalog:",
+    "pg-cursor": "catalog:",
+    "rascal": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@gouvfr/dsfr": "1.15.4",
-    "@types/pg": "^8.15.5",
-    "ajv": "8.18.0",
-    "handlebars": "4.7.9",
+    "@types/pg": "catalog:",
+    "ajv": "8.20.0",
+    "handlebars": "4.7.10",
     "json-schema-static-docs": "0.28.1",
-    "marked": "18.1.1",
-    "pg": "^8.16.3"
+    "marked": "18.4.1",
+    "pg": "catalog:"
   }
 }

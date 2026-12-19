@@ -1,5 +1,7 @@
 import rascal from 'rascal'
 
+import { type BalRow, publishConfirmed, retryPolicy } from '@ban/rabbitmq'
+
 import parseBalForBan from './parseBalForBan.js'
 import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 import { handleReportImport } from './reports/consumer.js'
@@ -40,16 +42,32 @@ async function main() {
     })
     const subscription = await broker.subscribe(subscriptions.balUploaded)
     subscription.on('message', async (_message, content, ackOrNack) => {
+      let id: string
+      let rows: BalRow[]
       try {
         assertBalUploadedMessage(content)
-        const parsedRows = await parseBalForBan(content.payload)
-        console.log('[bal-parser] BAL parsée avec', parsedRows.length, 'lignes')
-        await broker.publish(publications.balParsed, { id: content.id, rows: parsedRows })
-        ackOrNack()
+        id = content.id
+        rows = await parseBalForBan(content.payload)
       } catch (err) {
-        console.error('[bal-parser] Erreur:', err)
+        console.error('[bal-parser] Lecture ou validation de la BAL impossible')
         ackOrNack(err as Error)
+        return
       }
+
+      console.log('[bal-parser] BAL parsée avec', rows.length, 'lignes')
+      try {
+        await publishConfirmed(broker, publications.dispatchEnrichments, { id, rows })
+      } catch {
+        console.error('[bal-parser] Envoi aux enrichisseurs non confirmé')
+        ackOrNack(new Error('Enrichment dispatch failed'), {
+          strategy: 'nack',
+          requeue: true,
+          defer: retryPolicy.delayMs,
+        })
+        return
+      }
+
+      ackOrNack()
     })
 
     console.log('[bal-parser] En écoute...')

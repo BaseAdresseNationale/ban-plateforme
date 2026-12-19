@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFile, readdir } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,27 @@ function block(html, pointer) {
   const end = html.indexOf('</details>', start)
   return html.slice(start, end)
 }
+
+test('la régénération remplace les anciennes sorties et préserve les dossiers voisins', async (t) => {
+  const neighbor = await mkdtemp(path.join(app, 'dist/schema-docs-neighbor-'))
+  t.after(() => rm(neighbor, { recursive: true, force: true }))
+  const sentinel = path.join(neighbor, 'sentinel.txt')
+  await writeFile(sentinel, 'fichier voisin fictif')
+  const obsolete = path.join(output, 'obsolete', 'page.html')
+  await mkdir(path.dirname(obsolete))
+  await writeFile(obsolete, 'ancienne page fictive')
+  const reference = path.join(output, 'fr/ban-standard-definitions-v0.4.schema.html')
+  await writeFile(reference, 'sortie à régénérer')
+
+  execFileSync(process.execPath, [fileURLToPath(new URL('./build.mjs', import.meta.url))], {
+    cwd: app,
+    stdio: 'pipe',
+  })
+
+  assert.equal(await readFile(reference, 'utf8'), definitions)
+  await assert.rejects(access(obsolete), { code: 'ENOENT' })
+  assert.equal(await readFile(sentinel, 'utf8'), 'fichier voisin fictif')
+})
 
 test('la référence conserve les contraintes sensibles du contrat BAN', async () => {
   const coordinates = block(definitions, '/$defs/coordinate/properties/x')

@@ -7,7 +7,7 @@ pour chaque utilisateur.
 
 ## Contrôles sans PostgreSQL
 
-Depuis la racine du dépôt, avec Node.js 24+ :
+Depuis la racine du dépôt, avec Node.js 26 LTS :
 
 ```sh
 node --test scripts/test-data-96/fixture.test.mjs

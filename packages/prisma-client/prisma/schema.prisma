@@ -29,7 +29,7 @@ model address {
   mainCommonToponymID       String                   @db.Uuid
   secondaryCommonToponymIDs String[]                 @db.Uuid
   districtID                String                   @db.Uuid
-  number                    Int
+  number                    Int?
   suffix                    String?                  @db.VarChar(255)
   labels                    Json[]
   certified                 Boolean?
@@ -58,7 +58,7 @@ model address_h {
   mainCommonToponymID       String                   @db.Uuid
   secondaryCommonToponymIDs String[]                 @db.Uuid
   districtID                String                   @db.Uuid
-  number                    Int
+  number                    Int?
   suffix                    String?                  @db.VarChar(255)
   labels                    Json[]
   certified                 Boolean?

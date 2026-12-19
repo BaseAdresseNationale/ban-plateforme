@@ -14,19 +14,24 @@
     }
   },
   "scripts": {
-    "build": "tsup src/index.ts src/reports.ts --format esm --dts",
+    "build": "tsup src/index.ts src/reports.ts --format esm --dts --clean",
     "dev": "tsup src/index.ts src/reports.ts --format esm --dts --watch",
-    "test": "vitest run"
+    "test": "vitest run src"
   },
   "dependencies": {
     "@ban/shared-lib": "workspace:*",
     "@ban/config": "workspace:*",
     "@ban/prisma-client": "workspace:*",
     "@ban/tools": "workspace:*",
-    "mongodb": "^6.18.0",
-    "pg": "^8.16.3"
+    "@prisma/client": "catalog:",
+    "mongodb": "catalog:",
+    "pg": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/pg": "^8.15.5"
-  }
+    "@types/pg": "catalog:"
+  },
+  "files": [
+    "dist"
+  ]
 }

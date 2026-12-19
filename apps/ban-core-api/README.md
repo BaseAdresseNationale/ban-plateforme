@@ -1,7 +1,9 @@
 # @ban/ban-core-api
 
 Service HTTP de BAN Platform : santé, exports FULL/DIFF et acheminement des BAL.
-Les routes de démonstration `/upload-bal` et `/send-bal` restent internes.
+Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV brut
+au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
+sont plus montées et répondent 404.
 
 La collecte et la consultation des signalements disposent d'un contrat séparé :
 [API et tokens producteurs](docs/change-reports/api.md),
@@ -15,7 +17,7 @@ Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
 [openapi.yaml](openapi.yaml), avec un YAML par famille près du code des routes.
 Le README décrit uniquement l’utilisation du service et de ses outils.
 
-Depuis la racine du monorepo, avec Node.js 24 et pnpm 10 :
+Depuis la racine du monorepo, avec Node.js 26 LTS et pnpm 12 :
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
