@@ -470,12 +470,21 @@ importers:
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
+      '@etalab/project-legal':
+        specifier: 0.6.0
+        version: 0.6.0
+      '@mapbox/tilebelt':
+        specifier: 1.0.2
+        version: 1.0.2
       mongodb:
         specifier: 'catalog:'
         version: 7.10.0
       pg:
         specifier: 'catalog:'
         version: 8.23.1
+      proj4:
+        specifier: 2.8.1
+        version: 2.8.1
       rascal:
         specifier: 'catalog:'
         version: 22.0.0(amqplib@0.10.8)
@@ -1064,6 +1073,10 @@ packages:
     resolution: {integrity: sha512-r0lO1qhb/R7golWwfPbkstpN3WeGuROIHoJhExY7251bkc7tjL48wsnh4/cWAQYux1y/EMSTuOEwiMkh0/mK8g==}
     engines: {node: '>= 10'}
 
+  '@etalab/project-legal@0.6.0':
+    resolution: {integrity: sha512-GgxpN38fpYRM+yuTw6HyhWYUnZo9Ux/sy9OZ27nblKhf6tW3PvO2Ts2OrYw+D9IzQWonVOl9gyHOsPjX91YhXg==}
+    engines: {node: '>= 12'}
+
   '@gouvfr/dsfr@1.15.4':
     resolution: {integrity: sha512-Yu+4TuR7wBI7bBuPMNH4fstwmMweve+lJhopLkPZJ7i4pygjEtzfq4zaniibH5QNd+xjTWb/fEJiqe8nmYqcxg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=24.0.0}
@@ -1095,6 +1108,9 @@ packages:
   '@keyv/sqlite@3.6.7':
     resolution: {integrity: sha512-r9MrIApqa5i1tJPijsxbXLplm0y+E2GTuCHw0N1oSz/0a16txUdzRmOGX0ggLVbz2MDlDojYRG7GCdq5y0xQBQ==}
     engines: {node: '>= 14'}
+
+  '@mapbox/tilebelt@1.0.2':
+    resolution: {integrity: sha512-tGJN2VIgWrXqBTPIxFVklklIpcy6ss8W5ouq+cjNLXPXFraRaDR4Ice+5Q8/uLX+6aH23lWBMydOIn8PcdVcpA==}
 
   '@mongodb-js/saslprep@1.6.5':
     resolution: {integrity: sha512-MTNAZgvIvwTvtlrO2kvvdbI2NsGwBsEvBgTOSu8QelLlqbILl5xu7HyketKDgbvfsKFVkCTbAbZrWZKEuJlJsw==}
@@ -1777,11 +1793,11 @@ packages:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
-  csv-parse@6.2.1:
-    resolution: {integrity: sha512-LRLMV+UCyfMokp8Wb411duBf1gaBKJfOfBWU9eHMJ+b+cJYZsNu3AFmjJf3+yPGd59Exz1TsMjaSFyxnYB9+IQ==}
-
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
+
+  csv-parse@6.2.1:
+    resolution: {integrity: sha512-LRLMV+UCyfMokp8Wb411duBf1gaBKJfOfBWU9eHMJ+b+cJYZsNu3AFmjJf3+yPGd59Exz1TsMjaSFyxnYB9+IQ==}
 
   d3-array@3.2.1:
     resolution: {integrity: sha512-gUY/qeHq/yNqqoCKNq4vtpFLdoCdvyNpWoC/KNjhGbhDuQpAM9sIQQKkXSNpXa9h5KySs/gzm7R88WkUutgwWQ==}
@@ -2293,6 +2309,9 @@ packages:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
     engines: {node: '>= 8'}
 
+  mgrs@1.0.0:
+    resolution: {integrity: sha512-awNbTOqCxK1DBGjalK3xqWIstBZgN6fxsMSiXLs9/spqWkF2pAhb2rrYCFSsr1/tT7PhcDGjZndG8SWYn0byYA==}
+
   micromatch@4.0.8:
     resolution: {integrity: sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA==}
     engines: {node: '>=8.6'}
@@ -2614,6 +2633,9 @@ packages:
   proc-log@7.0.0:
     resolution: {integrity: sha512-FYgfaA69XZ93zaXLoMNQ+ViDXGGBgR8aLh03txzcFhV+9xOXx7+8DLCULrKKpR9+GsH9ZfHm82aSUPpozX0Ztg==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
+
+  proj4@2.8.1:
+    resolution: {integrity: sha512-KK/bgM6oIwxdpeCaJ/JK3V1D8LMQCKKKzndab4/pYQNd+NVKTcddUNtds053Q110GxTALXVjx98L9f5q8xPVXQ==}
 
   proper-lockfile@4.1.2:
     resolution: {integrity: sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==}
@@ -3108,6 +3130,9 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
+  wkt-parser@1.9.0:
+    resolution: {integrity: sha512-0muBykCBpbUgMPqmH+2rlvFlFwwH1kdgIMa0YbaQ/JZAlyWCv8Fa4HFSbEvZs2gYRaqJP/0D8xSI1G7Z4tn0vw==}
+
   wordwrap@0.0.3:
     resolution: {integrity: sha512-1tMA907+V4QmxV7dbRvb4/8MaRALK6q9Abid3ndMYnbyo8piisCmeONVqVSXqQA3KaP4SLt5b7ud6E2sqP8TFw==}
     engines: {node: '>=0.4.0'}
@@ -3506,6 +3531,10 @@ snapshots:
 
   '@etalab/decoupage-administratif@4.1.0': {}
 
+  '@etalab/project-legal@0.6.0':
+    dependencies:
+      proj4: 2.8.1
+
   '@gouvfr/dsfr@1.15.4': {}
 
   '@jridgewell/gen-mapping@0.3.8':
@@ -3532,6 +3561,8 @@ snapshots:
   '@keyv/sqlite@3.6.7':
     dependencies:
       sqlite3: 6.0.1(patch_hash=9971fdb16872345e8198137611c7dbcd5643a0b4ba03e90b8f832116859d3815)
+
+  '@mapbox/tilebelt@1.0.2': {}
 
   '@mongodb-js/saslprep@1.6.5':
     dependencies:
@@ -4223,9 +4254,9 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
-  csv-parse@6.2.1: {}
-
   csstype@3.2.3: {}
+
+  csv-parse@6.2.1: {}
 
   d3-array@3.2.1:
     dependencies:
@@ -4706,6 +4737,8 @@ snapshots:
 
   merge2@1.4.1: {}
 
+  mgrs@1.0.0: {}
+
   micromatch@4.0.8:
     dependencies:
       braces: 3.0.3
@@ -4990,6 +5023,11 @@ snapshots:
 
   proc-log@7.0.0:
     optional: true
+
+  proj4@2.8.1:
+    dependencies:
+      mgrs: 1.0.0
+      wkt-parser: 1.9.0
 
   proper-lockfile@4.1.2:
     dependencies:
@@ -5483,6 +5521,8 @@ snapshots:
     optional: true
 
   why-is-node-running@3.2.1: {}
+
+  wkt-parser@1.9.0: {}
 
   wordwrap@0.0.3: {}
 

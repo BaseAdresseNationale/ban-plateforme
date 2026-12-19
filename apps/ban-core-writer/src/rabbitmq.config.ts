@@ -31,6 +31,12 @@ export const rabbitmqConfig = {
         [exchangeName]: exchangesConfig.pipeline,
       },
       publications: {
+        [publications.lookupAccepted]: {
+          exchange: exchangeName,
+          routingKey: routingKeys.balLookupAccepted,
+          confirm: true,
+          options: { persistent: true, mandatory: true },
+        },
         [administrativePublications.retry]: {
           queue: `${administrativeQueue}.retry`,
           confirm: true,

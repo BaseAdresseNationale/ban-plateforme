@@ -9,6 +9,7 @@ export const routingKeys = {
   administrativeContextUpdated: 'district.administrative-context.updated',
   balEnrichedAll: 'bal.enriched.*',
   balReady: 'bal.ready',
+  balLookupAccepted: 'bal.lookup.accepted',
   exportRequested: 'export.requested',
   exportCompleted: 'export.completed',
   exportFailed: 'export.failed',
