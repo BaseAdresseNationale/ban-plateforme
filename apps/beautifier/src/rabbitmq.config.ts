@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -7,7 +8,6 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const exchangeName = rabbitExchanges.pipeline
@@ -35,10 +35,10 @@ export const rabbitmqConfig = {
         },
       },
       bindings: {
-        [`${exchangeName}[${routingKeys.balEnrich}] -> ${queueName}`]: {
+        [`${exchangeName}[${routingKeys.balParsed}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
-          bindingKey: routingKeys.balEnrich,
+          bindingKey: routingKeys.balParsed,
         },
       },
       subscriptions: {

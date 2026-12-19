@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url'
 const image = 'rabbitmq:3.13-management'
 const label = 'fr.ban-platform.recette-bal-parser'
 const destinations = ['ban.beautifier', 'ban.target-key', 'ban.old-district']
+const legacyQueue = 'ban.orchestrator'
+const parsedRoute = 'bal.parsed'
 const vhost = '%2F'
 const exchange = `/api/exchanges/${vhost}/ban.pipeline`
 const queue = (name) => `/api/queues/${vhost}/${name}`
@@ -113,6 +115,37 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
   )
   t.diagnostic(`RabbitMQ ${brokerVersion}`)
 
+  const receive = (name) =>
+    request(`${queue(name)}/get`, 'POST', {
+      count: 2,
+      ackmode: 'ack_requeue_false',
+      encoding: 'auto',
+    })
+  async function publish(routingKey, message) {
+    const result = await request(`${exchange}/publish`, 'POST', {
+      routing_key: routingKey,
+      properties: { delivery_mode: 2, content_type: 'application/json' },
+      payload_encoding: 'string',
+      payload: JSON.stringify(message),
+    })
+    assert.equal(result.routed, true)
+  }
+  const upload = (id) => publish('bal.uploaded', { id, payload: 'voie_nom;numero\nVoie fictive;0' })
+  async function removeParsedBinding(name) {
+    const bindings = await request(binding(name))
+    const destination = bindings.find((item) => item.routing_key === parsedRoute)
+    assert.ok(destination, name)
+    await request(`${binding(name)}/${encodeURIComponent(destination.properties_key)}`, 'DELETE')
+  }
+
+  await request(exchange, 'PUT', { type: 'topic', durable: true })
+  await request(queue(legacyQueue), 'PUT', { durable: true })
+  await request(binding(legacyQueue), 'POST', { routing_key: parsedRoute, arguments: {} })
+  await publish(parsedRoute, { id: 'ancien-depot-fictif', rows: [] })
+  assert.equal((await receive(legacyQueue)).length, 1)
+  assert.deepEqual(await receive(legacyQueue), [])
+  await removeParsedBinding(legacyQueue)
+
   let parserLog = ''
   parser = spawn(process.execPath, [fileURLToPath(parserEntry)], {
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -131,21 +164,6 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
   }
   await waitFor(() => parserLog.includes('En écoute'), 'BAL parser did not start listening', 15_000)
 
-  const receive = (name) =>
-    request(`${queue(name)}/get`, 'POST', {
-      count: 2,
-      ackmode: 'ack_requeue_false',
-      encoding: 'auto',
-    })
-  async function upload(id) {
-    const result = await request(`${exchange}/publish`, 'POST', {
-      routing_key: 'bal.uploaded',
-      properties: { delivery_mode: 2, content_type: 'application/json' },
-      payload_encoding: 'string',
-      payload: JSON.stringify({ id, payload: 'voie_nom;numero\nVoie fictive;0' }),
-    })
-    assert.equal(result.routed, true)
-  }
   async function verifyDelivery(id, timeoutMs) {
     await waitFor(
       async () => {
@@ -158,7 +176,7 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
     for (const name of destinations) {
       const messages = await receive(name)
       assert.equal(messages.length, 1, name)
-      assert.equal(messages[0].routing_key, 'bal.enrich')
+      assert.equal(messages[0].routing_key, parsedRoute)
       assert.equal(messages[0].properties.delivery_mode, 2)
       assert.deepEqual(JSON.parse(messages[0].payload), {
         id,
@@ -173,16 +191,14 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
       'Expected the original BAL upload to be acknowledged',
       10_000,
     )
+    assert.deepEqual(await receive(legacyQueue), [])
   }
 
   await upload('livraison-fictive')
   await verifyDelivery('livraison-fictive', 12_000)
 
   for (const name of destinations) {
-    const bindings = await request(binding(name))
-    const destination = bindings.find((item) => item.routing_key === 'bal.enrich')
-    assert.ok(destination)
-    await request(`${binding(name)}/${encodeURIComponent(destination.properties_key)}`, 'DELETE')
+    await removeParsedBinding(name)
   }
   const start = performance.now()
   await upload('reprise-fictive')
@@ -198,7 +214,7 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
   )
   for (const name of destinations) {
     assert.deepEqual(await receive(name), [])
-    await request(binding(name), 'POST', { routing_key: 'bal.enrich', arguments: {} })
+    await request(binding(name), 'POST', { routing_key: parsedRoute, arguments: {} })
   }
   await verifyDelivery('reprise-fictive', 42_000)
   assert.ok(performance.now() - start >= 29_000, 'Expected a delayed retry')
