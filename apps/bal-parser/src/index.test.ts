@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { publications, rabbitmqConfig } from './rabbitmq.config.js'
+import { publications, rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
@@ -25,7 +25,11 @@ const expectedMessage = (rows: unknown[]) => [
 
 async function listener() {
   await import('./index.js')
-  return mocks.on.mock.calls[0][1] as (
+  const subscription = mocks.subscribe.mock.calls.findIndex(
+    ([name]) => name === subscriptions.balUploaded,
+  )
+  expect(subscription).toBeGreaterThanOrEqual(0)
+  return mocks.on.mock.calls[subscription][1] as (
     message: unknown,
     content: unknown,
     ack: (error?: Error) => void,
