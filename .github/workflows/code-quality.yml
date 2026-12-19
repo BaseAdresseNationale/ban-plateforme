@@ -21,7 +21,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Verify quality conventions
@@ -40,7 +40,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Run ordinary script tests
@@ -80,12 +80,18 @@ jobs:
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Generate the Prisma client without a database connection
         run: pnpm db:generate
       - name: Build applications and shared packages
         run: pnpm build
+      - name: Check source and test types without emitting files
+        run: pnpm typecheck
       - name: Run workspace test suites
         run: pnpm test
+      - name: Check generated exporter documentation
+        run: pnpm --filter @ban/ban-core-exporter docs:check
+      - name: Verify build and production package contents
+        run: pnpm test:artifacts

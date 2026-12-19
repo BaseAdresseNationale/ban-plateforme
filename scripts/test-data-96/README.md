@@ -55,7 +55,7 @@ séparées, prévoir leur initialisation et vérifier son comportement.
 
 ## Prérequis
 
-- Node.js 24+ et Docker ; aucune dépendance npm supplémentaire.
+- Node.js 26 LTS et Docker ; aucune dépendance npm supplémentaire.
 - `psql` dans le conteneur PostgreSQL. La version de référence est PostgreSQL 17 ;
   ne pas présumer la compatibilité d'autres versions.
 - Source lisible avec les six tables métier et les tables `action` et

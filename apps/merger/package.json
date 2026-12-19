@@ -8,12 +8,14 @@
   ],
   "scripts": {
     "dev": "tsx watch src/index.ts || true",
-    "build": "tsc --project tsconfig.json",
-    "test": "vitest run"
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
+    "mongodb": "catalog:",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^20.1.1"
+    "rascal": "catalog:"
   }
 }
