@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
-import type { BalMessage, BalRow } from '@ban/rabbitmq'
+import { type BalMessage, type BalRow, balEnrichers } from '@ban/rabbitmq'
 
-export const expectedEnrichers = ['beautifier', 'target-key', 'old-district'] as const
+export const expectedEnrichers = balEnrichers
 export type Enricher = (typeof expectedEnrichers)[number]
 
 type IndexedRow = BalRow & { __balRowIndex: number }
@@ -90,11 +90,15 @@ function fieldOwner(field: string): Enricher | undefined {
   if (field.startsWith('ban_enrich_beautified_')) return 'beautifier'
   if (
     field === 'ban_enrich_deprecated_cle_interop' ||
-    field.startsWith('ban_enrich_ban_target_keys_')
+    field === 'ban_enrich_retained_cle_interop' ||
+    field.startsWith('ban_enrich_ban_target_keys_') ||
+    field.startsWith('ban_enrich_legacy_deprecated_id_')
   ) {
     return 'target-key'
   }
   if (field.startsWith('ban_enrich_old_district_')) return 'old-district'
+  if (field === 'ban_enrich_postal') return 'postal-code'
+  if (field === 'ban_enrich_administrative_context') return 'ban-district-admin'
 }
 
 function sourceRow(row: IndexedRow): IndexedRow {

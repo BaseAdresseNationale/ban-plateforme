@@ -61,10 +61,11 @@ export function parsePostalMessage(content: unknown): PostalMessage {
 function postalInput(row: Record<string, unknown>): PostalInput {
   const coordinate = (value: unknown) =>
     typeof value === 'number' && Number.isFinite(value) ? String(value) : value
+  const missing = (value: unknown) => value === undefined || value === ''
   try {
     return parsePostalInput({
-      inseeCom: row.commune_insee,
-      ...(row.long === undefined && row.lat === undefined
+      inseeCom: typeof row.commune_insee === 'string' ? row.commune_insee.trim() : row.commune_insee,
+      ...(missing(row.long) && missing(row.lat)
         ? {}
         : { long: coordinate(row.long), lat: coordinate(row.lat) }),
     })

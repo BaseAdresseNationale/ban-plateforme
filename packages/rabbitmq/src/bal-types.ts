@@ -1,6 +1,14 @@
 /** CSV cells and Papa Parse's extra-field arrays; dynamic typing stays disabled. */
 export type BalCsvRow = Record<string, string | string[]>
 
+export const balEnrichers = [
+  'beautifier',
+  'target-key',
+  'old-district',
+  'postal-code',
+  'ban-district-admin',
+] as const
+
 /** Fields consumed by the BAL pipeline; additional enrichment fields remain unknown. */
 export interface BalRow extends Record<string, unknown> {
   __balRowIndex?: number | string

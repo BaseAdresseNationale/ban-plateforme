@@ -1,4 +1,4 @@
-export type { BalCsvRow, BalMessage, BalRow } from './bal-types.js'
+export { type BalCsvRow, type BalMessage, type BalRow, balEnrichers } from './bal-types.js'
 export {
   RABBITMQ_VHOST,
   type RabbitMqConnectionConfig,

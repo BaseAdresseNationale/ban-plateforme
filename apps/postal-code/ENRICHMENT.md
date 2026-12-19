@@ -1,6 +1,6 @@
 # Enrichissement postal des BAL
 
-`postal-code` reçoit `bal.enrich`, appelle sa consultation existante, puis publie
+`postal-code` reçoit `bal.parsed`, appelle sa consultation existante, puis publie
 `bal.enriched.postal-code`. Les accès SQL et règles postales restent dans ce service.
 Les routes HTTP et leurs contrats [OpenAPI](openapi.yaml) ne changent pas.
 
@@ -64,9 +64,8 @@ code, sinon `null`. `statuses` conserve les états rencontrés sur toutes les po
 Un même code associé à deux libellés dans une préparation provoque une erreur.
 Les clés UUID BAN, clés de ciblage et clés d'interopérabilité ne sont pas modifiées.
 
-Le worker écoute `bal.enrich`, une route que le pipeline BAL actuel ne publie plus.
-Le raccordement à `bal.parsed` et la prise en compte du résultat postal par le merger
-doivent être activés ensemble. Réserver les essais sur `bal.enrich` à un broker dédié.
+Le worker écoute `bal.parsed` comme les autres enrichisseurs. Le merger attend
+sa contribution et celle du contexte administratif avec les trois autres résultats.
 
 ## Erreurs et reprises
 
@@ -84,7 +83,7 @@ technique, jamais le message complet ou une URI de connexion.
 
 Une livraison répétée peut republier le même résultat : ce service n'écrit pas d'objet
 BAN et ne promet pas une livraison exactement une fois. Après réparation du référentiel,
-un opérateur peut republier `original` sur `bal.enrich` pour reprendre l'enrichissement postal,
+un opérateur peut republier `original` sur `bal.parsed` pour reprendre l'enrichissement postal,
 dans son environnement dédié et après vérification de sa révision. Aucun rejeu automatique
 des messages mis en quarantaine n'est ajouté ici.
 
