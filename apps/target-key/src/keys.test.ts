@@ -79,6 +79,23 @@ describe('target-key message and interop selection', () => {
     })
   })
 
+  it('preserves targeting and distinguishes an absent number from zero', () => {
+    const numberless = prepared({ numero: '', id_ban_adresse: '' })
+    expect(numberless.roads).toEqual([])
+    const [withoutKey] = enrichMessage(numberless, {}).rows
+    expect(withoutKey.ban_enrich_ban_target_keys_address).toEqual(['96001~RUE-FICTIVE~ADDRESS'])
+    expect(withoutKey).not.toHaveProperty('ban_enrich_retained_cle_interop')
+    expect(withoutKey).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+    const [withKey] = enrichMessage(
+      prepared({ numero: '', cle_interop: '96001_a001_00012' }),
+      {},
+    ).rows
+    expect(withKey.ban_enrich_retained_cle_interop).toBe('96001_a001_00012')
+    expect(enriched({ numero: 0 }).ban_enrich_ban_target_keys_address).toEqual([
+      '96001~RUE-FICTIVE~0',
+    ])
+  })
+
   it('pads zero and preserves the source row without conflating historical export IDs', () => {
     const result = enriched({ numero: '0' })
     expect(result.ban_enrich_deprecated_cle_interop).toBe('96001_abc123_00000')

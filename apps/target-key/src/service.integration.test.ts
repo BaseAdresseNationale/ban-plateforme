@@ -13,13 +13,12 @@ import type { BrokerConfig, Recovery } from 'rascal'
 import rascal from 'rascal'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { rabbitExchanges, routingKeys } from '@ban/rabbitmq/pipeline'
+import type { PublishBroker } from '@ban/rabbitmq/pipeline'
+import { publishConfirmed, rabbitExchanges, routingKeys } from '@ban/rabbitmq/pipeline'
 
 import type { Registry } from './consumer.js'
 import { createConsumer } from './consumer.js'
 import { shutdownFailedBroker } from './index.js'
-import type { PublishBroker } from './publish-confirmed.js'
-import { publishConfirmed } from './publish-confirmed.js'
 import { createRabbitConfig, subscriptions } from './rabbitmq.config.js'
 import { createRegistry } from './registry.js'
 

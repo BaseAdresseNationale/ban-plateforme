@@ -18,6 +18,7 @@
     "@ban/config": "workspace:*",
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "@nivalis/normadresse": "catalog:",
     "pg": "catalog:",
     "rascal": "catalog:"
