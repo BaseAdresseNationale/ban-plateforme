@@ -26,8 +26,12 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 
 ### 1. Préparer les outils et récupérer le projet
 
-Prérequis : **Node.js 24 ou supérieur**, **pnpm 10.12.4** selon le manifeste,
+Prérequis : **Node.js 26 LTS**, **pnpm 12** selon le manifeste,
 Docker avec Compose et un terminal Bash pour les scripts de lancement.
+Les versions exactes de référence sont inscrites dans `.nvmrc` pour Node.js
+et dans le champ `packageManager` du `package.json` racine pour pnpm. La CI et les
+images Node.js générées utilisent ces références.
+
 Docker Desktop convient sur macOS ; sous Windows, utiliser un environnement Bash
 adapté, par exemple WSL, avec Docker accessible.
 
@@ -45,6 +49,21 @@ branche avant de poursuivre :
 ```sh
 # Sélection de la version courante
 git switch main
+```
+
+Si vous utilisez nvm, chargez la référence Node.js dans ce terminal :
+
+```sh
+# Installation de la référence si nécessaire
+nvm install
+# Sélection de la référence pour ce terminal
+nvm use
+```
+
+Avec un autre gestionnaire, sélectionnez la version indiquée dans `.nvmrc`.
+Installez ensuite les dépendances :
+
+```sh
 # Installation des dépendances verrouillées
 pnpm install --frozen-lockfile
 ```
@@ -307,11 +326,17 @@ Le chemin `./data/gazetteer.sqlite` utilisé par le service est relatif à
 `apps/old-district/`. La commande ci-dessus crée seulement le dossier : elle
 ne télécharge et ne copie aucun fichier.
 
-Sans ce référentiel, `old-district` ne peut pas démarrer correctement ; les
-autres services peuvent continuer et produire des résultats partiels.
-Installez le fichier avant de démarrer les applications.
+Sans ce référentiel, `old-district` ne démarre pas. Le merger conserve les
+contributions reçues en attente de celle d’`old-district`. Installez le
+fichier avant de démarrer les applications.
 
 ### 7. Démarrer les applications
+
+Si votre configuration locale existe déjà, renseignez `MERGER_MONGO_URL` et
+`MERGER_MONGO_DB` comme dans `.env.example`. Pour un lancement dans Docker,
+utilisez le modèle `.env.docker`. Ces deux variables sont requises aussi en
+production. Les instances du merger qui partagent les mêmes files RabbitMQ
+doivent utiliser la même base de fusion.
 
 ```sh
 # Démarrage des applications Node en mode développement avec rechargement
@@ -392,7 +417,7 @@ Dans un terminal intégré ouvert à cette racine, vérifiez la version du proje
 pnpm exec biome --version
 ```
 
-Le résultat attendu est `2.6.7`. L’extension de l’éditeur utilise le Biome du
+Le résultat attendu est `2.6.11`. L’extension de l’éditeur utilise le Biome du
 projet ; aucune installation globale n’est nécessaire. Les règles communes
 proviennent de [`biome.json`](./biome.json).
 
@@ -528,7 +553,6 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
@@ -574,10 +598,8 @@ flowchart LR
     API -->|"bal.uploaded"| PIPELINE
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
     PARSER -->|"bal.parsed"| PIPELINE
-    PIPELINE -->|"bal.parsed · ban.orchestrator"| ORCH["orchestrator"]
-    ORCH -->|"bal.enrich"| PIPELINE
 
-    PIPELINE -->|"bal.enrich · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
+    PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
 
@@ -599,23 +621,23 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | Étape | Service | Transformation et résultat |
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
-| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
-| 3. Distribution | `orchestrator` | Ajoute les métadonnées d’orchestration et publie `bal.enrich`. Chaque enrichisseur reçoit le lot via sa propre queue. |
+| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
+| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
 | 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Rassemble les réponses par identifiant de traitement et index de ligne, puis publie `bal.ready`. |
+| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 
-Les routes internes `/upload-bal` et `/send-bal` analysent déjà le CSV dans l’API
-et publient directement `bal.parsed` : elles contournent l’étape `bal-parser`.
-Elles ne doivent pas être confondues avec le parcours `/bal/file` et `/bal/text`.
+Seules `/bal/file` et `/bal/text` reçoivent les BAL. L’API transmet le CSV brut ;
+son analyse reste dans `bal-parser`. Les anciennes routes de démonstration
+`/upload-bal` et `/send-bal` ne sont plus montées et répondent 404.
 
 ### Limites actuelles à connaître
 
-- Le merger conserve ses lots en mémoire. Après la première réponse reçue,
-  il attend au plus **5 secondes** les autres enrichisseurs avant de publier
-  un résultat partiel. Un service arrêté ou retardé peut donc laisser manquer
-  un enrichissement.
+- Le merger garde les contributions reçues dans MongoDB. Un dépôt reste en
+  attente si un enrichisseur est arrêté ou retardé. Le
+  [README du merger](apps/merger/README.md) décrit sa configuration MongoDB
+  et la reprise de la fusion après redémarrage.
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
   Une erreur peut survenir entre les deux écritures ; le schéma ne garantit
   pas leur synchronisation atomique.
@@ -764,6 +786,24 @@ et le [contrat HTTP](apps/ban-core-api/openapi.yaml).
 Le contrat NDJSON BAN v0.4 et ses outils sont dans
 [les spécifications d’export](apps/ban-core-exporter/specifications/ban-diff/v0.4/README.md).
 
+### Configuration S3 locale et anciens noms MinIO
+
+RustFS utilise les variables `RUSTFS_*` et le nom de service `rustfs`. Avant de
+redémarrer une installation configurée avec les anciens noms, reporter les
+valeurs dans la configuration suivante et conserver le volume RustFS existant :
+
+| Ancienne configuration | Configuration RustFS |
+| --- | --- |
+| `MINIO_ROOT_USER` | `RUSTFS_ACCESS_KEY` |
+| `MINIO_ROOT_PASSWORD` | `RUSTFS_SECRET_KEY` |
+| `MINIO_API_PORT` | `RUSTFS_API_PORT` |
+| `MINIO_CONSOLE_PORT` | `RUSTFS_CONSOLE_PORT` |
+| `http://minio:9000` dans le réseau Compose | `http://rustfs:9000` |
+
+Les anciens noms ne sont plus pris en charge. Sans valeurs `RUSTFS_*` explicites,
+les identifiants locaux par défaut de Compose sont `rustfsadmin`. Les variables
+`EXPORT_S3_*` restent les paramètres du client S3, également utilisé avec RustFS.
+
 ## Base PostgreSQL et migrations
 
 Prisma exécute des migrations SQL qui peuvent créer des fonctions, triggers,
@@ -792,15 +832,24 @@ Dans un terminal à la racine, après installation des dépendances et préparat
 des packages requis :
 
 ```sh
-# Construction de toutes les applications et de leurs dépendances
+# Construction des sorties de production des applications et dépendances
 pnpm build
+# Vérification des types des sources et des tests, sans émission
+pnpm typecheck
 # Exécution des suites test disponibles dans le workspace
 pnpm test
+# Vérification des builds et des véritables paquets de production
+pnpm test:artifacts
 # Vérification des conventions Biome du projet
 pnpm test:quality
 # Vérification de l’assistant .env et de son chargement, sur des fichiers fictifs
 pnpm test:env
 ```
+
+Les builds nettoient leur propre `dist` et en excluent les tests et les outils
+de développement. `pnpm typecheck` conserve la vérification des types de toutes
+les sources. Les règles de packaging sont décrites dans
+[les conventions de compilation](CONTRIBUTING.md#compilation-et-paquets-de-production).
 
 `pnpm test` ignore les packages sans script `test`. Il ne lance pas les suites
 PostgreSQL opt-in, les benchmarks ni les migrations. Sa réussite ne signifie

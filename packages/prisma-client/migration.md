@@ -94,3 +94,14 @@ Les tests sans base participent également à `pnpm test`. Les tests réels, leu
 préparation et leurs protections sont décrits dans [tests/README.md](tests/README.md).
 
 Référence : [baseline Prisma 7](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/baselining).
+
+### Réceptions techniques du writer
+
+`0020_writer_deposits` ajoute deux tables de métadonnées sans modifier les objets
+BAN. Le journal conserve identité, empreinte, rang, étapes et budget de reprise ;
+les partitions gardent le dernier rang appliqué. Aucun contenu de BAL n'y est
+copié. Le rang est attribué sous verrou lors de la première réception durable,
+et la fin de l'étape PostgreSQL appartient à la transaction métier. Cette trace
+technique ne constitue pas une intégration de commune. Appliquer cette migration
+avant de démarrer le writer qui utilise le journal ; ne pas renuméroter les
+migrations existantes des autres stacks.

@@ -3,13 +3,15 @@
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts",
-    "dev": "tsup src/index.ts --format esm --dts --watch",
-    "test": "vitest run"
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "dev": "tsup src --format esm --dts --watch",
+    "test": "vitest run src"
   },
+  "files": [
+    "dist"
+  ],
   "dependencies": {
-    "zod": "^3.25.76"
+    "zod": "catalog:"
   }
 }

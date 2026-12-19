@@ -7,14 +7,15 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "dev": "tsx watch src/index.ts || true",
-    "test": "vitest run"
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
     "@ban-team/gazetteer": "^3.2.0",
     "@ban/config": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
-    "rascal": "^20.1.1"
+    "rascal": "catalog:"
   }
 }
