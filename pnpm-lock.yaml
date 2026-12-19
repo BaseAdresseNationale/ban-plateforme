@@ -381,6 +381,9 @@ importers:
       '@ban/tools':
         specifier: workspace:*
         version: link:../../packages/tools
+      '@gouvfr/dsfr':
+        specifier: 1.15.4
+        version: 1.15.4
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
@@ -396,6 +399,9 @@ importers:
       nanoid:
         specifier: ^6.0.2
         version: 6.0.2
+      papaparse:
+        specifier: 'catalog:'
+        version: 5.7.2
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -415,6 +421,9 @@ importers:
       '@types/multer':
         specifier: ^2.3.0
         version: 2.3.0
+      '@types/papaparse':
+        specifier: 'catalog:'
+        version: 5.5.3
       swagger-ui-dist:
         specifier: 5.36.0
         version: 5.36.0

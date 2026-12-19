@@ -4,6 +4,7 @@ import rascal from 'rascal'
 import { ChangeReportRepository, pgPool } from '@ban/api'
 import { logger } from '@ban/tools'
 
+import { createReportDemoRouter, demoPrefix } from './demo/router.js'
 import { setRabbitMqBroker } from './rabbitmq.broker.js'
 import { rabbitmqConfig } from './rabbitmq.config.js'
 import { createBalRouter } from './routes/bal/index.js'
@@ -19,6 +20,15 @@ const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '0.0.0.0'
 
 const authenticateReports = createReportAuthenticator(pgPool)
+app.use(
+  demoPrefix,
+  createReportDemoRouter({
+    enabled: process.env.REPORT_DEMO_ENABLED === 'true',
+    authenticate: authenticateReports,
+    sql: pgPool,
+    exportDirectory: process.env.EXPORT_OUTPUT_DIR,
+  }),
+)
 app.use(
   '/api/change-reports',
   createChangeReportRouter({
