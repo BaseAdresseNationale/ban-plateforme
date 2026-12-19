@@ -118,6 +118,11 @@ Le worker s'abonne à `bal.enrich`. Il lit uniquement le stockage dédié et ajo
 `ban_enrich_administrative_context = {districtId,sourceCog,reference,context,contentHash,revision}`.
 Il préserve l'enveloppe, les métadonnées et les positions/lignes, puis publie sur
 `bal.enriched.ban-district-admin`. Les lignes d'une commune partagent une seule lecture de contexte.
+La chaîne BAL standard publie `bal.parsed` et attend trois contributions. Le worker
+administratif reste déclenchable sur la route dédiée `bal.enrich` pour la recette.
+Utiliser un broker isolé et un abonné de test. Un merger configuré pour trois contributions
+refuse le résultat administratif. Activer la livraison standard uniquement avec un merger
+qui attend aussi les contributions administrative et postale.
 Nom/type de commune, département, région, population et provenance sont transmis sans déductions.
 Zéro et absence de valeur restent distincts ; les codes postaux communaux ne remplacent pas le
 calcul postal géographique.

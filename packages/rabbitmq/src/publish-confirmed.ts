@@ -1,6 +1,6 @@
 import type { EventEmitter } from 'node:events'
 
-export interface ConfirmedPublishBroker {
+export interface PublishBroker {
   config: unknown
   publish(
     name: string,
@@ -9,31 +9,42 @@ export interface ConfirmedPublishBroker {
   ): Promise<EventEmitter & { abort(): void }>
 }
 
-/** Une session de publication n'est pas une confirmation du broker. */
-export async function publishConfirmed(
-  broker: ConfirmedPublishBroker,
+/** Compatibilité des consommateurs administratifs et postaux. */
+export type ConfirmedPublishBroker = PublishBroker
+
+export class PublicationFailed extends Error {
+  constructor() {
+    super('Publication was not confirmed and routed')
+    this.name = 'PublicationFailed'
+  }
+}
+
+export const publishConfirmed = async (
+  broker: PublishBroker,
   name: string,
   content: unknown,
   headers: Record<string, unknown> = {},
   timeoutMs = 15_000,
-): Promise<void> {
+): Promise<void> => {
   const config = broker.config as {
     publications?: Record<
       string,
       {
         confirm?: boolean
-        options?: { mandatory?: boolean; persistent?: boolean }
+        options?: {
+          mandatory?: boolean
+          persistent?: boolean
+        }
       }
     >
   }
-  const configItem = config?.publications?.[name]
+  const publication = config?.publications?.[name]
   if (
-    configItem?.confirm !== true ||
-    configItem.options?.mandatory !== true ||
-    configItem.options?.persistent !== true
-  ) {
-    throw new Error('Publication must be persistent, mandatory and confirmed')
-  }
+    publication?.confirm !== true ||
+    publication.options?.mandatory !== true ||
+    publication.options?.persistent !== true
+  )
+    throw new PublicationFailed()
   const session = await broker.publish(name, content, { options: { headers } })
   await new Promise<void>((resolve, reject) => {
     let settled = false
@@ -44,9 +55,8 @@ export async function publishConfirmed(
       session.removeListener('success', success)
       session.removeListener('return', failure)
       session.removeListener('close', failure)
-      // L'écouteur d'erreur reste présent pour les événements tardifs de la session.
-      if (failed) reject(new Error('Publication was not confirmed and routed'))
-      else resolve()
+      // Keep an error handler for events arriving after settlement.
+      failed ? reject(new PublicationFailed()) : resolve()
     }
     const failure = () => finish(true)
     const success = () => queueMicrotask(() => finish(false))
@@ -55,7 +65,7 @@ export async function publishConfirmed(
       try {
         session.abort()
       } catch {
-        /* L'original reste non acquitté. */
+        /* The original remains unacknowledged. */
       }
     }, timeoutMs)
     session.on('success', success)

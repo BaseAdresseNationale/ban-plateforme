@@ -10,5 +10,8 @@ export { exchangesConfig, rabbitExchanges } from './exchanges.js'
 export { publishOptions, queueOptions, subscriptionDefaults } from './policies.js'
 export { type ConfirmedPublishBroker, publishConfirmed } from './publish-confirmed.js'
 export { rabbitQueues } from './queues.js'
-export { routingKeys } from './routing-keys.js'
+
+import { routingKeys as pipelineRoutingKeys } from './routing-keys.js'
+
+export const routingKeys = { ...pipelineRoutingKeys, balEnrich: 'bal.enrich' } as const
 export type { RabbitMqBrokerConfig } from './types.js'
