@@ -1,4 +1,5 @@
 import {
+  type RabbitMqBrokerConfig,
   connectionConfig,
   exchangesConfig,
   publishOptions,
@@ -7,18 +8,18 @@ import {
   rabbitQueues,
   routingKeys,
   subscriptionDefaults,
-  type RabbitMqBrokerConfig,
 } from '@ban/rabbitmq'
 
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('parser')
+const enrichmentQueues = ['beautifier', 'target-key', 'old-district'].map(rabbitQueues.service)
 
 export const subscriptions = {
   balUploaded: 'balUploaded',
 } as const
 
 export const publications = {
-  balParsed: 'balParsed',
+  dispatchEnrichments: 'dispatchEnrichments',
 } as const
 
 export const rabbitmqConfig = {
@@ -28,18 +29,25 @@ export const rabbitmqConfig = {
       exchanges: {
         [exchangeName]: exchangesConfig.pipeline,
       },
-      queues: {
-        [queueName]: {
-          assert: true,
-          options: queueOptions,
-        },
-      },
+      // Mandatory routing requires only one destination. Declare all three before consuming a BAL.
+      queues: Object.fromEntries(
+        [queueName, ...enrichmentQueues].map((name) => [
+          name,
+          { assert: true, options: queueOptions },
+        ]),
+      ),
       bindings: {
         [`${exchangeName}[${routingKeys.balUploaded}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
           bindingKey: routingKeys.balUploaded,
         },
+        ...Object.fromEntries(
+          enrichmentQueues.map((name) => [
+            `${exchangeName}[${routingKeys.balEnrich}] -> ${name}`,
+            { source: exchangeName, destination: name, bindingKey: routingKeys.balEnrich },
+          ]),
+        ),
       },
       subscriptions: {
         [subscriptions.balUploaded]: {
@@ -48,10 +56,11 @@ export const rabbitmqConfig = {
         },
       },
       publications: {
-        [publications.balParsed]: {
+        [publications.dispatchEnrichments]: {
           exchange: exchangeName,
-          routingKey: routingKeys.balParsed,
-          options: publishOptions,
+          routingKey: routingKeys.balEnrich,
+          confirm: true,
+          options: { ...publishOptions, mandatory: true },
         },
       },
     },

@@ -94,7 +94,6 @@ Les queues de service suivent la convention `ban.<service>` :
 | --- | --- |
 | API vers parser | `ban.parser` |
 | Parser | `ban.parser` |
-| Orchestrator | `ban.orchestrator` |
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
@@ -110,7 +109,6 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | Routing key | Signification |
 | --- | --- |
 | `bal.uploaded` | Une BAL a été soumise à la plateforme |
-| `bal.parsed` | La BAL a été parsée en lignes |
 | `bal.enrich` | Les lignes parsées doivent être traitées par les enrichisseurs |
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
@@ -134,12 +132,8 @@ ban-core-api
 bal-parser
   queue : ban.parser
   consomme bal.uploaded
-  publie bal.parsed -> ban.pipeline
-
-orchestrator
-  queue : ban.orchestrator
-  consomme bal.parsed
-  publie bal.enrich -> ban.pipeline
+  publie bal.enrich -> ban.pipeline avec confirmation
+  payload : { id, rows }
 
 beautifier
   queue : ban.beautifier
@@ -166,6 +160,22 @@ ban-core-writer
   queue : ban.writer
   consomme bal.ready
 ```
+
+Le parseur déclare les trois files et leurs liaisons à `bal.enrich` avant de
+consommer les dépôts. Les files peuvent donc recevoir des messages même si
+les enrichisseurs démarrent plus tard. Une confirmation de publication ne
+vérifie pas que les trois liaisons existent encore si elles sont modifiées
+pendant l’exploitation.
+
+### Passage à la distribution directe
+
+Sur une installation qui utilise encore `orchestrator`, suspendre les nouveaux
+dépôts et laisser les anciens parseurs vider `ban.parser`. Arrêter ces parseurs,
+puis laisser le relais terminer. Vérifier dans RabbitMQ que `ban.parser` et
+`ban.orchestrator` n’ont ni message prêt ni message en cours avant d’arrêter le
+relais. Si un message reste en attente, traiter le blocage avant la bascule.
+Démarrer les nouveaux parseurs, vérifier que les trois files sont liées à
+`bal.enrich`, puis rouvrir les dépôts.
 
 ## Flux des exports asynchrones
 

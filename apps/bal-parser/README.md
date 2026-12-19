@@ -1,7 +1,7 @@
 # bal-parser
 
 Ce service consomme les CSV reçus par les entrées BAL de l'API et publie leurs
-lignes normalisées dans `bal.parsed`, sous la forme `{ id, rows }`. La lecture CSV
+lignes normalisées dans `bal.enrich`, sous la forme `{ id, rows }`. La lecture CSV
 et l'adaptation des colonnes sont réalisées ici, avant les enrichissements.
 
 ## Formats acceptés
@@ -46,9 +46,13 @@ dates, certification et parcelles. Les indices `__balRowIndex` commencent à zé
 Il accepte une chaîne CSV ou un flux Node et retire le BOM initial. Les cellules
 multilignes et les séparateurs sont interprétés par Papa Parse.
 
-Une erreur empêche la publication de la BAL parsée. Le consommateur n'acquitte
-qu'après publication ; les erreurs de lecture, de validation ou de publication
-sont transmises au mécanisme de rejet RabbitMQ.
+Une erreur de lecture ou de validation empêche la publication de la BAL parsée.
+Le consommateur acquitte le CSV seulement après confirmation de la publication.
+Si le courtier retourne le message, signale une erreur ou ne confirme pas dans
+les 15 secondes, le parseur redemande la mise en file du CSV après 30 secondes.
+La relivraison relit le CSV avec le même identifiant de dépôt. Tant que la panne
+se poursuit, la mise en file peut se répéter. Une confirmation perdue peut
+entraîner des publications en double.
 
 ## Vérification locale
 
@@ -56,16 +60,57 @@ Depuis la racine du dépôt, avec les versions de Node.js et pnpm indiquées dan
 `.nvmrc` et `package.json` :
 
 ```sh
-pnpm --filter @ban/bal-parser test
 pnpm --filter @ban/rabbitmq --filter @ban/config build
 pnpm --filter @ban/bal-parser build
 pnpm --filter @ban/bal-parser typecheck
+pnpm --filter @ban/bal-parser --filter @ban/rabbitmq test
 ```
 
 Les tests unitaires ne nécessitent ni broker ni base de données. Le démarrage réel
 utilise la configuration RabbitMQ décrite dans le [guide du dépôt](../../RABBITMQ.md).
 Le parser continue à retourner toutes les lignes en mémoire ; cette adaptation du
 format ne constitue pas un traitement de fichiers massifs par lots.
+
+### Intégration RabbitMQ
+
+Depuis la racine d’un worktree sans `.env`, après la compilation ci-dessus et
+avec Docker démarré sur un socket Unix local, charger l’image `rabbitmq:3.13-management` si
+nécessaire. Le test démarre un conteneur dédié sur deux ports loopback libres,
+puis le supprime avec son volume.
+
+```sh
+node --test apps/bal-parser/tests/delivery.rabbitmq.test.mjs
+```
+
+Le test lance le vrai parseur et vérifie l’arrivée du même message persistant
+dans chacune des trois files. Il retire ensuite les trois liaisons, contrôle
+que l’original reste non acquitté, rétablit les liaisons et vérifie que RabbitMQ
+relivre le CSV et que les trois files reçoivent le résultat. Les enrichisseurs
+et les bases ne démarrent pas pour ce contrôle.
+
+### Recette manuelle
+
+Dans l’interface de gestion d’un RabbitMQ jetable, démarrer uniquement le
+parseur avec les paramètres AMQP de cette instance. Sur l’exchange
+`ban.pipeline`, publier avec la clé `bal.uploaded`, le type
+`application/json` et la livraison persistante. Utiliser ce message fictif.
+
+```json
+{"id":"recette-fictive","payload":"voie_nom;numero\nVoie fictive;0"}
+```
+
+Ouvrir chaque file `ban.beautifier`, `ban.target-key` et `ban.old-district`.
+Consommer un message de chacune et vérifier que toutes contiennent le même
+`id`, une ligne à l’index 0 et le numéro `"0"`. La file `ban.parser` doit
+revenir à zéro, messages en cours compris.
+
+Dans l’interface de gestion, retirer les trois liaisons `bal.enrich`, puis
+publier le même message avec l’identifiant `recette-reprise-fictive`. Vérifier
+que le parseur signale un envoi non confirmé et que l’original reste en cours.
+Rétablir les trois liaisons depuis `ban.pipeline` vers les files ci-dessus
+avec la clé `bal.enrich`. Après la relivraison, vérifier le nouvel identifiant
+dans chaque file et l’acquittement de l’original. Arrêter le parseur et
+supprimer uniquement le broker dédié et son volume.
 
 Références : [schéma BAL 1.5](https://github.com/aitf-sig-topo/voies-adresses/blob/master/schemas/v1.5/bal_schema_v1.5.json)
 et [cas d'adresse et de toponyme sans adresse](https://github.com/aitf-sig-topo/voies-adresses/blob/master/schemas/v1.5/README.md).
