@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 
-import { getBalObjectIds, hasCompleteBanIds } from '@ban/shared-lib'
+import { getBalObjectIds, hasCompleteBanIds, isToponymWithoutAddress } from '@ban/shared-lib'
 
 import { InvalidTargetKeyInput } from './errors.js'
 
@@ -38,46 +38,53 @@ export const assignLegacyDeprecatedIds = (
       parts[1] = code
       selected = parts.join('_')
     }
+    // Un code de collision à six caractères peut remplacer un code de voie à quatre.
+    if (selected.length > 512) throw new InvalidTargetKeyInput()
     owners.set(selected, object)
     assigned.set(object, selected)
     return selected
   }
-  return rows.map((row): LegacyDeprecatedRow => {
+  const unkeyed: [string, LegacyDeprecatedRow][] = []
+  const result = rows.map((row): LegacyDeprecatedRow => {
     const ids = getBalObjectIds(row, isWithIds)
     const interop = row.ban_enrich_retained_cle_interop
     if (
-      (interop === undefined && String(row.numero ?? '').trim()) ||
+      (interop === undefined && String(row.numero ?? '').trim() && !isToponymWithoutAddress(row)) ||
       (interop !== undefined && (typeof interop !== 'string' || interop.split('_').length < 3))
     ) {
       throw new InvalidTargetKeyInput()
     }
-    const source = { ...row }
+    const source: LegacyDeprecatedRow = { ...row }
     delete source.ban_enrich_legacy_deprecated_id_district
     delete source.ban_enrich_legacy_deprecated_id_toponym
     delete source.ban_enrich_legacy_deprecated_id_address
-    return {
-      ...source,
-      ...(ids.idDistrict
-        ? {
-            ban_enrich_legacy_deprecated_id_district: select(
-              'district',
-              ids.idDistrict,
-              String(row.commune_insee).toLowerCase(),
-            ),
-          }
-        : {}),
-      ...(ids.idCommonToponym && typeof interop === 'string'
-        ? {
-            ban_enrich_legacy_deprecated_id_toponym: select(
-              'toponym',
-              ids.idCommonToponym,
-              interop.split('_').slice(0, 2).join('_'),
-            ),
-          }
-        : {}),
-      ...(ids.idAddress && typeof interop === 'string'
-        ? { ban_enrich_legacy_deprecated_id_address: select('address', ids.idAddress, interop) }
-        : {}),
+    if (ids.idDistrict) {
+      source.ban_enrich_legacy_deprecated_id_district = select(
+        'district',
+        ids.idDistrict,
+        String(row.commune_insee).toLowerCase(),
+      )
     }
+    if (typeof interop === 'string') {
+      if (ids.idCommonToponym) {
+        source.ban_enrich_legacy_deprecated_id_toponym = select(
+          'toponym',
+          ids.idCommonToponym,
+          interop.split('_').slice(0, 2).join('_'),
+        )
+      }
+      if (ids.idAddress) {
+        source.ban_enrich_legacy_deprecated_id_address = select('address', ids.idAddress, interop)
+      }
+    } else if (ids.idCommonToponym) {
+      unkeyed.push([ids.idCommonToponym, source])
+    }
+    return source
   })
+  // Le writer peut retenir une ligne sans clé, avant ou après une adresse du même toponyme.
+  for (const [id, row] of unkeyed) {
+    const alias = assigned.get(`toponym:${id}`)
+    if (alias) row.ban_enrich_legacy_deprecated_id_toponym = alias
+  }
+  return result
 }

@@ -205,6 +205,33 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     ).toBe('2')
   })
 
+  it.each([
+    { kind: 'targeting', cog: '96007', row: { numero: `${'0'.repeat(1100)}12` } },
+    { kind: 'interop', cog: '96008', row: { suffixe: 'İ'.repeat(247) } },
+  ])(
+    'rolls back registry writes when the computed $kind key is too long',
+    async ({ kind, cog, row }) => {
+      const uuid = '00000000-0000-4000-8000-000000000007'
+      await initialize(cog)
+      const value = input(`oversized-${kind}-key-job`, cog, 'Rue fictive', {
+        ...row,
+        id_ban_toponyme: uuid,
+      })
+      await expect(
+        createRegistry(pool).resolve(value, (codes) => enrichMessage(value, codes)),
+      ).rejects.toThrow('Invalid or inconsistent target-key input')
+      const result = await pool.query(
+        `SELECT
+        (SELECT count(*)::int FROM target_key.code WHERE cog=$1) AS codes,
+        (SELECT count(*)::int FROM target_key.alias WHERE cog=$1) AS aliases,
+        (SELECT count(*)::int FROM target_key.binding WHERE cog=$1) AS bindings,
+        (SELECT count(*)::int FROM target_key.request WHERE id=$2) AS requests`,
+        [cog, value.id],
+      )
+      expect(result.rows[0]).toEqual({ codes: 0, aliases: 0, bindings: 0, requests: 0 })
+    },
+  )
+
   it('rolls back rejected messages and refuses conflicting replay', async () => {
     const bad = input('rollback-job', '96001', 'Nom à annuler')
     await expect(

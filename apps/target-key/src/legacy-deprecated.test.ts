@@ -131,6 +131,38 @@ describe('BAL-local deprecated legacy lookup identifiers', () => {
       result[0].ban_enrich_legacy_deprecated_id_address,
     )
   })
+  it('shares the toponym alias with unkeyed rows in either order without inventing addresses', () => {
+    const empty = { numero: '', cle_interop: '', id_ban_adresse: '' }
+    const rows = [
+      row(empty),
+      row({ __balRowIndex: 1 }),
+      row({ __balRowIndex: 2, numero: 99999, cle_interop: '96001_b002_99999' }),
+      row({ ...empty, __balRowIndex: 3, id_ban_toponyme: ids[3] }),
+    ]
+    const result = enrichMessage(prepareMessage({ id: 'legacy-toponym', rows }), {}).rows
+    for (const item of result.slice(0, 3)) {
+      expect(item.ban_enrich_legacy_deprecated_id_toponym).toBe('96001_a001')
+    }
+    expect(result[3]).not.toHaveProperty('ban_enrich_legacy_deprecated_id_toponym')
+    for (const index of [0, 2, 3]) {
+      expect(result[index]).not.toHaveProperty('ban_enrich_legacy_deprecated_id_address')
+      expect(result[index]).not.toHaveProperty('ban_enrich_retained_cle_interop')
+    }
+  })
+  it('rejects a collision that would exceed the 512-character persistence limit', () => {
+    const prepare = (length: number) => {
+      const cle_interop = '96001_a001_00012_'.padEnd(length, 'a')
+      const rows = [
+        row({ cle_interop }),
+        row({ cle_interop, __balRowIndex: 1, id_ban_adresse: ids[3] }),
+      ]
+      return prepareMessage({ id: 'legacy-limit', rows })
+    }
+    expect(
+      enrichMessage(prepare(510), {}).rows[1].ban_enrich_legacy_deprecated_id_address,
+    ).toHaveLength(512)
+    expect(() => enrichMessage(prepare(511), {})).toThrow(InvalidTargetKeyInput)
+  })
   it('bounds exhausted collisions and rejects malformed collision generators', () => {
     const source = [row(), row({ id_ban_adresse: ids[3] }), row({ id_ban_adresse: ids[4] })]
     const generate = vi.fn(() => 'abc123')

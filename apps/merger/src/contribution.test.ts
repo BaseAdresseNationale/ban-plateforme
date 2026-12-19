@@ -60,12 +60,19 @@ describe('enrichment contributions', () => {
       ...base,
       ban_enrich_beautified_suffixe: 'ancienne-valeur',
       ban_enrich_old_district_code: 'ancienne-valeur',
+      ban_enrich_legacy_deprecated_id_address: 'ancienne-valeur',
     }
     const beauty = parseContribution(
       message([{ ...baseWithLegacyKeys, ban_enrich_beautified_suffixe: 'bis' }]),
     )
     const target = parseContribution(
-      message([{ ...baseWithLegacyKeys, ban_enrich_ban_target_keys_address: ['fiction'] }]),
+      message([
+        {
+          ...baseWithLegacyKeys,
+          ban_enrich_ban_target_keys_address: ['fiction'],
+          ban_enrich_legacy_deprecated_id_address: '96001_a001_00002',
+        },
+      ]),
     )
     const old = parseContribution(message([{ ...base, ban_enrich_old_district_code: '' }]))
     const postal = parseContribution(message([{ ...base, ban_enrich_postal: { code: '00000' } }]))
@@ -80,6 +87,7 @@ describe('enrichment contributions', () => {
           ...base,
           ban_enrich_beautified_suffixe: 'bis',
           ban_enrich_ban_target_keys_address: ['fiction'],
+          ban_enrich_legacy_deprecated_id_address: '96001_a001_00002',
           ban_enrich_old_district_code: '',
           ban_enrich_postal: { code: '00000' },
           ban_enrich_administrative_context: { revision: 1 },

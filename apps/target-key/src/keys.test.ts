@@ -96,6 +96,71 @@ describe('target-key message and interop selection', () => {
     ])
   })
 
+  it.each([99_999, '99999', '099999'])('keeps %s strictly toponymic', (numero) => {
+    const input = prepared({
+      numero,
+      id_ban_adresse: 'identifiant-ignored',
+      cle_interop: '96001_a001_99999',
+    })
+    expect(input.roads).toEqual([])
+    const [result] = enrichMessage(input, {}).rows
+    expect(result).toMatchObject({
+      numero,
+      id_ban_adresse: 'identifiant-ignored',
+      cle_interop: '96001_a001_99999',
+      ban_enrich_ban_target_keys_toponym: ['96001~RUE-FICTIVE'],
+    })
+    expect(result).not.toHaveProperty('ban_enrich_ban_target_keys_address')
+    expect(result).not.toHaveProperty('ban_enrich_retained_cle_interop')
+    expect(result).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+  })
+
+  it('does not use a sentinel row when checking the selection of an address UUID', () => {
+    const input = prepareMessage({
+      id: 'synthetic-job',
+      rows: [
+        row({ id_ban_adresse: uuid, cle_interop: '96001_a001_00012' }),
+        row({ __balRowIndex: 1, id_ban_adresse: uuid, numero: '99999' }),
+      ],
+    })
+    expect(input.roads).toEqual([])
+    expect(enrichMessage(input, {}).rows[0].ban_enrich_retained_cle_interop).toBe(
+      '96001_a001_00012',
+    )
+  })
+
+  it('validates the normalized label before it is sent to the registry', () => {
+    expect(prepared({ voie_nom: 'İ'.repeat(256) }).roads[0].label).toHaveLength(512)
+    expect(() => prepared({ voie_nom: 'İ'.repeat(257) })).toThrow(InvalidTargetKeyInput)
+    expect(prepared({ voie_nom: 'İ'.repeat(257), cle_interop: '96001_a001_00012' }).roads).toEqual(
+      [],
+    )
+  })
+
+  it('checks the final targeting key at the writer limit without changing leading zeroes', () => {
+    const prefix = '96001~RUE-FICTIVE~'
+    const numero = `${'0'.repeat(1024 - prefix.length - 2)}12`
+    expect(enriched({ numero }).ban_enrich_ban_target_keys_address).toEqual([prefix + numero])
+    expect(() => enriched({ numero: `0${numero}` })).toThrow(InvalidTargetKeyInput)
+    expect(() => enriched({ numero: '100000' })).toThrow(InvalidTargetKeyInput)
+  })
+
+  it('limits the computed interop key after Unicode lowercase expansion', () => {
+    const suffixAtLimit = `${'İ'.repeat(246)}a`
+    const atLimit = enriched({ suffixe: suffixAtLimit })
+    expect(atLimit.ban_enrich_deprecated_cle_interop).toHaveLength(512)
+    expect(atLimit.ban_enrich_retained_cle_interop).toBe(atLimit.ban_enrich_deprecated_cle_interop)
+    expect(atLimit.suffixe).toBe(suffixAtLimit)
+
+    const oversizedSuffix = 'İ'.repeat(247)
+    expect(() => enriched({ suffixe: oversizedSuffix })).toThrow(InvalidTargetKeyInput)
+
+    const suppliedKey = '96001_a001_00012'
+    const supplied = enriched({ suffixe: oversizedSuffix, cle_interop: suppliedKey })
+    expect(supplied.ban_enrich_retained_cle_interop).toBe(suppliedKey)
+    expect(supplied).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+  })
+
   it('pads zero and preserves the source row without conflating historical export IDs', () => {
     const result = enriched({ numero: '0' })
     expect(result.ban_enrich_deprecated_cle_interop).toBe('96001_abc123_00000')

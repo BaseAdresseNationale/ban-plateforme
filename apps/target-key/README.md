@@ -8,11 +8,15 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 
 - `cle_interop` reste la source brute. Une clé BAL prise en charge, conforme et non `x…`
   est redistribuée exactement dans `ban_enrich_retained_cle_interop`.
-- Si la ligne porte un numéro sans clé permanente valide, le service calcule `ban_enrich_deprecated_cle_interop` avec le code conservé ou
-  un pseudo-code BAN historique de six caractères. La sélection utilise ce calcul.
+- Si la ligne décrit une adresse numérotée sans clé permanente valide, le service calcule
+  `ban_enrich_deprecated_cle_interop` avec le code conservé ou un pseudo-code BAN
+  historique de six caractères. La sélection utilise ce calcul.
 - Une ligne sans numéro conserve ses clés de ciblage et, si elle existe, sa clé BAL
   permanente. Sans cette clé, le service laisse l'interopérabilité vide et passe sans
   allocation.
+- Le numéro `99999` désigne un toponyme. Le champ source d'identifiant d'adresse
+  est conservé tel quel, sans être validé ni utilisé pour un enrichissement
+  d'adresse. Les clés de ciblage du toponyme et de la commune sont conservées.
 - Une clé fournie prioritaire n'exige ni allocation ni commune initialisée. Elle
   n'enseigne pas le registre. Les clés d'interop restent non uniques et ne remplacent aucun UUID.
 - Résolution : UUID dans la commune, puis libellé non ambigu, puis allocation.
@@ -20,16 +24,23 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
 
 Entrée `{id, rows}` : id opaque de 1–128 caractères (format émis par l'API accepté),
-1–100000 lignes, JSON total ≤20 Mo, profondeur ≤12. Numéro facultatif, entier de 0 à
-2147483647 ;
-index de ligne distinct, UUID facultatifs contrôlés, voie ≤512 caractères, suffixe ≤255,
-clé fournie ≤512. Les objets décodés ont les mêmes limites que les chaînes JSON.
+1–100000 lignes, JSON total ≤20 Mo et profondeur ≤12. Le numéro est facultatif.
+Les numéros ordinaires vont de 0 à 99998, avec `99999` réservé au toponyme.
+L’index de ligne est distinct. La voie source est limitée à 512 caractères et,
+lorsqu'une allocation est nécessaire, le libellé normalisé doit respecter les
+512 points de code du registre. Le suffixe est limité à 255 caractères.
+Les clés d'interopérabilité fournies et calculées respectent la limite de 512
+unités de chaîne du writer, contrôlée après mise en minuscules pour le calcul.
+Les clés de ciblage finales sont limitées à 1024 unités de chaîne. Un dépassement refuse le dépôt sans allocation durable.
+Les objets décodés ont les mêmes limites que les chaînes JSON.
 
 Le writer conserve source/calcul dans `meta.interop`, sélection dans
 `meta.interopSelection` et ciblage dans `meta.ban.targetKeys`. Sélection et ciblage sont
 absents du FULL/DIFF public. Les identifiants legacy dépréciés suivent le contrat ci-dessous.
 Les `DEPRECATED_cleInterop*` des parents, copiés depuis la dernière adresse du lot,
-sont supprimés. Aucun document historique existant n'est réécrit par ce traitement.
+sont omis pour le flux enrichi. La projection Mongo d’une BAL sans UUID déjà prise
+en charge continue de lire les champs de compatibilité lorsque l’enrichissement est absent.
+Aucun document historique existant n'est réécrit par ce traitement.
 
 ## Identifiants legacy dépréciés
 
@@ -40,7 +51,8 @@ et `ban_enrich_legacy_deprecated_id_address`. Chaque objet reçoit ensuite son p
 remplacent ni les UUID BAN, ni les clés de ciblage, ni la clé d'interop redistribuée.
 
 La sélection est locale à la BAL : clé d'interop retenue pour l'adresse lorsqu'elle
-est libre ; préfixe commune/voie pour le toponyme ; code commune pour la commune.
+est libre, préfixe commune/voie pour le toponyme et code commune pour la commune.
+Une ligne sans numéro et sans clé permanente ne reçoit que l’identifiant de commune.
 Une collision entre objets distincts change seulement le code voie de l'identifiant
 legacy. Les lignes/positions du même objet partagent son identifiant ; la clé source
 et la clé retenue restent intactes. Le code de collision reprend le fallback HMAC
@@ -77,7 +89,8 @@ Procédure et écarts historiques : [legacy-deprecated.md](docs/legacy-deprecate
 
 ## Démarrage
 
-Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
+Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir
+explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
 `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et éventuellement `RABBITMQ_VHOST` (défaut `/`).
 Aucun `.env` chargé par ce service. Construire Prisma et RabbitMQ avant le service :
 
