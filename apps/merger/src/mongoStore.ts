@@ -289,11 +289,11 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
         const received = completeContributions(claim)
         let contributions: Record<Enricher, Contribution>
         try {
-          contributions = {
-            beautifier: await readContribution(id, received.beautifier),
-            'target-key': await readContribution(id, received['target-key']),
-            'old-district': await readContribution(id, received['old-district']),
+          const entries: [Enricher, Contribution][] = []
+          for (const enricher of expectedEnrichers) {
+            entries.push([enricher, await readContribution(id, received[enricher])])
           }
+          contributions = Object.fromEntries(entries) as Record<Enricher, Contribution>
         } catch {
           throw new Error('Stored enrichment contributions are unavailable')
         }

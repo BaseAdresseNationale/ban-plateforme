@@ -83,7 +83,12 @@ export async function enrichAdministrativeContext(
     let context = cached?.context
     if (!cached) {
       const state = await repository.read(id)
-      if (state?.active && state.cog === cog && state.stored?.sourceCog === cog && state.stored.revision) {
+      if (
+        state?.active &&
+        state.cog === cog &&
+        state.stored?.sourceCog === cog &&
+        state.stored.revision
+      ) {
         context = parseAdministrativeContextUpdate({ districtId: id, ...state.stored })
       }
       contexts.set(id, { cog, context })
