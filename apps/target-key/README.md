@@ -8,8 +8,12 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 
 - `cle_interop` reste la source brute. Une clé BAL prise en charge, conforme et non `x…`
   est redistribuée exactement dans `ban_enrich_retained_cle_interop`.
-- Sinon, le service calcule `ban_enrich_deprecated_cle_interop` avec le code conservé ou
-  un pseudo-code BAN historique de six caractères. La sélection utilise ce calcul.
+- Si la ligne porte un numéro sans clé permanente valide, le service calcule
+  `ban_enrich_deprecated_cle_interop` avec le code conservé ou un pseudo-code BAN
+  historique de six caractères. La sélection utilise ce calcul.
+- Une ligne sans numéro conserve ses clés de ciblage et, si elle existe, sa clé BAL
+  permanente. Sans cette clé, le service laisse l'interopérabilité vide et passe sans
+  allocation.
 - Une clé fournie prioritaire n'exige ni allocation ni commune initialisée. Elle
   n'enseigne pas le registre. Les clés restent non uniques et ne remplacent aucun UUID.
 - Résolution : UUID dans la commune, puis libellé non ambigu, puis allocation.
@@ -17,19 +21,23 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
 
 Entrée `{id, rows}` : id opaque de 1–128 caractères (format émis par l'API accepté),
-1–100000 lignes, JSON total ≤20 Mo, profondeur ≤12. Numéro entier de 0 à 2147483647 ;
-index de ligne distinct, UUID facultatifs contrôlés, voie ≤512 caractères, suffixe ≤255,
-clé fournie ≤512. Les objets décodés ont les mêmes limites que les chaînes JSON.
+1–100000 lignes, JSON total ≤20 Mo et profondeur ≤12. Le numéro est facultatif.
+Lorsque présent, il va de 0 à 2147483647. L’index de ligne est distinct, les UUID
+facultatifs sont contrôlés, la voie est limitée à 512 caractères, le suffixe à 255
+et la clé fournie à 512. Les objets décodés ont les mêmes limites que les chaînes JSON.
 
 Le writer conserve source/calcul dans `meta.interop`, sélection dans
 `meta.interopSelection` et ciblage dans `meta.ban.targetKeys`. Sélection et ciblage sont
 absents du FULL/DIFF public. Aucun identifiant CSV/lookup historique n'est inventé.
 Les `DEPRECATED_cleInterop*` des parents, copiés depuis la dernière adresse du lot,
-sont supprimés. Les `DEPRECATED_id` existants restent inchangés.
+sont omis pour le flux enrichi. La projection Mongo d’une BAL sans UUID déjà prise
+en charge continue de lire les champs de compatibilité lorsque l’enrichissement est absent.
+Les `DEPRECATED_id` existants restent inchangés.
 
 ## Démarrage
 
-Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
+Utiliser les versions de Node.js et pnpm indiquées dans le manifeste racine. Fournir
+explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
 `RABBITMQ_USER`, `RABBITMQ_PASSWORD` et éventuellement `RABBITMQ_VHOST` (défaut `/`).
 Aucun `.env` chargé par ce service. Construire Prisma et RabbitMQ avant le service :
 
@@ -52,10 +60,10 @@ Confirmation persistante/routable avant ACK. Trois reprises via `ban.target-key.
 `ban.target-key.dead-letter`. Validation/ambiguïté : quarantaine directe. Si sa publication
 échoue, original remis en file. Les arguments de la queue d'entrée sont préservés.
 
-**Activation production bloquée** avant coordination du merger : il publie actuellement
-des partiels après 5 s, avant ces reprises. Ni exactement une fois, ni succès du writer ou
-de la BAL ne sont garantis. Le rejeu conserve les allocations ; même id avec un autre
-contenu est refusé. Pas de purge automatique du registre/journal.
+Le merger attend l’enrichissement réussi avant de préparer l’écriture. Une BAL en
+quarantaine nécessite d’abord la correction du problème, puis un rejeu explicite.
+Le rejeu conserve les allocations ; même id avec un autre contenu est refusé.
+Le registre et le journal sont conservés sans purge automatique.
 
 Choix du 20 novembre 2026 : génération directe sans recherche FANTOIR ; priorité à la clé
 BAL permanente. Source du pseudo-code : `ban-plateforme`, référence

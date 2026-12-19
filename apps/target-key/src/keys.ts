@@ -23,12 +23,12 @@ export interface PreparedMessage {
   rows: Record<string, unknown>[]
   roads: Road[]
   rowKeys: string[]
-  numbers: number[]
+  numbers: (number | undefined)[]
 }
 
 export interface EnrichedRow extends Record<string, unknown> {
   ban_enrich_deprecated_cle_interop?: string
-  ban_enrich_retained_cle_interop: string
+  ban_enrich_retained_cle_interop?: string
   ban_enrich_ban_target_keys_address: string[]
   ban_enrich_ban_target_keys_toponym: string[]
   ban_enrich_ban_target_keys_district: string[]
@@ -92,7 +92,7 @@ const hashInput = (value: unknown): string => {
 }
 
 /** Syntactic BAL validation; no national COG/reference lookup. */
-export const eligibleProvidedKey = (value: unknown, number: number): value is string => {
+export const eligibleProvidedKey = (value: unknown, number?: number): value is string => {
   if (
     typeof value !== 'string' ||
     value.length > 512 ||
@@ -108,7 +108,7 @@ export const eligibleProvidedKey = (value: unknown, number: number): value is st
     parts[0].length !== 5 ||
     !cog.test(parts[0]) ||
     !/^\d{5}$/.test(parts[2]) ||
-    Number(parts[2]) !== number
+    (number !== undefined && Number(parts[2]) !== number)
   )
     return false
   if (
@@ -152,7 +152,7 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
   const inputHash = hashInput(input)
   const roads = new Map<string, Road>()
   const rowKeys: string[] = []
-  const numbers: number[] = []
+  const numbers: (number | undefined)[] = []
   const indices = new Set<number>()
   const labelsByUUID = new Map<string, string>()
   for (const row of input.rows) {
@@ -182,12 +182,17 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
         throw new InvalidTargetKeyInput()
       }
     }
+    const hasNumber =
+      row.numero !== undefined &&
+      row.numero !== null &&
+      (typeof row.numero !== 'string' || row.numero.trim() !== '')
     if (
-      (typeof row.numero !== 'number' && typeof row.numero !== 'string') ||
-      /\s/u.test(String(row.numero)) ||
-      !/^\d+$/.test(String(row.numero)) ||
-      !Number.isSafeInteger(Number(row.numero)) ||
-      Number(row.numero) > 2_147_483_647 ||
+      (hasNumber &&
+        ((typeof row.numero !== 'number' && typeof row.numero !== 'string') ||
+          /\s/u.test(String(row.numero)) ||
+          !/^\d+$/.test(String(row.numero)) ||
+          !Number.isSafeInteger(Number(row.numero)) ||
+          Number(row.numero) > 2_147_483_647)) ||
       (row.suffixe !== undefined &&
         (typeof row.suffixe !== 'string' ||
           row.suffixe.length > 255 ||
@@ -205,7 +210,8 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
         ? row.id_ban_toponyme.toLowerCase()
         : undefined
     const key = JSON.stringify([scope, toponymID ?? null, label])
-    const needsCode = !eligibleProvidedKey(row.cle_interop, Number(row.numero))
+    const number = hasNumber ? Number(row.numero) : undefined
+    const needsCode = number !== undefined && !eligibleProvidedKey(row.cle_interop, number)
     if (toponymID && needsCode) {
       const bindingKey = JSON.stringify([scope, toponymID])
       if (labelsByUUID.has(bindingKey) && labelsByUUID.get(bindingKey) !== label) {
@@ -217,7 +223,7 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
       roads.set(key, { key, cog: scope, label, ...(toponymID ? { toponymID } : {}) })
     }
     rowKeys.push(key)
-    numbers.push(Number(row.numero))
+    numbers.push(number)
   }
   return {
     id: input.id,
@@ -231,26 +237,31 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
 }
 
 export const enrichMessage = (input: PreparedMessage, codes: Record<string, string>) => {
-  const selectedByAddress = new Map<string, string>()
+  const selectedByAddress = new Map<string, string | undefined>()
   const rows = input.rows.map((row, index): EnrichedRow => {
     const code = codes[input.rowKeys[index]]
-    const provided = eligibleProvidedKey(row.cle_interop, input.numbers[index])
-    if (!provided && (typeof code !== 'string' || !/^[a-zA-Z0-9]{1,32}$/.test(code))) {
+    const number = input.numbers[index]
+    const provided = eligibleProvidedKey(row.cle_interop, number)
+    if (
+      number !== undefined &&
+      !provided &&
+      (typeof code !== 'string' || !/^[a-zA-Z0-9]{1,32}$/.test(code))
+    ) {
       throw new InvalidTargetKeyInput()
     }
     const suffix = row.suffixe ? `.${afnor(String(row.suffixe))}` : ''
     const district = row.commune_insee || 'DISTRICT'
     const toponym = afnor(String(row.voie_nom || '')) || 'TOPONYM'
     const address =
-      !row.numero && row.lieudit_complement_nom
+      number === undefined && row.lieudit_complement_nom
         ? afnor(String(row.lieudit_complement_nom))
-        : `${row.numero || 'ADDRESS'}${suffix}`
-    const number = String(input.numbers[index]).padStart(5, '0')
+        : `${number === undefined ? 'ADDRESS' : row.numero}${suffix}`
     const interopSuffix = row.suffixe ? `_${row.suffixe}` : ''
-    const computed = provided
-      ? undefined
-      : `${String(row.commune_insee).toUpperCase()}_${code}_${number}${interopSuffix}`.toLowerCase()
-    const selected = computed ?? String(row.cle_interop)
+    const computed =
+      provided || number === undefined
+        ? undefined
+        : `${String(row.commune_insee).toUpperCase()}_${code}_${String(number).padStart(5, '0')}${interopSuffix}`.toLowerCase()
+    const selected = computed ?? (provided ? String(row.cle_interop) : undefined)
     if (row.id_ban_adresse) {
       const identity = String(row.id_ban_adresse).toLowerCase()
       if (selectedByAddress.has(identity) && selectedByAddress.get(identity) !== selected) {
@@ -260,10 +271,11 @@ export const enrichMessage = (input: PreparedMessage, codes: Record<string, stri
     }
     const source = { ...row }
     delete source.ban_enrich_deprecated_cle_interop
+    delete source.ban_enrich_retained_cle_interop
     return {
       ...source,
       ...(computed === undefined ? {} : { ban_enrich_deprecated_cle_interop: computed }),
-      ban_enrich_retained_cle_interop: selected,
+      ...(selected === undefined ? {} : { ban_enrich_retained_cle_interop: selected }),
       ban_enrich_ban_target_keys_address: [`${district}~${toponym}~${address}`],
       ban_enrich_ban_target_keys_toponym: [`${district}~${toponym}`],
       ban_enrich_ban_target_keys_district: [`${district}`],
