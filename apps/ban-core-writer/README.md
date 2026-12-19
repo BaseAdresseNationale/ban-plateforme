@@ -7,8 +7,8 @@ de traiter uniquement les signalements, sans connexion MongoDB obligatoire.
 
 ## Préparer le service
 
-Utiliser Node.js 24 et pnpm 10.12.4. La migration additive `0015_change_reports` est requise,
-après les migrations précédentes de la branche. Vérifier la destination PostgreSQL avant
+Utiliser Node.js 26 et pnpm 12.29.0. La migration additive `0015_change_reports` est requise,
+dans l’ordre du registre Prisma. Vérifier la destination PostgreSQL avant
 toute migration selon la procédure du package Prisma ; aucun bootstrap ou reset implicite.
 L'API HTTP et le provisionnement des tokens nécessitent un raccordement distinct du worker.
 
