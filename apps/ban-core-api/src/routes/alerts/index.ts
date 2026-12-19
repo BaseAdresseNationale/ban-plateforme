@@ -4,6 +4,7 @@ import type { ErrorRequestHandler } from 'express'
 import express from 'express'
 
 import { type ReportAccount, authenticateAccount } from './accounts.js'
+import { mountStatusRoutes } from './statuts.js'
 
 export interface AlertProxyOptions {
   baseUrl: string
@@ -49,14 +50,19 @@ export function createAlertProxy(options: AlertProxyOptions) {
     message,
     response: {},
   })
-  const internalRequest = async (path: string, init: RequestInit, maximum: number) => {
+  const internalRequest = async (
+    path: string,
+    init: RequestInit,
+    maximum: number,
+    timeoutMs = 5_000,
+  ) => {
     const headers = new Headers(init.headers)
     headers.set('authorization', `Token ${options.internalToken}`)
     const result = await transport(new URL(path, base), {
       ...init,
       headers,
       redirect: 'error',
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     const chunks: Uint8Array[] = []
     let total = 0
@@ -83,7 +89,7 @@ export function createAlertProxy(options: AlertProxyOptions) {
       !Number.isFinite(Date.parse(body.date))
     )
       throw new Error('Invalid report response')
-    return { status: result.status, body }
+    return { status: result.status, body: { ...body, date: body.date, response: body.response } }
   }
 
   router.post(
@@ -294,6 +300,7 @@ export function createAlertProxy(options: AlertProxyOptions) {
       },
     )
   }
+  mountStatusRoutes(router, internalRequest, now)
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status =
       error && typeof error === 'object' && 'status' in error && error.status === 413 ? 413 : 400
