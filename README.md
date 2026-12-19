@@ -592,10 +592,10 @@ charge pas de `.env` lorsqu’il est lancé seul. L’initialisation des commune
 registre est une préparation distincte ; elle n’est jamais déduite automatiquement
 d’un fichier BAL. Une clé fournie prioritaire ne nécessite pas d’allocation.
 
-Les erreurs techniques disposent de trois reprises différées de 30 secondes ;
-les ambiguïtés et entrées invalides sont mises en quarantaine. **L’activation
-en production reste conditionnée à la coordination avec le merger**, qui peut
-publier un résultat partiel après 5 secondes, avant la fin de ces reprises.
+Les erreurs techniques disposent de trois reprises différées de 30 secondes.
+Les ambiguïtés et entrées invalides sont mises en quarantaine. Le merger attend une
+contribution positive de chacun des enrichisseurs avant de préparer l'écriture.
+Un message en quarantaine exige donc un traitement explicite avant un éventuel rejeu.
 
 Voir le [guide de target-key](apps/target-key/README.md) pour les prérequis,
 les limites de résolution et la conservation des codes ; la
