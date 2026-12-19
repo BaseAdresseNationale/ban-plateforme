@@ -40,7 +40,10 @@ test('preparation migrations sort before the first consumers without renaming hi
       names.indexOf('0006_normalize_export_filter_arguments'),
   )
   assert.ok(names.includes('0012_allow_numberless_addresses'))
-  assert.equal(names.indexOf('0012_postal_reference'), names.indexOf('0012_allow_numberless_addresses') + 1)
+  assert.equal(
+    names.indexOf('0012_postal_reference'),
+    names.indexOf('0012_allow_numberless_addresses') + 1,
+  )
   assert.equal(names.at(-1), '0020_writer_deposits')
 })
 
