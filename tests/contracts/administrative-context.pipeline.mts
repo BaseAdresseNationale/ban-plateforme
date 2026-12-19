@@ -356,5 +356,23 @@ test('livraison administrative réelle sur ressources jetables', {
   const documents = getBanObjectsFromBalRows(enriched.rows, 'fra')
   assert.equal(documents.districts[districtId].administrativeContext.context.population, 42)
   assert.equal(documents.districts[districtId].administrativeContext.revision, 3)
+
+  const fallbackRow = {
+    ...administrativeBal.rows[0],
+    id_ban_commune: '',
+    commune_nom: 'COMMUNE FICTIVE',
+    voie_nom: 'VOIE FICTIVE',
+    numero: '1',
+  }
+  enriched = undefined
+  await publishConfirmed(merger, 'input', {
+    id: 'synthetic-administrative-fallback',
+    rows: [{ ...fallbackRow, ban_enrich_administrative_context: administrativeUpdate }],
+  })
+  await waitUntil('administrative fallback', async () => Boolean(enriched))
+  assert.deepEqual(enriched, {
+    id: 'synthetic-administrative-fallback',
+    rows: [fallbackRow],
+  })
   assert.equal((await pool.query('SELECT 1 FROM district_admin.outbox')).rowCount, 0)
 })
