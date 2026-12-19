@@ -6,17 +6,23 @@ import rascal from 'rascal'
 
 import { pgPool } from '@ban/api'
 import { env } from '@ban/config'
+import { publishConfirmed, rabbitQueues } from '@ban/rabbitmq'
 import { logger } from '@ban/tools'
 
+import { createAdministrativeProjectionConsumer } from './administrative-context.js'
 import { createWriterConsumer } from './consumer.js'
+import { acceptedLookupMessage } from './lookup/accepted.js'
+import { startLookupWriter } from './lookup/worker.js'
 import { createMongoPublication } from './mongoPublication.js'
 import { persistBal } from './persistBal.js'
+import { publications } from './publications.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
 const mongoUrl =
-  env.MONGO.username && env.MONGO.password
+  process.env.MONGO_URI ||
+  (env.MONGO.username && env.MONGO.password
     ? `mongodb+srv://${env.MONGO.username}:${env.MONGO.password}@${env.MONGO.host}?replicaSet=replicaset&tls=true&authSource=admin&readPreference=primary`
-    : `mongodb://${env.MONGO.host}:${env.MONGO.port}`
+    : `mongodb://${env.MONGO.host}:${env.MONGO.port}`)
 const mongoDbName = env.MONGO.db
 
 export async function startWriter() {
@@ -28,6 +34,38 @@ export async function startWriter() {
   await publication.initialize()
 
   const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+  const lookupEnabled = process.env.LOOKUP_ENABLED === '1'
+  const stopLookup = lookupEnabled
+    ? await startLookupWriter({
+        db: mongoDb,
+        env: { ...process.env, RABBITMQ_VHOST: '/' },
+        administrativeQueue: rabbitQueues.service('writer-administrative-context'),
+      })
+    : undefined
+  if (!lookupEnabled) {
+    const administrativeCollection = mongoDb.collection<{ _id: string }>('administrativeContexts')
+    const administrativeConsumer = createAdministrativeProjectionConsumer(
+      {
+        updateOne: (filter, update, options) =>
+          administrativeCollection.updateOne(filter, update, options),
+        findOne: (filter) => administrativeCollection.findOne(filter),
+      },
+      broker,
+    )
+    const administrativeSubscription = await broker.subscribe(
+      subscriptions.administrativeContextUpdated,
+    )
+    administrativeSubscription.on('error', () =>
+      logger.error('[writer] administrative subscription unavailable'),
+    )
+    administrativeSubscription.on('message', (message, content, ack) => {
+      void administrativeConsumer(
+        content,
+        message.properties.headers?.['administrative-projection-attempts'],
+        ack,
+      ).catch(() => logger.error('[writer] administrative acknowledgement failed'))
+    })
+  }
   const subscription = await broker.subscribe(subscriptions.balReady)
 
   const consume = createWriterConsumer(
@@ -37,7 +75,13 @@ export async function startWriter() {
       await persistBal(
         pgPool,
         message,
-        (objects, withIds) => publication.publish(progress.deposit, objects, withIds),
+        async (objects, withIds) => {
+          await publication.publish(progress.deposit, objects, withIds)
+          if (lookupEnabled && withIds) {
+            const ready = acceptedLookupMessage(message, progress.deposit.rank)
+            if (ready) await publishConfirmed(broker, publications.lookupAccepted, ready)
+          }
+        },
         progress,
       )
       for (const code of new Set(message.rows.map((row) => row.commune_insee?.trim()))) {
@@ -54,8 +98,29 @@ export async function startWriter() {
   })
 
   logger.log('[writer] En écoute sur bal.ready...')
+  let stopping: Promise<void> | undefined
+  return () =>
+    (stopping ??= (async () => {
+      try {
+        await broker.shutdown()
+      } finally {
+        try {
+          await stopLookup?.()
+        } finally {
+          await mongoClient.close()
+        }
+      }
+    })())
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await startWriter()
+  const stop = await startWriter()
+  const shutdown = () => {
+    void stop().catch(() => {
+      process.exitCode = 1
+      logger.error('[writer] shutdown-failed')
+    })
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
 }

@@ -84,10 +84,10 @@ node --test apps/bal-parser/tests/delivery.rabbitmq.test.mjs
 
 Le test vide une file de relais fictive et retire sa liaison avant de lancer
 le vrai parseur. Il vérifie l’arrivée du même message persistant dans chacune
-des trois files d’enrichissement et l’absence de livraison à l’ancienne file.
-Il retire ensuite les trois liaisons d’enrichissement, contrôle
+des cinq files d’enrichissement et l’absence de livraison à l’ancienne file.
+Il retire ensuite les cinq liaisons d’enrichissement, contrôle
 que l’original reste non acquitté, rétablit les liaisons et vérifie que RabbitMQ
-relivre le CSV et que les trois files reçoivent le résultat. Les enrichisseurs
+relivre le CSV et que les cinq files reçoivent le résultat. Les enrichisseurs
 et les bases ne démarrent pas pour ce contrôle.
 
 ### Recette manuelle
@@ -101,15 +101,16 @@ parseur avec les paramètres AMQP de cette instance. Sur l’exchange
 {"id":"recette-fictive","payload":"voie_nom;numero\nVoie fictive;0"}
 ```
 
-Ouvrir chaque file `ban.beautifier`, `ban.target-key` et `ban.old-district`.
+Ouvrir les files `ban.beautifier`, `ban.target-key`, `ban.old-district`,
+`ban.postal-code` et `ban.ban-district-admin`.
 Consommer un message de chacune et vérifier que toutes contiennent le même
 `id`, une ligne à l’index 0 et le numéro `"0"`. La file `ban.parser` doit
 revenir à zéro, messages en cours compris.
 
-Dans l’interface de gestion, retirer les trois liaisons `bal.parsed`, puis
+Dans l’interface de gestion, retirer les cinq liaisons `bal.parsed`, puis
 publier le même message avec l’identifiant `recette-reprise-fictive`. Vérifier
 que le parseur signale un envoi non confirmé et que l’original reste en cours.
-Rétablir les trois liaisons depuis `ban.pipeline` vers les files ci-dessus
+Rétablir les cinq liaisons depuis `ban.pipeline` vers les files ci-dessus
 avec la clé `bal.parsed`. Après la relivraison, vérifier le nouvel identifiant
 dans chaque file et l’acquittement de l’original. Arrêter le parseur et
 supprimer uniquement le broker dédié et son volume.

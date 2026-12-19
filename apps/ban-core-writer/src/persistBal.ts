@@ -1,11 +1,11 @@
 import type { Pool, PoolClient } from 'pg'
 
 import type { BalMessage } from '@ban/rabbitmq'
-import { canonicalBanUuid } from '@ban/shared-lib'
+import { canonicalBanUuid, hasCompleteBanIds } from '@ban/shared-lib'
 
 import type { DepositProgress } from './deposit.js'
 import { InvalidBalError, PermanentWriterError } from './errors.js'
-import { getBanObjectsFromBalRows, isToponymWithoutAddress } from './helper.js'
+import { getBanObjectsFromBalRows } from './helper.js'
 
 type BanObjects = ReturnType<typeof getBanObjectsFromBalRows>
 
@@ -116,8 +116,15 @@ export async function persistBal(
   if (!message.rows.length) throw new InvalidBalError('BAL vide')
   for (const row of message.rows) {
     if (!row.commune_insee?.trim()) throw new InvalidBalError('Code INSEE manquant')
-    const number = row.numero?.trim() ?? ''
-    if (number && (!/^\d+$/.test(number) || Number(number) > 99_999)) {
+    const rawNumber = row.numero
+    const number = String(rawNumber ?? '').trim()
+    if (
+      (rawNumber !== undefined &&
+        rawNumber !== null &&
+        typeof rawNumber !== 'number' &&
+        typeof rawNumber !== 'string') ||
+      (number && (!/^\d+$/.test(number) || Number(number) > 99_999))
+    ) {
       throw new InvalidBalError('Numéro BAL invalide : entier de 0 à 99999 attendu')
     }
   }
@@ -126,12 +133,7 @@ export async function persistBal(
   }
   const withIds = progress?.deposit.postgres_done
     ? progress.deposit.with_ids === true
-    : message.rows.every(
-        (row) =>
-          row.id_ban_commune &&
-          row.id_ban_toponyme &&
-          (!row.numero?.trim() || isToponymWithoutAddress(row) || row.id_ban_adresse),
-      )
+    : hasCompleteBanIds(message.rows)
   let objects: BanObjects
   try {
     objects = getBanObjectsFromBalRows(message.rows, 'fra', withIds)

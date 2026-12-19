@@ -1,8 +1,8 @@
 # Merger BAL
 
 Le merger associe les contributions de `beautifier`, `target-key` et
-`old-district` au même identifiant de dépôt et aux mêmes index de lignes. Il
-publie `bal.ready` après réception des trois contributions. En attendant, les
+`old-district`, `postal-code` et `ban-district-admin` au même identifiant de dépôt et aux mêmes index de lignes. Il
+publie `bal.ready` après réception des cinq contributions. En attendant, les
 corps reçus sont conservés dans GridFS, puis acquittés dans RabbitMQ. Un
 redémarrage ou une reprise par une autre instance conserve cette progression.
 Le journal indique quels enrichisseurs sont encore attendus. Une contribution
@@ -106,13 +106,15 @@ en indiquant le type `application/json` et la persistance du message.
 | `bal.enriched.beautifier` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_beautified_suffixe":"bis"}]}` |
 | `bal.enriched.target-key` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_ban_target_keys_address":["clé fictive"]}]}` |
 | `bal.enriched.old-district` | `{"id":"recette-fusion-fictive","rows":[{"__balRowIndex":0,"voie_nom":"Voie fictive","ban_enrich_old_district_name":"Origine fictive"}]}` |
+| `bal.enriched.postal-code` | Même enveloppe, avec `ban_enrich_postal` dans la ligne. |
+| `bal.enriched.ban-district-admin` | Même enveloppe, avec `ban_enrich_administrative_context` dans la ligne. |
 
 1. Publier les deux premières contributions. Vérifier leurs acquittements,
-   l'état en attente de la troisième et l'absence de message dans la file
+   l'état en attente des contributions suivantes et l'absence de message dans la file
    d'observation.
 2. Arrêter le premier processus, démarrer l'exécutable dans le second
-   terminal, puis publier la dernière contribution. Vérifier que la file
-   d'observation reçoit un seul message avec les trois champs enrichis.
+   terminal, puis publier les contributions restantes. Vérifier que la file
+   d'observation reçoit un seul message avec les cinq champs enrichis.
 3. Relire le message d'observation puis republier une contribution
    identique. Vérifier l'acquittement et l'absence d'une nouvelle publication.
 4. Republier une contribution du même dépôt avec un libellé source modifié.

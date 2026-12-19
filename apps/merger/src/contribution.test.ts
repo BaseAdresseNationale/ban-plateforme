@@ -5,6 +5,7 @@ import type { BalRow } from '@ban/rabbitmq'
 import {
   contributionDigest,
   enricherFromRoutingKey,
+  expectedEnrichers,
   fuseContributions,
   parseContribution,
 } from './contribution.js'
@@ -18,8 +19,10 @@ const message = (rows: BalRow[] = [base], meta?: Record<string, unknown>) => ({
 })
 
 describe('enrichment contributions', () => {
-  it('accepts only the three canonical enrichment routes', () => {
-    expect(enricherFromRoutingKey('bal.enriched.old-district')).toBe('old-district')
+  it('accepts only the five canonical enrichment routes', () => {
+    for (const enricher of expectedEnrichers) {
+      expect(enricherFromRoutingKey(`bal.enriched.${enricher}`)).toBe(enricher)
+    }
     expect(() => enricherFromRoutingKey('bal.enriched.unknown')).toThrow('Unknown enrichment route')
   })
 
@@ -65,6 +68,10 @@ describe('enrichment contributions', () => {
       message([{ ...baseWithLegacyKeys, ban_enrich_ban_target_keys_address: ['fiction'] }]),
     )
     const old = parseContribution(message([{ ...base, ban_enrich_old_district_code: '' }]))
+    const postal = parseContribution(message([{ ...base, ban_enrich_postal: { code: '00000' } }]))
+    const administrative = parseContribution(
+      message([{ ...base, ban_enrich_administrative_context: { revision: 1 } }]),
+    )
     const before = structuredClone({ beauty, target, old })
     const expected = {
       id: 'synthetic-bal',
@@ -74,6 +81,8 @@ describe('enrichment contributions', () => {
           ban_enrich_beautified_suffixe: 'bis',
           ban_enrich_ban_target_keys_address: ['fiction'],
           ban_enrich_old_district_code: '',
+          ban_enrich_postal: { code: '00000' },
+          ban_enrich_administrative_context: { revision: 1 },
         },
       ],
     }
@@ -81,11 +90,19 @@ describe('enrichment contributions', () => {
       'old-district': old,
       'target-key': target,
       beautifier: beauty,
+      'postal-code': postal,
+      'ban-district-admin': administrative,
     })
     expect(result).toEqual(expected)
     expect(JSON.stringify(result)).toBe(
       JSON.stringify(
-        fuseContributions({ beautifier: beauty, 'target-key': target, 'old-district': old }),
+        fuseContributions({
+          beautifier: beauty,
+          'target-key': target,
+          'old-district': old,
+          'postal-code': postal,
+          'ban-district-admin': administrative,
+        }),
       ),
     )
     expect({ beauty, target, old }).toEqual(before)
@@ -94,11 +111,13 @@ describe('enrichment contributions', () => {
   it('refuses different source records and a missing row', () => {
     const beauty = parseContribution(message())
     const old = parseContribution(message())
+    const other = { 'postal-code': old, 'ban-district-admin': old }
     expect(() =>
       fuseContributions({
         beautifier: beauty,
         'target-key': parseContribution(message([{ ...base, numero: '3' }])),
         'old-district': old,
+        ...other,
       }),
     ).toThrow('Contributions disagree on source rows')
     expect(() =>
@@ -106,6 +125,7 @@ describe('enrichment contributions', () => {
         beautifier: beauty,
         'target-key': parseContribution(message([base, { ...base, __balRowIndex: 1 }])),
         'old-district': old,
+        ...other,
       }),
     ).toThrow('Contributions disagree on deposit metadata or row count')
   })

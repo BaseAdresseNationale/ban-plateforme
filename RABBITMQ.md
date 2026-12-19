@@ -97,10 +97,13 @@ Les queues de service suivent la convention `ban.<service>` :
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
+| Postal code | `ban.postal-code` |
+| Contexte administratif | `ban.ban-district-admin` |
+| Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
 | Writer | `ban.writer` |
 
-Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, mais les services ne les utilisent pas encore.
+Les conventions de queues de retry et de dead-letter sont déjà exposées via `rabbitQueues.retry(service)` et `rabbitQueues.deadLetter(service)`, et le parcours administratif les utilise avec un retour explicite vers sa file d’entrée. Les autres services hérités restent à raccorder.
 
 ## Routing keys
 
@@ -113,8 +116,12 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
+| `bal.enriched.postal-code` | Résultat d’enrichissement postal |
+| `bal.enriched.ban-district-admin` | Contexte administratif lorsqu’il est disponible |
+| `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
-| `bal.ready` | Les trois contributions concordent et la BAL fusionnée est prête à être écrite |
+| `bal.ready` | Les cinq contributions concordent et la BAL fusionnée est prête à être écrite |
+| `bal.lookup.accepted` | Le writer a accepté la BAL et publié les objets BAN avant la projection Lookup V1 |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |
@@ -150,21 +157,25 @@ old-district
   consomme bal.parsed
   publie bal.enriched.old-district -> ban.pipeline
 
+postal-code et ban-district-admin
+  files : ban.postal-code et ban.ban-district-admin
+  consomment bal.parsed et publient leurs contributions respectives
+
 merger
   queue : ban.merger
   consomme bal.enriched.*
   conserve les contributions dans MongoDB
-  publie bal.ready -> ban.pipeline après réception des trois contributions
+  publie bal.ready -> ban.pipeline après réception des cinq contributions
 
 ban-core-writer
   queue : ban.writer
   consomme bal.ready
 ```
 
-Le parseur déclare les trois files et leurs liaisons à `bal.parsed` avant de
+Le parseur déclare les cinq files et leurs liaisons à `bal.parsed` avant de
 consommer les dépôts. Les files peuvent donc recevoir des messages même si
 les enrichisseurs démarrent plus tard. Une confirmation de publication ne
-vérifie pas que les trois liaisons existent encore si elles sont modifiées
+vérifie pas que les cinq liaisons existent encore si elles sont modifiées
 pendant l’exploitation.
 
 ### Passage à la distribution directe
@@ -190,6 +201,23 @@ avant de rouvrir les dépôts BAL.
    est lié aux files `ban.beautifier`, `ban.target-key` et `ban.old-district`,
    et que `ban.orchestrator` a disparu des destinations de cette clé. Rouvrir
    ensuite les dépôts.
+
+### Passage de trois à cinq enrichisseurs
+
+1. Suspendre les dépôts BAL. Laisser le parseur, les trois enrichisseurs et le
+   merger terminer. Vérifier dans RabbitMQ que `ban.parser`, `ban.beautifier`,
+   `ban.target-key`, `ban.old-district` et `ban.merger` sont à zéro en `Ready`
+   et `Unacked`. Vérifier dans la base MongoDB du merger que `balMergerDeposits`
+   ne contient plus de reçu `pending`. Résoudre les dépôts incomplets avec
+   les services actuels avant la bascule.
+2. Arrêter les anciens parseurs et mergers. Démarrer le merger à cinq, les
+   nouveaux parseurs et les enrichisseurs postal et administratif. Vérifier
+   que `bal.parsed` est lié aux cinq files et que `ban.orchestrator` ne reçoit
+   rien sur cette clé. Le nouveau merger nettoie aussi les anciens reçus
+   publiés à trois contributions.
+3. Déposer une BAL fictive, vérifier les cinq contributions et sa publication,
+   puis rouvrir les dépôts. Un contexte administratif absent peut conduire
+   à une contribution sans contexte. Une panne de lecture est rejouée.
 
 ## Flux des exports asynchrones
 
@@ -264,7 +292,7 @@ ce signalement ne constitue pas un flux retry/dead-letter.
 - `RetryableMessageError` ;
 - `FatalMessageError`.
 
-Les services n’implémentent pas encore le flux retry/DLQ. Lorsqu’il sera ajouté, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
+Le parcours administratif implémente son flux retry/DLQ et les confirmations mandatory ; voir son [contrat et sa recette](apps/ban-district-admin/README.md#diffusion-du-contexte). Pour les services hérités encore dépourvus de ce flux, les queues concrètes, bindings, subscriptions, publications et la classification des erreurs devront rester locaux à chaque service.
 
 ## Conventions Rascal
 
@@ -321,3 +349,16 @@ Le budget porte sur trois réessais applicatifs, distincts des doublons de
 livraison. Les transferts sont persistants, mandatory et confirmés avant ACK ;
 un échec conserve l'original puis le remet en file après temporisation.
 Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
+
+## Diffusion administrative
+
+`ban-district-admin` consomme `bal.parsed`, lit son stockage dédié puis publie
+`bal.enriched.ban-district-admin`. L'actualisation du contexte passe par une outbox
+transactionnelle et `district.administrative-context.updated` vers la file séparée du writer.
+Ses publications exigent persistance, confirmation broker et routage mandatory avant ACK.
+Les reprises ont un TTL de 30 secondes et un retour vers la file exacte d'origine, puis une
+quarantaine dédiée après trois reprises. Les doublons restent possibles.
+
+La projection Mongo `administrativeContexts` est une source pour la préparation lookup ; elle ne publie pas
+en place les documents lookup. Schémas, configuration et limites :
+[service administratif](apps/ban-district-admin/README.md#diffusion-du-contexte).

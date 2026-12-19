@@ -9,7 +9,13 @@ import { fileURLToPath } from 'node:url'
 
 const image = 'rabbitmq:3.13-management'
 const label = 'fr.ban-platform.recette-bal-parser'
-const destinations = ['ban.beautifier', 'ban.target-key', 'ban.old-district']
+const destinations = [
+  'ban.beautifier',
+  'ban.target-key',
+  'ban.old-district',
+  'ban.postal-code',
+  'ban.ban-district-admin',
+]
 const legacyQueue = 'ban.orchestrator'
 const parsedRoute = 'bal.parsed'
 const vhost = '%2F'
@@ -29,7 +35,7 @@ async function waitFor(check, description, timeoutMs) {
   assert.fail(description)
 }
 
-test('RabbitMQ delivers to all three enrichment queues and retries an unroutable upload', {
+test('RabbitMQ delivers to all five enrichment queues and retries an unroutable upload', {
   timeout: 150_000,
 }, async (t) => {
   const parserEntry = new URL('../dist/index.js', import.meta.url)
