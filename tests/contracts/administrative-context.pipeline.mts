@@ -146,8 +146,9 @@ test('livraison administrative réelle sur ressources jetables', {
     connectionTimeoutMillis: 1000,
   })
   pool = testPool
-  const waitUntil = async (probe: () => Promise<boolean>) => {
-    for (let attempt = 0; attempt < 300; attempt++) {
+  const waitUntil = async (name: string, probe: () => Promise<boolean>, timeout = 30_000) => {
+    const readyBy = Date.now() + timeout
+    while (Date.now() < readyBy) {
       try {
         if (await probe()) return
       } catch {
@@ -155,9 +156,9 @@ test('livraison administrative réelle sur ressources jetables', {
       }
       await delay(100)
     }
-    throw new Error('Owned administrative pipeline resource did not become ready')
+    throw new Error(`Administrative pipeline deadline: ${name}`)
   }
-  await waitUntil(async () => Boolean(await testPool.query('SELECT 1')))
+  await waitUntil('PostgreSQL', async () => Boolean(await testPool.query('SELECT 1')), 60_000)
   assert.deepEqual(
     (await pool.query('SELECT current_database() AS db,current_user AS role')).rows,
     [{ db: database, role: 'admin_pipeline_owner' }],
@@ -193,19 +194,28 @@ test('livraison administrative réelle sur ressources jetables', {
     serverSelectionTimeoutMS: 1000,
   })
   mongo = testMongo
-  await waitUntil(async () => {
-    await testMongo.connect()
-    return true
-  })
-  const collection = mongo.db(database).collection('administrativeContexts')
-  await waitUntil(async () => {
-    try {
-      docker('exec', containers[2].id, 'rabbitmq-diagnostics', '-q', 'ping')
+  await waitUntil(
+    'MongoDB',
+    async () => {
+      await testMongo.connect()
       return true
-    } catch {
-      return false
-    }
-  })
+    },
+    60_000,
+  )
+  const collection = mongo.db(database).collection('administrativeContexts')
+  await waitUntil(
+    'RabbitMQ',
+    async () => {
+      try {
+        docker('exec', containers[2].id, 'rabbitmq-diagnostics', '-q', 'check_running')
+        docker('exec', containers[2].id, 'rabbitmq-diagnostics', '-q', 'check_port_connectivity')
+        return true
+      } catch {
+        return false
+      }
+    },
+    60_000,
+  )
   const connection = {
     protocol: 'amqp',
     hostname: '127.0.0.1',
@@ -248,7 +258,7 @@ test('livraison administrative réelle sur ressources jetables', {
     void consumer(content, message.properties.headers?.['administrative-projection-attempts'], ack)
   })
   await outbox.deliverOne((update) => publishConfirmed(admin, publications.updated, update))
-  await waitUntil(async () => callbackCount >= 2)
+  await waitUntil('projection retry', async () => callbackCount >= 2)
   assert.equal(latestRevision, 1)
   assert.equal((await collection.findOne({ _id: districtId }))?.context.population, 0)
   for (const population of [12, 42]) {
@@ -265,11 +275,11 @@ test('livraison administrative réelle sur ressources jetables', {
     )
   }
   await outbox.deliverOne((update) => publishConfirmed(admin, publications.updated, update))
-  await waitUntil(async () => latestRevision === 3)
+  await waitUntil('latest revision', async () => latestRevision === 3)
   assert.equal((await collection.findOne({ _id: districtId }))?.context.population, 42)
   const callsBeforeReplay = callbackCount
   await publishConfirmed(admin, publications.updated, administrativeUpdate)
-  await waitUntil(async () => callbackCount > callsBeforeReplay)
+  await waitUntil('projection replay', async () => callbackCount > callsBeforeReplay)
   assert.equal(latestRevision, 3)
   assert.equal((await collection.findOne({ _id: districtId }))?.revision, 3)
 
@@ -322,10 +332,10 @@ test('livraison administrative réelle sur ressources jetables', {
       id_ban_toponyme: '11111111-1111-4111-8111-111111111104',
       voie_nom: 'VOIE FICTIVE',
       commune_nom: 'COMMUNE FICTIVE',
-      numero: 1,
+      numero: '1',
     })),
   })
-  await waitUntil(async () => Boolean(enriched))
+  await waitUntil('enrichment', async () => Boolean(enriched))
   assert.ok(enriched)
   const documents = getBanObjectsFromBalRows(enriched.rows, 'fra')
   assert.equal(documents.districts[districtId].administrativeContext.context.population, 42)
