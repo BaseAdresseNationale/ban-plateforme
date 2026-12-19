@@ -1,5 +1,31 @@
 # Topologie RabbitMQ
 
+## Collecte des notifications
+
+Le microservice `ban-report` consomme les événements structurés sur l'échange topic
+durable `ban.report.events`, clé `report.event.v1`, file durable `ban.report.collect`.
+Le sous-chemin pur `@ban/rabbitmq/report` expose leurs noms et le type JSON sans
+charger l'environnement ni démarrer de connexion.
+
+Enveloppe : `schemaVersion: 1`, `eventId`, `producer`, `type`, `occurredAt` UTC et
+`severity` (`success`, `error`, `warning`, `info`). `cog`, `districtId`, `districtName`,
+`revisionId` et `message` sont facultatifs ; une révision réelle exige un COG.
+Le producteur conserve le même événement et son identifiant sur chaque reprise.
+Un changement d'exception communale produit un événement par COG effectivement
+modifié, sans révision BAL inventée. Un appel sans effet ne produit pas d'événement.
+
+Le collecteur persiste avant ACK ; `(producer, eventId)` déduplique les rejeux
+identiques et refuse les changements de contenu. Trois reprises passent par
+`ban.report.collect.retry`, TTL 30 secondes et retour vers le collecteur ; les
+échecs terminaux vont dans `ban.report.collect.failed`. Les événements valides y
+restent disponibles au rejeu contrôlé, les entrées invalides ne conservent qu'une
+raison nettoyée. Confirmer une publication persistante et routable avant de
+retirer l'événement de l'outbox productrice. Il n'y a pas de garantie exactement une fois.
+
+Les tests utilisent un vhost et un préfixe dédiés. `BAN_REPORT_NAMESPACE` permet de
+changer les noms du collecteur ; `BAN_REPORT_EXCHANGE` choisit l'échange partagé
+avec les producteurs. Le runtime exige des destinations explicitement configurées.
+
 Ce document décrit la topologie RabbitMQ/Rascal utilisée par BAN Platform.
 
 La configuration d’exécution est volontairement séparée en deux niveaux :

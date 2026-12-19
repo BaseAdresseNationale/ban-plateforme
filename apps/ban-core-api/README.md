@@ -5,6 +5,14 @@ Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV bru
 au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
 sont plus montées et répondent 404.
 
+## Alertes et notifications
+
+La façade HTTP délègue la collecte à `ban-report` lorsque `BAN_REPORT_URL` et
+`BAN_REPORT_INTERNAL_TOKEN` sont configurés. Les jetons clients sont fournis dans
+`BAN_API_AUTHORIZED_TOKENS`, séparément du secret interne. Les contrats sont dans
+[OpenAPI](src/routes/alerts/openapi.yaml), le démarrage et la recette isolée dans
+le [README du microservice](../ban-report/README.md).
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
