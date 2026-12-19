@@ -552,7 +552,6 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── orchestrator/          # Distribution des lignes aux enrichisseurs
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
@@ -597,9 +596,7 @@ flowchart LR
 
     API -->|"bal.uploaded"| PIPELINE
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
-    PARSER -->|"bal.parsed"| PIPELINE
-    PIPELINE -->|"bal.parsed · ban.orchestrator"| ORCH["orchestrator"]
-    ORCH -->|"bal.enrich"| PIPELINE
+    PARSER -->|"bal.enrich"| PIPELINE
 
     PIPELINE -->|"bal.enrich · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
@@ -623,8 +620,8 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | Étape | Service | Transformation et résultat |
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
-| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. |
-| 3. Distribution | `orchestrator` | Transmet le dépôt inchangé à `bal.enrich` avec confirmation du routage. Chaque enrichisseur reçoit le lot via sa propre queue. |
+| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.enrich`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
+| 3. Distribution | RabbitMQ | Route `bal.enrich` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
 | 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
 | 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |

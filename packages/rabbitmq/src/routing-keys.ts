@@ -1,6 +1,5 @@
 export const routingKeys = {
   balUploaded: 'bal.uploaded',
-  balParsed: 'bal.parsed',
   balEnrich: 'bal.enrich',
   balBeautified: 'bal.enriched.beautifier',
   balEnrichedTargetKey: 'bal.enriched.target-key',
