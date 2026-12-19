@@ -1,0 +1,58 @@
+import type { AdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
+import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
+
+import { contentHash, contextSchema, referenceSchema } from './context.js'
+import type { Database } from './repository.js'
+import { parseRevision } from './repository.js'
+
+export const pendingContextQuery = `
+SELECT o.district_id, c.source_cog, c.reference, c.context, c.content_hash, c.revision
+FROM district_admin.outbox o
+JOIN district_admin.context c ON c.district_id = o.district_id
+JOIN ban.district d ON d.id = c.district_id
+WHERE d."isActive" AND d.meta->'insee'->>'cog' = c.source_cog
+ORDER BY o.district_id FOR UPDATE OF o SKIP LOCKED LIMIT 1`
+
+/** Une livraison tient seulement son entrée d'outbox ; les autres communes progressent. */
+export function createContextOutbox(database: Database) {
+  return {
+    async deliverOne(publish: (update: AdministrativeContextUpdate) => Promise<void>) {
+      const client = await database.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query("SET LOCAL statement_timeout = '20s'")
+        const { rows } = await client.query(pendingContextQuery)
+        const row = rows[0]
+        if (!row) {
+          await client.query('COMMIT')
+          return false
+        }
+        const reference = referenceSchema.parse(row.reference)
+        const context = contextSchema.parse(row.context)
+        if (row.content_hash !== contentHash(reference, context)) {
+          throw new Error('Invalid administrative context provenance')
+        }
+        const update = parseAdministrativeContextUpdate({
+          districtId: row.district_id,
+          sourceCog: row.source_cog,
+          reference,
+          context,
+          contentHash: row.content_hash,
+          revision: parseRevision(row.revision),
+        })
+        await publish(update)
+        await client.query(
+          'DELETE FROM district_admin.outbox WHERE district_id = $1::uuid AND revision <= $2',
+          [update.districtId, update.revision],
+        )
+        await client.query('COMMIT')
+        return true
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {})
+        throw error
+      } finally {
+        client.release()
+      }
+    },
+  }
+}

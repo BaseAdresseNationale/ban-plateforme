@@ -24,7 +24,7 @@ describe('district entry point', () => {
       net.Server.prototype.listen = () => { throw new Error('Unexpected listener') }
       net.Socket.prototype.connect = () => { throw new Error('Unexpected connection') }
       globalThis.fetch = () => { throw new Error('Unexpected fetch') }
-      for (const name of ['context', 'reference', 'repository', 'command', 'index']) {
+      for (const name of ['context', 'reference', 'repository', 'command', 'index', 'outbox', 'enrichment', 'consumer', 'rabbitmq.config', 'worker']) {
         await import(pathToFileURL(process.cwd() + '/' + name + '.ts').href)
       }
       console.log('IMPORT_OK')
