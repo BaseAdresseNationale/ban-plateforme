@@ -34,6 +34,12 @@ supprimer ; ne jamais lancer un nettoyage Docker général.
 
 `registry.postgres.test.ts` qualifie concurrence, collisions, rejeu, ambiguïtés,
 renommages, transferts et rollback quand une clé calculée dépasse la limite.
+La suite couvre aussi la simulation de l’import, le rejeu concurrent,
+la reprise d’un code historique et l’annulation de l’initialisation en cas
+d’échec PostgreSQL. La simulation de l’outil se vérifie avec l’instantané
+fictif du README et sans `PG_URL` : une commune complète est déclarée
+`ready`. Passer `complete` à `false` donne `blocked` et un code de sortie
+non nul. Pour la remise en état, retirer le fichier d’essai.
 `service.integration.test.ts` utilise le consommateur réel et vérifie les
 confirmations, la quarantaine et le retour différé. Pour le cas d'indisponibilité,
 la file de destination est absente pendant l'expiration puis créée. Le test

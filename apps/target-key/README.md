@@ -37,6 +37,16 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
   Normalisation v1 : NFC, espaces et casse ; accents et ponctuation conservés.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
 
+### Exemple
+
+Une BAL fictive fournit la clé `96001_a001_00012` pour le numéro 12. Le service
+la conserve à la fois comme **clé fournie** et comme **clé retenue**. Si la BAL
+ne fournit aucune clé et que le registre connaît le code `abc123` pour cette
+voie, le service produit `96001_abc123_00012`. Cette valeur est alors la **clé
+calculée** et la **clé retenue**. Dans les deux cas, une clé de ciblage comme
+`96001~VOIE-FICTIVE~12` sert au rapprochement, et l’UUID BAN conserve son rôle
+d’identifiant.
+
 Entrée `{id, rows}` : id opaque de 1–128 caractères (format émis par l'API accepté),
 1 à 100 000 lignes, profondeur maximale de 12 et 1 000 000 octets UTF-8 par
 chaîne, y compris dans les colonnes annexes. Le numéro est facultatif.
@@ -133,10 +143,53 @@ pnpm --filter @ban/target-key build
 node apps/target-key/dist/index.js
 ```
 
-La migration additive `0014_target_key_registry` est requise. Le transfert des codes
-historiques et l'initialisation explicite des communes sont un chantier distinct,
-obligatoire avant allocation en production. Le service ne les initialise jamais depuis
-une BAL ; une commune absente/non initialisée bloque seulement son fallback.
+La migration additive `0014_target_key_registry` est requise. Préparer les
+communes du périmètre avant d'activer le calcul de clés en production. Une commune
+non initialisée bloque tout dépôt qui nécessite un code de voie pour elle.
+
+## Import historique des codes de voie
+
+Préparer un instantané JSON à partir d'une extraction en lecture seule de la
+collection historique `pseudo_codes_voies` et des identifiants de voie déjà
+diffusés. Le champ `source` identifie cet instantané. Pour chaque commune,
+`complete` atteste que les deux sources ont été vérifiées. Ajouter
+`toponymId` uniquement après avoir confirmé le lien avec un toponyme BAN.
+
+```json
+{
+  "source": "inventaire-fictif-1",
+  "communes": [
+    {
+      "cog": "96001",
+      "complete": true,
+      "pseudoCodes": [{ "codeVoie": "abc123", "nomVoie": "Ancienne voie fictive" }],
+      "published": [{ "idVoie": "96001_abc123", "nomVoie": "Voie fictive" }]
+    }
+  ]
+}
+```
+
+Depuis la racine du dépôt, après compilation du service, lancer d'abord la
+simulation. Elle lit le fichier seul et rapporte les comptes et motifs de blocage
+par commune. Vérifier la provenance et le périmètre avant de renseigner la
+destination PostgreSQL dédiée et le nom de la base attendue.
+
+```sh
+node apps/target-key/dist/importHistoricalCli.js /chemin/instantane.json
+node apps/target-key/dist/importHistoricalCli.js /chemin/instantane.json --apply NOM_BASE
+```
+
+L'application utilise `PG_URL` et initialise chaque commune dans sa propre
+transaction. Deux voies de même nom peuvent conserver des codes différents si
+chaque couple nom et code est confirmé par un Ban-ID de toponyme distinct.
+Les homonymes non identifiés, les UUID associés à plusieurs codes et les
+préfixes d'une autre commune bloquent la commune concernée. Dans `pseudoCodes`,
+`codeCommune` doit correspondre au `cog` s'il est fourni. Cette vérification ne
+porte pas sur `codeAncienneCommune`, qui peut être différent. Les identifiants
+historiques à préfixe différent demandent un arbitrage hors de l'import. Un
+instantané certifié complet peut être vide pour une commune sans historique.
+Après une interruption, rejouer le même instantané. Une commune initialisée par
+cet instantané est reconnue et un autre instantané est refusé pour cette commune.
 
 ## Reprises et limites
 
