@@ -14,6 +14,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Démarrer en local](#démarrer-en-local)
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
+- [Service postal](#service-postal)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
 - [Exports asynchrones](#exports-asynchrones)
 - [Base PostgreSQL et migrations](#base-postgresql-et-migrations)
@@ -552,6 +553,7 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
+│   ├── postal-code/           # API et référentiel postal PostgreSQL/PostGIS
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
@@ -577,6 +579,48 @@ ban-platform/
 
 Les configurations et contrats propres à chaque application restent documentés
 auprès de son code ; les points d’entrée sont regroupés en fin de ce document.
+
+## Service postal
+
+`postal-code` est un service HTTP indépendant qui consulte un référentiel
+postal PostgreSQL/PostGIS. Il ne consomme pas les messages BAL et n’est pas
+raccordé au merger ou au writer.
+
+La migration `0012_postal_reference` crée les tables du schéma `postal`.
+L’alimentation des références est une opération explicite à partir de fichiers
+locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
+Sans référentiel chargé, la consultation répond `503`.
+
+La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
+charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
+
+Le lanceur `scripts/deploy-prod.sh` exclut par défaut le serveur HTTP postal,
+y compris pour revenir à un tag sans image postale. Pour le demander, ajouter
+`--with-postal` après `plan` puis après `apply` et fournir le jeton au processus
+hors du fichier partagé. Le service écoute alors sur `0.0.0.0:3000` dans son
+conteneur. Les autres services du réseau Docker peuvent joindre
+`http://postal-code:3000` avec le jeton. Aucun port postal n’est publié sur l’hôte.
+
+Pour revenir à un tag antérieur sans image postale, contrôler le plan sans
+`--with-postal`. Si le registre est inaccessible, choisir un tag de version fixe
+et vérifier les empreintes des images locales. Ajouter `--offline` après `plan`
+puis après `apply`. Le plan décrit les services. À l’application, le lanceur
+refuse `latest` et les tags finissant par `-latest`, vérifie toutes les images
+en cache avant tout arrêt et interdit le téléchargement au démarrage.
+Une image absente laisse le plan existant en place. Ce retour arrière concerne
+les conteneurs et ne restaure aucune donnée.
+
+Le [contrôle PostGIS](packages/prisma-client/migration.md) reste obligatoire avant
+les migrations même quand le serveur HTTP est désactivé. Le plan conserve
+PostgreSQL 15 avec l’image `postgis/postgis:15-3.4`. Avant la première bascule,
+vérifier la cible effective de `PG_URL`, la compatibilité du volume PostgreSQL 15
+et la sauvegarde. Un volume existant ne déclenche pas les scripts d’initialisation
+d’une base neuve. Pour une base externe, vérifier séparément son extension.
+
+Voir le [guide du service](apps/postal-code/README.md), les
+[formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
+[contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
 
 ## Parcours d’un fichier BAL
 
@@ -887,3 +931,4 @@ ni l’initialisation des bases ni la bonne santé de toutes les applications.
 | PostgreSQL : sauvegardes et mises à niveau | [Procédures PostgreSQL](documentation/postgresql/README.md) |
 | Prisma : initialisation et migrations | [Guide Prisma](packages/prisma-client/migration.md) |
 | Santé et aperçu des contrats HTTP | [Guide de ban-core-api](apps/ban-core-api/README.md) |
+| Service postal et alimentation des références | [Guide postal](apps/postal-code/README.md) · [Import](apps/postal-code/IMPORT.md) |

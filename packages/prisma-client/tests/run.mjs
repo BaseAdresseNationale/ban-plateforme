@@ -22,6 +22,7 @@ run('pnpm', ['exec', 'prisma', 'generate', '--config', 'tests/prisma.config.ts']
 run(process.execPath, [
   '--test',
   ...process.argv.slice(2),
+  'tests/check-postgis.test.mjs',
   'tests/migrations.test.mjs',
   'tests/diff-metadata.test.mjs',
   'tests/runtime.test.mjs',

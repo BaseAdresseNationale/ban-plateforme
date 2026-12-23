@@ -62,6 +62,26 @@ fi
 : "${MONGO_EXPRESS_PASSWORD:=admin}"
 : "${RABBITMQ_MANAGEMENT_PORT:=15672}"
 : "${PORT:=3000}"
+export PORT
+
+# L’API postale exige un jeton réservé à son processus et une image du tag visé.
+with_postal=false
+offline=false
+for option in "${@:3}"; do
+  case "$option" in
+    --with-postal) with_postal=true ;;
+    --offline) offline=true ;;
+    *) echo "Option inconnue." >&2; exit 1 ;;
+  esac
+done
+if $offline && [[ "$TAG" == latest || "$TAG" == *-latest ]]; then
+  echo "Un tag fixe est requis pour la reprise hors ligne." >&2
+  exit 1
+fi
+if [[ "$COMMAND" != "down" ]] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?POSTAL_CODE_ADMIN_TOKEN[[:space:]]*=' "$ENV_FILE"; then
+  echo "Réserver POSTAL_CODE_ADMIN_TOKEN au processus postal, hors du fichier partagé." >&2
+  exit 1
+fi
 
 # Detection des services depuis le repo local
 detect_services() {
@@ -74,6 +94,9 @@ detect_services() {
   
   find apps -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort
 }
+
+# Même version majeure PostgreSQL pour conserver la compatibilité du volume.
+readonly postgres_image='postgis/postgis:15-3.4'
 
 # Generer le docker-compose complet (infra + services)
 generate_compose() {
@@ -100,7 +123,7 @@ services:
       - ban-network
 
   postgres:
-    image: postgres:15
+    image: $postgres_image
     container_name: postgres
     environment:
       POSTGRES_USER: ${PG_USER}
@@ -111,7 +134,13 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_DB}"]
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U "\$\$POSTGRES_USER" -d "\$\$POSTGRES_DB" &&
+          psql -X -U "\$\$POSTGRES_USER" -d "\$\$POSTGRES_DB" -Atc
+          'SELECT datcollversion IS NOT DISTINCT FROM pg_database_collation_actual_version(oid)
+          FROM pg_database WHERE datname=current_database()' | grep -qx t
       interval: 5s
       timeout: 5s
       retries: 5
@@ -177,6 +206,13 @@ COMPOSEEOF
     env_file: $ENV_FILE
 COMPOSEEOF
 
+    if [[ "$svc" == "postal-code" ]]; then
+      echo '    environment:'
+      echo '      - POSTAL_CODE_ADMIN_TOKEN'
+      echo '      - POSTAL_CODE_HOST=0.0.0.0'
+      echo '      - POSTAL_CODE_PORT=3000'
+    fi
+
     # Exposer le port seulement pour ban-core-api
     if [[ "$svc" == "ban-core-api" ]]; then
       cat <<COMPOSEEOF
@@ -235,7 +271,13 @@ fi
 
 # Detection des services
 echo "Detection des services disponibles..."
-mapfile -t SERVICES < <(detect_services)
+SERVICES=()
+while IFS= read -r svc; do
+  if [[ "$svc" == "postal-code" ]] && ! $with_postal; then
+    continue
+  fi
+  SERVICES+=("$svc")
+done < <(detect_services)
 
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
   echo "Erreur: Aucun service detecte dans apps/"
@@ -278,11 +320,11 @@ if [[ "$COMMAND" == "plan" ]]; then
   echo ""
   echo "Contenu:"
   echo "------------------------------------------"
-  generate_compose "${SERVICES[@]}"
+  generate_compose "${SERVICES[@]}" | sed -E 's/^([[:space:]]*[A-Z_]*PASS(WORD)?:).*/\1 [masqué]/'
   echo "------------------------------------------"
   echo ""
   echo "Pour appliquer, lancez:"
-  echo "  $0 $TAG apply"
+  echo "  $0 $TAG apply ${*:3}"
   echo ""
   exit 0
 fi
@@ -296,22 +338,39 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "Tag: $TAG"
   echo "Env file: $ENV_FILE"
 
-  echo "Arret des services existants..."
-  docker compose -f "$GEN_COMPOSE" down --remove-orphans 2>/dev/null || true
+  if $with_postal && [[ -z "${POSTAL_CODE_ADMIN_TOKEN:-}" ]]; then
+    echo "Fournir le jeton postal dans l’environnement du processus." >&2
+    exit 1
+  fi
+  candidate=$(mktemp "./$GEN_COMPOSE.XXXXXX")
+  trap 'rm -f -- "$candidate"' EXIT
+  generate_compose "${SERVICES[@]}" > "$candidate"
+  docker compose -f "$candidate" config --quiet
 
-  echo "Generation de $GEN_COMPOSE..."
-  generate_compose "${SERVICES[@]}" > "$GEN_COMPOSE"
+  echo "Vérification des images avant arrêt..."
+  if $offline; then
+    images=$(docker compose -f "$candidate" config --images)
+    while IFS= read -r image; do
+      docker image inspect "$image" >/dev/null
+    done <<< "$images"
+  else
+    docker image inspect "$postgres_image" >/dev/null 2>&1 || docker pull "$postgres_image"
+    for svc in "${SERVICES[@]}"; do
+      docker pull "$REGISTRY/$REPO_OWNER/$REPO_NAME/apps/$svc:$TAG"
+    done
+  fi
 
-  echo "Pull des images des services..."
-  for svc in "${SERVICES[@]}"; do
-    image="$REGISTRY/$REPO_OWNER/$REPO_NAME/apps/$svc:$TAG"
-    echo "  Pull: $image"
-    docker pull "$image" 2>/dev/null || echo "    Warning: impossible de pull $image"
-  done
+  if [[ -f "$GEN_COMPOSE" ]]; then
+    docker compose -f "$GEN_COMPOSE" down --remove-orphans
+  fi
+  mv "$candidate" "$GEN_COMPOSE"
 
-  echo ""
   echo "Demarrage de tout (infra + services)..."
-  docker compose -f "$GEN_COMPOSE" up -d
+  if $offline; then
+    docker compose -f "$GEN_COMPOSE" up -d --pull never
+  else
+    docker compose -f "$GEN_COMPOSE" up -d
+  fi
 
   echo ""
   echo "======================================="
@@ -319,11 +378,11 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "======================================="
   echo ""
   echo "Services disponibles:"
-  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT} (${RABBITMQ_USER}/${RABBITMQ_PASSWORD})"
-  echo "  PostgreSQL:     localhost:${PG_PORT} (${PG_USER}/${PG_PASSWORD})"
-  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT} (${PGADMIN_EMAIL}/${PGADMIN_PASSWORD})"
+  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT}"
+  echo "  PostgreSQL:     localhost:${PG_PORT}"
+  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT}"
   echo "  MongoDB:        localhost:${MONGO_PORT}"
-  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER}/${MONGO_EXPRESS_PASSWORD})"
+  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT}"
   echo "  Ban Core API:   http://localhost:${PORT}"
   echo ""
   echo "Commandes utiles:"
@@ -336,8 +395,8 @@ fi
 
 # Aide
 echo "Usage:"
-echo "  $0 [TAG] plan   # Affiche le docker-compose qui sera genere"
-echo "  $0 [TAG] apply  # Genere et lance le docker-compose"
+echo "  $0 [TAG] plan [--with-postal] [--offline]   # Affiche le docker-compose qui sera genere"
+echo "  $0 [TAG] apply [--with-postal] [--offline]  # Genere et lance le docker-compose"
 echo "  $0 down         # Arrete tous les services"
 echo ""
 echo "Exemples:"

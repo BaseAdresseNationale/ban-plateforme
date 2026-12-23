@@ -17,7 +17,7 @@
     "prisma:migrate:bootstrap": "./scripts/bootstrap.sh",
     "prisma:migrate:dev": "prisma migrate dev --config prisma.config.ts",
     "prisma:migrate:resolve": "prisma migrate resolve --config prisma.config.ts --applied",
-    "prisma:migrate:deploy": "prisma migrate deploy --config prisma.config.ts",
+    "prisma:migrate:deploy": "node scripts/check-postgis.mjs && prisma migrate deploy --config prisma.config.ts",
     "prisma:migrate:reset": "prisma migrate reset --config prisma.config.ts --force",
     "prisma:studio": "prisma studio --config prisma.config.ts",
     "build": "tsup src/index.ts --format esm --dts --clean",
@@ -39,6 +39,7 @@
     "prisma/schema.prisma",
     "prisma/migrations",
     "prisma.config.ts",
-    "scripts/bootstrap.sh"
+    "scripts/bootstrap.sh",
+    "scripts/check-postgis.mjs"
   ]
 }

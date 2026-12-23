@@ -5,6 +5,37 @@ Prisma les exécute dans l’ordre des dossiers et conserve leurs empreintes dan
 `ban._prisma_migrations`. Les fonctions SQL d’export et leurs indexes sont
 installés par ces migrations, avec leurs dépendances.
 
+## Avant le déploiement
+
+`pnpm db:migrate:deploy` et `pnpm db:bootstrap` contrôlent en lecture seule la
+destination de la configuration Prisma avant toute commande de migration, y compris
+la reconnaissance de la baseline. PostGIS doit être utilisable dans `public`.
+Si l’extension est disponible mais absente, la migration peut l’installer avec
+un rôle superutilisateur. Pour un rôle limité, faire installer l’extension au
+préalable par l’administrateur. Une extension présente ailleurs n’est pas déplacée.
+Vérifier la cible, le réseau et les droits en cas de refus. Ne pas contourner le
+contrôle en lançant directement `prisma migrate deploy`.
+
+Cette dépendance s’applique même sans serveur HTTP postal, car la migration
+`0012_postal_reference` précède la création du journal du writer. Le contrôle
+ne remplace ni la sauvegarde ni la vérification des autres droits de migration.
+
+## Changement d’image PostgreSQL
+
+Même avec PostgreSQL 15 des deux côtés, les bibliothèques système peuvent trier
+les textes différemment. Tester d’abord la nouvelle image sur une copie isolée
+du volume et vérifier que la sauvegarde est restaurable. Le contrôle préalable
+aux migrations et le contrôle de santé du plan de production comparent la
+version de tri enregistrée pour la base à celle fournie par le serveur (PostgreSQL
+15 ou supérieur). Un écart bloque la migration et empêche le démarrage des
+applications qui attendent une base saine.
+
+Avant la bascule, faire vérifier aussi les collations explicites et les index
+concernés par l’administrateur de la base. Si les versions divergent, conserver
+l’ancienne image en production. Préparer et tester la reconstruction des objets
+affectés avant toute mise à jour des versions enregistrées. Modifier uniquement
+la version déclarée masquerait le problème.
+
 ## Choisir le parcours
 
 Fournir `PG_URL` via la configuration locale ou le mécanisme de secrets, vérifier
