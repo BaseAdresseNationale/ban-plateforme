@@ -51,8 +51,7 @@ export const createLookupTestResources = () => {
     docker('image', 'inspect', image)
     const name = `${prefix}-${kind}`
     const id = docker(
-      'run',
-      '--detach',
+      'create',
       '--pull=never',
       '--name',
       name,
@@ -70,6 +69,8 @@ export const createLookupTestResources = () => {
     const resource = { id, name, image, mount }
     resources.push(resource)
     save()
+    inspect(resource)
+    docker('start', id)
     const ports = inspect(resource).NetworkSettings.Ports[`${port}/tcp`]
     if (ports.length !== 1 || ports[0].HostIp !== '127.0.0.1')
       throw new Error('Lookup resource is not loopback-bound')
@@ -122,13 +123,24 @@ export const createLookupTestResources = () => {
       throw new Error('Disposable RabbitMQ did not become ready')
     },
     async cleanup() {
-      await client?.close()
-      for (const resource of [...resources].reverse()) {
-        inspect(resource)
-        docker('rm', '--force', '--volumes', resource.id)
-        resource.cleaned = true
-        save()
+      const failures: unknown[] = []
+      try {
+        await client?.close()
+      } catch (error) {
+        failures.push(error)
       }
+      for (const resource of [...resources].reverse()) {
+        if (resource.cleaned) continue
+        try {
+          inspect(resource)
+          docker('rm', '--force', '--volumes', resource.id)
+          resource.cleaned = true
+          save()
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      if (failures.length) throw new AggregateError(failures, 'Lookup test cleanup incomplete')
     },
   }
 }
