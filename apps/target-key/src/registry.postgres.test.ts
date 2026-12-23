@@ -151,6 +151,29 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     expect(await resolve(value)).toBe(code)
     expect(await resolve(input('new-way-again', '96001', 'NOUVELLE  VOIE FICTIVE'))).toBe(code)
   })
+  it('reuses the same registered road for a standalone 99999 and a later address', async () => {
+    const identity = {
+      id_ban_commune: '00000000-0000-4000-8000-000000000091',
+      id_ban_toponyme: '00000000-0000-4000-8000-000000000092',
+    }
+    await initialize('96009')
+    const isolated = input('isolated-toponym', '96009', 'Lieu fictif', {
+      ...identity,
+      numero: 99999,
+      cle_interop: '96009_x001_99999',
+    })
+    const enrich = () =>
+      createRegistry(pool).resolve(isolated, (codes) => enrichMessage(isolated, codes))
+    const first = await enrich()
+    expect(await enrich()).toEqual(first)
+    const alias = first.rows[0].ban_enrich_legacy_deprecated_id_toponym
+    expect(alias).toMatch(/^96009_[a-z0-9]{6}$/)
+    const address = input('later-address', '96009', 'Lieu renommé', {
+      ...identity,
+      id_ban_adresse: '00000000-0000-4000-8000-000000000093',
+    })
+    expect(alias).toBe(`96009_${await resolve(address)}`)
+  })
 
   it('serializes concurrent allocations and retries collisions', async () => {
     await initialize('96002')
