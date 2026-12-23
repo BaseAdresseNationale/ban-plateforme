@@ -69,9 +69,10 @@ Si le remplacement du code voie porte l’identifiant au-delà de 512 caractère
 le service refuse le dépôt avant validation de la transaction du registre.
 
 L'unicité vaut pour les objets de la BAL de remplacement, sans réservation permanente.
-Une BAL suivante peut réutiliser un identifiant. Le rejeu du même traitement retrouve
-les mêmes identifiants ; le journal de requêtes et les confirmations RabbitMQ du service
-restent utilisés. Les identifiants legacy et leur sélection ne sont pas ajoutés aux
+Une BAL suivante peut réutiliser un identifiant. À version de traitement identique,
+le rejeu retrouve les mêmes identifiants grâce au journal de requêtes. Avant tout
+changement de version, vérifier les [conditions de reprise](docs/legacy-deprecated.md#changement-de-version).
+Les identifiants legacy et leur sélection ne sont pas ajoutés aux
 exports FULL/DIFF v0.4.
 
 Identité : les UUID BAN, ou le regroupement sans UUID déjà utilisé par le writer
