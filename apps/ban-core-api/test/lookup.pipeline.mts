@@ -1,5 +1,5 @@
 /** Explicit integration of real postal, administrative and target-key consumers, durable workflow/publication and usual HTTP API.
- * Beauty/old-district are identified fixtures; no real reference or Gazetteer is downloaded.
+ * The five enrichers use synthetic references, including a temporary SQLite Gazetteer.
  */
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'

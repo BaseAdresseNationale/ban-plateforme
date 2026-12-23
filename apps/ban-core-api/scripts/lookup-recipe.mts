@@ -16,7 +16,7 @@ try {
   const active = fixture
   await waitFor(async () => (await active.get('96001')).status === 200)
   console.log(
-    'Recette prête : API et trois conteneurs dédiés ; beauty/old-district = contributions fictives déclarées.',
+    'Recette prête : API, cinq enrichisseurs et trois conteneurs dédiés sur référentiels fictifs.',
   )
   console.log(`LOOKUP_REVIEW_URL=${fixture.base}`)
   for (const id of ['96001', '96001_a001', '96001_a001_00012', fixtureIds[4]])
