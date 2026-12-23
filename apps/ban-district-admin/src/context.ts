@@ -12,7 +12,7 @@ const nameSchema = z
   .min(1)
   .max(512)
   .refine((value) => value.trim().length > 0)
-export const communeTypeSchema = z.string().min(1).max(80)
+export const communeTypeSchema = z.string().max(80).regex(/\S/)
 const areaCodeSchema = z
   .string()
   .min(1)
