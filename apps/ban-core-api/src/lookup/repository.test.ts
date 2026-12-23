@@ -138,6 +138,29 @@ describe('versioned Mongo lookup', () => {
     test.store.document.mockResolvedValue({ ...test.document, ...changes })
     await expect(test.read(test.alias.alias)).rejects.toThrow('Lookup snapshot unavailable')
   })
+  it('rejects a district published under another district manifest', async () => {
+    const test = fixture('district')
+    test.document.banId = ids[1]
+    test.document.payload.banId = ids[1]
+    test.alias.alias = ids[1]
+    await expect(test.read(ids[1])).rejects.toBeInstanceOf(LookupUnavailable)
+  })
+  it('rejects contradictory district references but accepts their absence', async () => {
+    const address = fixture()
+    address.document.payload.banIdDistrict = ids[1]
+    await expect(address.read(address.alias.alias)).rejects.toBeInstanceOf(LookupUnavailable)
+    const toponym = fixture('toponym')
+    toponym.document.payload.commune = {
+      ...(toponym.document.payload.commune as object),
+      banId: ids[1],
+    }
+    await expect(toponym.read(toponym.alias.alias)).rejects.toBeInstanceOf(LookupUnavailable)
+  })
+  it('rejects a non-string toponym type', async () => {
+    const test = fixture('toponym')
+    test.document.payload.type = ['voie']
+    await expect(test.read(test.alias.alias)).rejects.toBeInstanceOf(LookupUnavailable)
+  })
   it('rejects an alias redirected to a different otherwise valid object', async () => {
     const test = fixture()
     test.alias.alias = 'unknown-but-corrupt-alias'

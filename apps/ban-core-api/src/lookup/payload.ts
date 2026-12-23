@@ -58,7 +58,7 @@ const summary = (value: unknown) =>
   record(value) &&
   text(value.id) &&
   text(value.banId) &&
-  ['voie', 'lieu-dit'].includes(String(value.type)) &&
+  (value.type === 'voie' || value.type === 'lieu-dit') &&
   text(value.idVoie) &&
   text(value.nomVoie) &&
   optional(value, summaryFields)
@@ -127,7 +127,7 @@ export const isLookupPayload = (kind: LookupKind, payload: unknown): payload is 
   if (!commune(payload.commune)) return false
   if (kind === 'toponym')
     return (
-      ['voie', 'lieu-dit'].includes(String(payload.type)) &&
+      (payload.type === 'voie' || payload.type === 'lieu-dit') &&
       text(payload.idVoie) &&
       text(payload.nomVoie) &&
       optional(payload, summaryFields) &&
