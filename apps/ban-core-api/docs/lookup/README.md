@@ -58,12 +58,14 @@ supprimé reste absent ; une version toujours introuvable est indisponible. Les 
 Mongo utilisent le primaire et un délai serveur de cinq secondes par requête. Le scan
 est borné à mille alias, toutes versions préparées ou obsolètes comprises : un dépassement
 est une indisponibilité, jamais un résultat tronqué.
+Un Ban-ID de commune présent dans le résultat doit correspondre au manifeste sélectionné.
+Une contradiction rend le résultat indisponible (HTTP `503`).
 La validation JSON est itérative, sans seuil de profondeur ou de nombre de valeurs
 supplémentaire à la limite BSON vérifiée par le writer avant publication.
 
 ## Recette humaine
 
-**Statut : exécutée le 19 décembre 2026** sous Node.js 26.15.0 et pnpm 12.29.0.
+**Version avec deux contributions simulées exécutée le 19 décembre 2026** sous Node.js 26.15.0 et pnpm 12.29.0.
 Les six requêtes ont répondu `200`, `200`, `200`, `200`, `404` et `400`. Les
 représentations, les comptages, les enveloppes d’erreur et la suppression des trois
 conteneurs dédiés ont été vérifiés.
@@ -86,7 +88,8 @@ transmet le [CSV fictif](../../test/fixtures/lookup-bal.csv) au parseur et exéc
 consommateurs postal, administratif et target-key. Le merger attend les cinq contributions.
 Le writer publie les objets BAN avant la projection Lookup, puis l’API reste disponible
 pour les observations humaines.
-Les contributions beauty/old-district sont explicitement simulées, sans Gazetteer réel.
+Les services compilés `beautifier` et `old-district` traitent le même message. Le test crée
+un Gazetteer SQLite temporaire dont le contour fictif est hors de la zone de la BAL.
 Aucun token ou secret personnel n’est nécessaire ; les identifiants de test sont générés
 et confinés aux seules ressources jetables.
 
@@ -154,7 +157,7 @@ alias C1 effectivement généré, une panne postale et sa reprise, le refresh ad
 et une BAL portant deux communes avec panne/reprise. Il vérifie un rôle Mongo limité à
 la lecture des trois collections et l’absence de connexion PostgreSQL du processus API
 pendant le lookup. Le parseur, le merger, le writer et l’API démarrent depuis leurs
-entrées compilées. Beauty et old-district restent des contributions fictives déclarées. Ce test transversal est nécessaire pour vérifier les
+entrées compilées, comme `beautifier` et `old-district`. Ce test transversal vérifie les
 raccordements entre consommateurs, publication versionnée et réponse HTTP.
 
 Les tests hérités des exports nécessitent les variables fictives de
