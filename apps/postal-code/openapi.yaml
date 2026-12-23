@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Service postal BAN
   version: 1.0.0
-  description: Consultation des références postales.
+  description: Consultation et administration explicite des références postales.
 paths:
   /postal-code/long-lat-insee-com:
     get:
@@ -113,6 +113,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /postal-code/postal-datanova:
+    $ref: "./src/admin-routes.openapi.yaml#/paths/~1postal-code~1postal-datanova"
+  /postal-code/postal-area/district/cog/{cog}:
+    $ref: "./src/admin-routes.openapi.yaml#/paths/~1postal-code~1postal-area~1district~1cog~1{cog}"
 components:
   securitySchemes:
     PostalToken:
