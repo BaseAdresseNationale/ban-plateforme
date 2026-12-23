@@ -72,6 +72,21 @@ métier n’est pas introduite dans ce lot. Un service arrêté ne réalise pas 
 
 ## Files de reprise
 
+Avec Lookup actif, le writer marque le dépôt terminé après confirmation du
+relais vers `bal.lookup.accepted`. Si le relais échoue durablement, les données
+canoniques peuvent être visibles alors que le dépôt est en quarantaine.
+Une simple relivraison ne réinitialise pas le budget du dépôt. Vérifier le
+journal et la publication Lookup avant toute décision de reprise.
+
+La file administrative est partagée par les deux modes du writer. Éviter
+de faire coexister des consommateurs avec et sans Lookup. Lors d’une bascule,
+suspendre la diffusion, vérifier les messages en attente, en reprise et en
+quarantaine, puis arrêter les anciens consommateurs avant de démarrer les nouveaux.
+Quand Lookup est actif, comparer la révision du cache à celle du manifeste pour
+chaque commune déjà projetée. En cas d’écart, [rediffuser le contexte](../../../ban-district-admin/README.md#diagnostiquer-une-livraison-en-attente)
+et vérifier la révision visible. Le redémarrage seul ne rejoue pas un message
+acquitté ou transféré en quarantaine.
+
 Les reprises de publication et de mise à jour administrative utilisent des files quorum.
 Après 30 secondes, RabbitMQ conserve chaque message jusqu’à confirmation de son retour
 vers sa file de travail. Si les files de reprise existent en mode classique, suspendre

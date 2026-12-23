@@ -13,12 +13,16 @@ avec voie et commune. Les sous-objets appartiennent à cette même version.
    legacy explicitement dépréciés et le code commune pour la commune.
 2. Pour chaque commune candidate, lire `lookupManifests.findOne({_id: districtId})`.
    Seul l’alias dont `versionId` correspond au manifeste courant est visible.
-3. Aucun candidat actif : 404. Plusieurs objets actifs pour le même alias : 503,
-   incohérence temporaire, jamais une sélection arbitraire (transfert concurrent).
+3. Si la recherche ne retourne aucun alias, répondre 404. Si elle en retourne
+   mais qu’aucun n’est actif, la bascule a pu intervenir après cette recherche.
+   Reprendre depuis l’étape 1, avec trois lectures au total avant de répondre 404.
+   Si plusieurs objets sont actifs pour le même alias, répondre 503 sans en
+   sélectionner un arbitrairement. Lors d’un transfert, l’ambiguïté peut durer
+   jusqu’au renouvellement de la publication de la commune d’origine.
 4. Lire `lookupDocuments.findOne({_id: documentId, versionId})`. Vérifier version,
    commune, genre, `schemaVersion: 1` et structure complète du payload avant retour.
 5. Si un document a été nettoyé après la lecture du manifeste, reprendre TOUTE la
-   lecture alias/manifeste/document, au plus trois fois, puis 503. Ne jamais composer
+   lecture alias/manifeste/document, avec trois lectures au total, puis 503. Ne jamais composer
    une réponse avec des fragments d’une autre version. Un payload entier d’une
    ancienne version encore retenue reste une lecture cohérente acceptable.
 
