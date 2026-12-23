@@ -21,6 +21,7 @@ type BalEntity = Record<string, unknown> & {
   positions?: Position[]
   meta: {
     ban: Record<string, unknown> & { oldDistrict?: { labels: Label[]; code: string } | null }
+    laPoste?: PostalMetadata
     [key: string]: unknown
   }
 }
@@ -66,11 +67,77 @@ const getItemPositions = (item: { positions?: Position[] } | undefined, row: Bal
   return position
 }
 
+type PostalMetadata =
+  | { codePostal: string[][]; statuses?: never }
+  | {
+      codePostal: string[]
+      libelleAcheminement: string | null
+      libellesAcheminement: Record<string, string>
+      statuses: string[]
+    }
+
+/** Preserve each code/label pair and all terminal states across position rows. */
+const getPostalMetadata = (
+  previous: PostalMetadata | undefined,
+  row: BalRow,
+  structured: boolean,
+): PostalMetadata => {
+  // Garder la projection historique à l’identique lors des reprises sans contribution postale.
+  if (!structured) {
+    return { codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [] }
+  }
+  const enrichment = row.ban_enrich_postal
+  const empty = previous?.statuses
+    ? previous
+    : {
+        codePostal: [],
+        libelleAcheminement: null,
+        libellesAcheminement: {},
+        statuses: [],
+      }
+  if (!enrichment || typeof enrichment !== 'object')
+    throw new TypeError('Invalid postal enrichment')
+  const { status, codes: incomingCodes, labels: incoming } = enrichment as Record<string, unknown>
+  if (
+    (status !== 'matched' && status !== 'not-found' && status !== 'ambiguous') ||
+    !Array.isArray(incomingCodes) ||
+    (status === 'matched' ? incomingCodes.length === 0 : incomingCodes.length !== 0) ||
+    !incoming ||
+    typeof incoming !== 'object' ||
+    Array.isArray(incoming) ||
+    Object.keys(incoming).length !== incomingCodes.length ||
+    new Set(incomingCodes).size !== incomingCodes.length
+  )
+    throw new TypeError('Invalid postal enrichment')
+  const labels = { ...empty.libellesAcheminement }
+  for (const code of incomingCodes) {
+    if (typeof code !== 'string' || !/^\d{5}$/.test(code) || !Object.hasOwn(incoming, code))
+      throw new TypeError('Invalid postal enrichment')
+    const label = (incoming as Record<string, unknown>)[code]
+    if (typeof label !== 'string' || !label.trim()) throw new TypeError('Invalid postal enrichment')
+    if (labels[code] !== undefined && labels[code] !== label)
+      throw new TypeError('Inconsistent postal delivery labels')
+    labels[code] = label
+  }
+  const codes = Object.keys(labels).sort()
+  return {
+    codePostal: codes,
+    libelleAcheminement: codes.length === 1 ? labels[codes[0]] : null,
+    libellesAcheminement: labels,
+    statuses: [...new Set([...empty.statuses, status])].sort(),
+  }
+}
+
+// Une colonne CSV textuelle ne change ni la projection ni l’empreinte du dépôt.
+export const hasStructuredPostal = (rows: BalRow[]) =>
+  rows.some(({ ban_enrich_postal: value }) => value !== undefined && typeof value !== 'string')
+
 export const getBanObjectsFromBalRows = (
   rows: BalRow[],
   defaultIsoCode: string,
   isWithId: boolean = true,
 ) => {
+  const structured = hasStructuredPostal(rows)
   const addresses: Record<string, BalEntity> = {}
   const commonToponyms: Record<string, BalEntity> = {}
   const districts: Record<string, BalEntity> = {}
@@ -174,9 +241,11 @@ export const getBanObjectsFromBalRows = (
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(
+            commonToponyms[rowIds.idCommonToponym]?.meta?.laPoste,
+            row,
+            structured,
+          ),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
@@ -233,15 +302,21 @@ export const getBanObjectsFromBalRows = (
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: {
-            codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [],
-          },
+          laPoste: getPostalMetadata(addresses[rowIds.idAddress]?.meta?.laPoste, row, structured),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
       }
     }
   })
+
+  if (structured) {
+    for (const address of Object.values(addresses)) {
+      const id = address.mainCommonToponymID
+      if (typeof id === 'string' && commonToponyms[id])
+        address.mainCommonToponym = commonToponyms[id]
+    }
+  }
 
   return {
     districts,

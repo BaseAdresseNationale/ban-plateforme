@@ -28,6 +28,47 @@ est arrondie au micromètre pour éviter un écart de reprojection au seuil. Une
 décimale positive utilise un point. Zéro désactive la proximité et exclut le bord.
 Une valeur vide, négative ou invalide empêche le démarrage.
 
+## Qui fait quoi dans une BAL ?
+
+Le **worker postal** est le processus de `postal-code` qui écoute RabbitMQ. Pour
+chaque ligne, il recherche les codes et libellés, puis renvoie la BAL avec son résultat
+postal. Il interroge directement PostgreSQL avec les mêmes règles que la consultation
+HTTP. Le serveur HTTP peut rester éteint.
+
+Le **merger** est le service distinct qui réunit les réponses des enrichisseurs.
+Le **writer** reçoit ensuite le résultat réuni et prépare les données à enregistrer.
+
+```mermaid
+flowchart TB
+  subgraph service["postal-code"]
+    http["Consultation HTTP"] --> recherche["Recherche postale"]
+    worker["Worker postal"] --> recherche
+  end
+  recherche --> pg[("PostgreSQL / PostGIS")]
+  mq["RabbitMQ"] -->|BAL à enrichir| worker
+  worker -->|Contribution postale| mq
+  mq -.->|Après raccordement| merger["merger · Réunit les contributions"]
+  merger -->|BAL enrichie| mq
+  mq -->|Enregistrement| writer["ban-core-writer"]
+  classDef serviceNode fill:#135F82,stroke:#7CCEEF,color:#FFFFFF
+  classDef storage fill:#604898,stroke:#BCABFF,color:#FFFFFF
+  classDef broker fill:#146755,stroke:#70D7B3,color:#FFFFFF
+  classDef downstream fill:#45576D,stroke:#9DB4CF,color:#FFFFFF
+  class http,worker,recherche serviceNode
+  class pg storage
+  class mq broker
+  class merger,writer downstream
+  style service fill:transparent,stroke:#8899AD
+```
+
+La liaison en pointillé reste à activer. Le worker écoute `bal.enrich` alors que
+le parser publie `bal.parsed`. Le changement de liaison doit être coordonné avec
+la prise en compte du résultat postal par le merger.
+
+Pour lancer le processus sur un environnement dédié, consultez le
+[guide d’enrichissement](ENRICHMENT.md) puis utilisez depuis la racine
+`pnpm --filter @ban/postal-code worker`.
+
 ## Lancer la consultation
 
 Versions requises : [package.json racine](../../package.json), `engines` et `packageManager`.
@@ -100,7 +141,7 @@ Aucune URL de base utilisateur utilisée par ce harnais ; détails dans son en-t
 
 L’enveloppe et `code_postal` sont conservés ; libellés appariés ajoutés. Paramètres query
 uniquement, WGS84 réellement transformé en Lambert-93, absence/ambiguïté/erreurs explicites.
-Pas de calcul pour un toponyme complet, worker BAL, raccord merger/writer ou audit.
+Pas de calcul géométrique propre au toponyme complet ni audit.
 Aucun référentiel réel fourni, téléchargé ou chargé pendant les tests.
 
 La consultation et l’alimentation utilisent du SQL paramétré via le pool Prisma,

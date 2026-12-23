@@ -5,8 +5,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean",
-    "dev": "tsup src/index.ts --format esm --dts --watch",
+    "build": "tsup src/index.ts src/pipeline.ts --format esm --dts --clean",
+    "dev": "tsup src/index.ts src/pipeline.ts --format esm --dts --watch",
     "test": "vitest run src",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
@@ -19,5 +19,15 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./pipeline": {
+      "types": "./dist/pipeline.d.ts",
+      "default": "./dist/pipeline.js"
+    }
+  }
 }

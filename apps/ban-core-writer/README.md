@@ -106,6 +106,16 @@ Les reçus et manifestes calculés avec une sérialisation différente requière
 une transition qualifiée avant reprise ou lecture. Le writer conserve leurs
 empreintes stockées.
 
+Pour une contribution postale structurée, le reçu lie le message au format de
+projection `postal-v1`. Une colonne CSV textuelle conserve son empreinte historique.
+Avant d’activer les contributions, arrêter les anciens consommateurs et terminer
+les dépôts en attente avec leur version d’origine. Appliquer la même procédure
+avant un retour arrière. Une version incompatible ne doit pas republier une autre
+interprétation du même dépôt après le commit PostgreSQL. Le message est transféré
+en quarantaine sans modifier le reçu. Après vérification du reçu et des files,
+rejouer la livraison avec le writer compatible et le même numéro de tentative.
+Le nouveau writer reconnaît aussi les anciens doublons terminés sans les republier.
+
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
 Le writer n’interroge pas les tables postales pour son journal. Leur migration le
 précède néanmoins dans la chaîne commune. Vérifier le [prérequis PostGIS](../../packages/prisma-client/migration.md)

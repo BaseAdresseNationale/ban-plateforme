@@ -24,6 +24,46 @@ describe('durable writer receipt', () => {
       expect(() => parseWriterMessage(input)).toThrow()
     },
   )
+  it('binds only structured contributions to their projection across writer upgrades', async () => {
+    const postal = {
+      ...message,
+      rows: [
+        {
+          ...message.rows[0],
+          ban_enrich_postal: { status: 'not-found', codes: [], labels: {} },
+        },
+      ],
+    }
+    const csv = { ...message, rows: [{ ...message.rows[0], ban_enrich_postal: 'source' }] }
+    let stored: { fingerprint: string; postgres_done: boolean; completed: boolean } | undefined
+    const query = vi.fn(async (sql: string, values: string[] = []) => {
+      if (sql.startsWith('INSERT')) {
+        stored = { fingerprint: values[1], postgres_done: false, completed: false }
+      }
+      return { rows: stored ? [stored] : [] }
+    })
+    const pool = { connect: async () => ({ query, release: vi.fn() }) } as unknown as Pool
+    const read = ({ deposit }: { deposit: Deposit }) => Promise.resolve(deposit.fingerprint)
+    for (const input of [message, csv]) {
+      stored = undefined
+      expect(await withDeposit(pool, input, read)).toBe(fingerprint(input))
+    }
+
+    stored = undefined
+    const digest = await withDeposit(pool, postal, read)
+    // Un ancien writer compare toujours le reçu avec la seule empreinte du message.
+    expect(digest).not.toBe(fingerprint(postal))
+    stored = { fingerprint: digest, postgres_done: true, completed: false }
+    expect(await withDeposit(pool, postal, read)).toBe(digest)
+    const process = vi.fn()
+    stored.fingerprint = fingerprint(postal)
+    await expect(withDeposit(pool, postal, process)).rejects.toThrow('projection')
+    expect(process).not.toHaveBeenCalled()
+    expect(stored.fingerprint).toBe(fingerprint(postal))
+    stored.completed = true
+    expect(await withDeposit(pool, postal, read)).toBe(fingerprint(postal))
+  })
+
   it('resumes the same receipt and rejects reuse before any mutation', async () => {
     let receipt: Deposit | undefined
     let rank = 0
