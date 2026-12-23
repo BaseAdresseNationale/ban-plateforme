@@ -61,6 +61,11 @@ export const rabbitmqConfig = {
             messageTtl: 30_000,
             deadLetterExchange: '',
             deadLetterRoutingKey: administrativeQueue,
+            arguments: {
+              'x-queue-type': 'quorum',
+              'x-dead-letter-strategy': 'at-least-once',
+              'x-overflow': 'reject-publish',
+            },
           },
         },
         [`${administrativeQueue}.dead-letter`]: { assert: true, options: queueOptions },

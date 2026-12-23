@@ -337,9 +337,20 @@ test('livraison administrative réelle sur ressources jetables', {
   })
   const input = await admin.subscribe(subscriptions.enrich)
   input.on('error', () => {})
-  const enrich = createAdministrativeConsumer(repository, admin)
+  const attempts: unknown[] = []
+  const enrich = createAdministrativeConsumer(
+    {
+      async read(id) {
+        if (attempts.length === 1) throw new Error('Synthetic interrupted read')
+        return repository.read(id)
+      },
+    },
+    admin,
+  )
   input.on('message', (message, content, ack) => {
-    void enrich(content, message.properties.headers?.['administrative-attempts'], ack)
+    const attempt = message.properties.headers?.['administrative-attempts']
+    attempts.push(attempt)
+    void enrich(content, attempt, ack)
   })
   await publishConfirmed(merger, 'input', {
     ...administrativeBal,
@@ -353,6 +364,7 @@ test('livraison administrative réelle sur ressources jetables', {
   })
   await waitUntil('enrichment', async () => Boolean(enriched))
   assert.ok(enriched)
+  assert.deepEqual(attempts, [undefined, 1])
   const documents = getBanObjectsFromBalRows(enriched.rows, 'fra')
   assert.equal(documents.districts[districtId].administrativeContext.context.population, 42)
   assert.equal(documents.districts[districtId].administrativeContext.revision, 3)

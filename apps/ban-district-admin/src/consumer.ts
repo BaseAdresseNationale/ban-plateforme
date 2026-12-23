@@ -18,12 +18,12 @@ export const createAdministrativeConsumer =
     attempts: unknown,
     ack: (error?: Error, recovery?: Recovery) => unknown,
   ): Promise<void> => {
-    let failure: unknown
+    let failure: Error | undefined
     try {
       const enriched = await enrichAdministrativeContext(content, repository)
       await publishConfirmed(broker, publications.enriched, enriched)
     } catch (error) {
-      failure = error
+      failure = error instanceof Error ? error : new Error('Administrative enrichment failed')
     }
     if (!failure) {
       await ack()

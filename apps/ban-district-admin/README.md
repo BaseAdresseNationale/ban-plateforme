@@ -47,7 +47,8 @@ Le contexte contient code/nom/type source, département/région, population et c
 lorsqu’ils existent ; zéro et listes vides sont conservés. Nom administratif et labels BAN
 restent distincts ; les codes postaux communaux ne remplacent pas le calcul postal par position.
 Un COG absent ou ambigu ne produit aucune écriture ; `--type <type-source>` permet une sélection
-exacte explicite. Le millésime du référentiel n’est pas l’année de chaque statistique source.
+exacte explicite. Un type vide ou composé uniquement d’espaces invalide la référence avant
+écriture. Le millésime du référentiel n’est pas l’année de chaque statistique source.
 
 ## Droits PostgreSQL
 
@@ -132,6 +133,14 @@ Une erreur SQL/publication déclenche jusqu'à trois reprises différées de 30 
 quarantaine dédiée. Si la publication de reprise ou de quarantaine échoue, l'original reste
 réessayable avec NACK/requeue. Les confirmations exigent persistance et routage mandatory ;
 les diagnostics ne contiennent ni URI ni erreurs SQL brutes.
+
+Les files `ban.ban-district-admin.retry` et `ban.writer-administrative-context.retry` sont
+créées en quorum avec `at-least-once` et `reject-publish`. Après expiration, RabbitMQ conserve
+la reprise jusqu’à confirmation du retour dans la file d’entrée. Un doublon reste possible.
+Si ces files existent déjà en mode classique, suspendre les nouveaux envois et laisser les
+consommateurs terminer les reprises. Vérifier que les compteurs de messages disponibles et
+non acquittés sont nuls avant d’arrêter les services et de supprimer uniquement ces deux files
+vides. Les services les recréent en quorum à leur redémarrage.
 
 ### Diagnostiquer une livraison en attente
 

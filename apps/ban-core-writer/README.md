@@ -9,6 +9,9 @@ Les mises à jour conditionnelles empêchent une révision ancienne de remplacer
 supérieure. La commune issue de la BAL reprend le contexte seulement si la ligne contient
 `ban_enrich_administrative_context`. Le merger attend cinq contributions après
 `bal.parsed`. Une commune sans contexte disponible peut être publiée sans cet enrichissement.
+En repli Mongo sans cycle de vie, les documents publiés gardent le contexte administratif
+et sa provenance, sans `districtId`, y compris dans les références imbriquées. Le cache source
+reste distinct et conserve son identifiant pour les mises à jour.
 Les exports FULL/DIFF v0.4 conservent leurs représentations.
 
 Le writer confirme le stockage Mongo avant d’appeler `onContextUpdated`, puis acquitte le
