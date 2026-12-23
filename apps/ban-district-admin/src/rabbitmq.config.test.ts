@@ -19,6 +19,11 @@ describe('administrative RabbitMQ topology', () => {
     expect(vhost?.queues?.['synthetic-admin.retry']).toMatchObject({
       options: {
         messageTtl: 50,
+        arguments: {
+          'x-queue-type': 'quorum',
+          'x-dead-letter-strategy': 'at-least-once',
+          'x-overflow': 'reject-publish',
+        },
         deadLetterExchange: '',
         deadLetterRoutingKey: 'synthetic-admin',
       },

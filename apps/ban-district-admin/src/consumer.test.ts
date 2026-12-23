@@ -80,6 +80,20 @@ describe('administrative enrichment acknowledgement', () => {
     }
   })
 
+  it('does not acknowledge a rejected read without first confirming a retry', async () => {
+    const publication = broker()
+    const ack = vi.fn()
+    await createAdministrativeConsumer({ read: vi.fn().mockRejectedValue(undefined) }, publication)(
+      administrativeBal,
+      0,
+      ack,
+    )
+    expect(publication.publish).toHaveBeenCalledWith(publications.retry, administrativeBal, {
+      options: { headers: { 'administrative-attempts': 1 } },
+    })
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+  })
+
   it('keeps the original retryable when both output and retry publication fail', async () => {
     const publication = broker()
     publication.publish.mockRejectedValue(new Error('Synthetic broker failure'))
