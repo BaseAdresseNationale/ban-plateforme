@@ -11,6 +11,12 @@ describe('writer administrative context topology', () => {
     )
     expect(vhost.queues['ban.writer-administrative-context.retry'].options).toMatchObject({
       deadLetterRoutingKey: 'ban.writer-administrative-context',
+      messageTtl: 30_000,
+      arguments: {
+        'x-queue-type': 'quorum',
+        'x-dead-letter-strategy': 'at-least-once',
+        'x-overflow': 'reject-publish',
+      },
       deadLetterExchange: '',
     })
     expect(vhost.publications[administrativePublications.retry]).toMatchObject({
