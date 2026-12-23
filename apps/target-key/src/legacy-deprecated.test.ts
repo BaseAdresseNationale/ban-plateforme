@@ -149,6 +149,51 @@ describe('BAL-local deprecated legacy lookup identifiers', () => {
       expect(result[index]).not.toHaveProperty('ban_enrich_retained_cle_interop')
     }
   })
+  it('resolves a standalone 99999 through the registry without creating address keys', () => {
+    const isolated = row({ numero: '99999', cle_interop: '96001_x001_99999' })
+    const input = prepareMessage({ id: 'legacy-isolated', rows: [isolated] })
+    expect(input.roads).toHaveLength(1)
+    expect(input.roads[0]).toMatchObject({ cog: '96001', toponymID: ids[1] })
+    expect(() => enrichMessage(input, {})).toThrow(InvalidTargetKeyInput)
+    const [result] = enrichMessage(input, { [input.rowKeys[0]]: 'abc123' }).rows
+    expect(result).toMatchObject({
+      cle_interop: '96001_x001_99999',
+      ban_enrich_legacy_deprecated_id_toponym: '96001_abc123',
+    })
+    expect(result).not.toHaveProperty('ban_enrich_legacy_deprecated_id_address')
+    expect(result).not.toHaveProperty('ban_enrich_retained_cle_interop')
+    expect(result).not.toHaveProperty('ban_enrich_deprecated_cle_interop')
+    expect(result).not.toHaveProperty('ban_enrich_ban_target_keys_address')
+  })
+  it('uses a permanent toponym prefix before allocating and prioritizes a shared address', () => {
+    const missing = row({ numero: 99999, cle_interop: '', id_ban_adresse: '' })
+    const permanent = row({ __balRowIndex: 1, numero: 99999, cle_interop: '96001_b002_99999' })
+    const rows = [missing, permanent]
+    const isolated = prepareMessage({ id: 'legacy-supplied', rows })
+    expect(isolated.roads).toEqual([])
+    for (const item of enrichMessage(isolated, {}).rows) {
+      expect(item.ban_enrich_legacy_deprecated_id_toponym).toBe('96001_b002')
+    }
+    const shared = prepareMessage({
+      id: 'legacy-shared',
+      rows: [...rows, row({ __balRowIndex: 2 })],
+    })
+    expect(shared.roads).toEqual([])
+    for (const item of enrichMessage(shared, {}).rows) {
+      expect(item.ban_enrich_legacy_deprecated_id_toponym).toBe('96001_a001')
+    }
+  })
+  it('does not allocate from a 99999 line in a file with incomplete BAN identifiers', () => {
+    const rows = [
+      row({ numero: 99999, cle_interop: '96001_x001_99999' }),
+      row({ __balRowIndex: 1, voie_nom: 'Autre voie', id_ban_adresse: '' }),
+    ]
+    const input = prepareMessage({ id: 'legacy-fallback', rows })
+    expect(input.roads).toEqual([])
+    expect(enrichMessage(input, {}).rows[0]).not.toHaveProperty(
+      'ban_enrich_legacy_deprecated_id_toponym',
+    )
+  })
   it('rejects a collision that would exceed the 512-character persistence limit', () => {
     const prepare = (length: number) => {
       const cle_interop = '96001_a001_00012_'.padEnd(length, 'a')

@@ -21,6 +21,7 @@ const historicalCollisionCode = (identity: string, attempt: number): string =>
 export const assignLegacyDeprecatedIds = (
   rows: Record<string, unknown>[],
   collisionCode = historicalCollisionCode,
+  standaloneToponyms: ReadonlyMap<string, string> = new Map(),
 ): LegacyDeprecatedRow[] => {
   const isWithIds = hasCompleteBanIds(rows)
   const owners = new Map<string, string>()
@@ -81,6 +82,7 @@ export const assignLegacyDeprecatedIds = (
     }
     return source
   })
+  for (const [id, alias] of standaloneToponyms) select('toponym', id, alias)
   // Le writer peut retenir une ligne sans clé, avant ou après une adresse du même toponyme.
   for (const [id, row] of unkeyed) {
     const alias = assigned.get(`toponym:${id}`)

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 
 import { normalize } from '@nivalis/normadresse'
 
+import { hasCompleteBanIds } from '@ban/shared-lib'
+
 import { InvalidTargetKeyInput } from './errors.js'
 import type { LegacyDeprecatedRow } from './legacy-deprecated.js'
 import { assignLegacyDeprecatedIds } from './legacy-deprecated.js'
@@ -23,6 +25,7 @@ export interface PreparedMessage {
   roads: Road[]
   rowKeys: string[]
   numbers: (number | undefined)[]
+  standaloneToponyms: Map<string, Road | string>
 }
 
 export interface EnrichedRow extends LegacyDeprecatedRow {
@@ -158,6 +161,8 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
   const numbers: (number | undefined)[] = []
   const indices = new Set<number>()
   const labelsByUUID = new Map<string, string>()
+  const standaloneToponyms = new Map<string, Road | string>()
+  const withAddressKey = new Set<string>()
   for (const row of input.rows) {
     if (
       !record(row) ||
@@ -214,10 +219,21 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
         ? row.id_ban_toponyme.toLowerCase()
         : undefined
     const key = JSON.stringify([scope, toponymID ?? null, label])
-    const needsCode =
-      number !== undefined &&
-      number !== toponymWithoutAddress &&
-      !eligibleProvidedKey(row.cle_interop, number)
+    const interop = row.cle_interop
+    const provided = eligibleProvidedKey(interop, number)
+    const needsCode = number !== undefined && number !== toponymWithoutAddress && !provided
+    if (toponymID) {
+      if (number === toponymWithoutAddress) {
+        const previous = standaloneToponyms.get(toponymID)
+        if (typeof previous !== 'string' && provided) {
+          standaloneToponyms.set(toponymID, interop.split('_').slice(0, 2).join('_'))
+        } else if (!previous) {
+          standaloneToponyms.set(toponymID, { key, cog: scope, label, toponymID })
+        }
+      } else if (number !== undefined || provided) {
+        withAddressKey.add(toponymID)
+      }
+    }
     if (!label || (needsCode && [...label].length > maxRoadLabelLength)) {
       throw new InvalidTargetKeyInput()
     }
@@ -234,11 +250,23 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
     rowKeys.push(key)
     numbers.push(number)
   }
+  const rows = input.rows as Record<string, unknown>[]
+  // Seul un lieu-dit isolé avec UUID nécessite une voie pour le lookup.
+  if (standaloneToponyms.size && !hasCompleteBanIds(rows)) standaloneToponyms.clear()
+  for (const [toponymID, candidate] of standaloneToponyms) {
+    if (withAddressKey.has(toponymID)) {
+      standaloneToponyms.delete(toponymID)
+    } else if (typeof candidate !== 'string') {
+      if ([...candidate.label].length > maxRoadLabelLength) throw new InvalidTargetKeyInput()
+      roads.set(candidate.key, candidate)
+    }
+  }
   return {
     id: input.id,
     inputHash,
     original: input,
-    rows: input.rows as Record<string, unknown>[],
+    rows,
+    standaloneToponyms,
     roads: [...roads.values()],
     rowKeys,
     numbers,
@@ -307,5 +335,16 @@ export const enrichMessage = (input: PreparedMessage, codes: Record<string, stri
       ban_enrich_ban_target_keys_district: [`${district}`],
     }
   })
-  return { ...input.original, rows: assignLegacyDeprecatedIds(rows) }
+  const aliases = new Map<string, string>()
+  for (const [id, candidate] of input.standaloneToponyms) {
+    if (typeof candidate === 'string') {
+      aliases.set(id, candidate)
+    } else {
+      const code = codes[candidate.key]
+      if (typeof code !== 'string' || !/^[a-zA-Z0-9]{1,32}$/.test(code))
+        throw new InvalidTargetKeyInput()
+      aliases.set(id, `${candidate.cog}_${code}`.toLowerCase())
+    }
+  }
+  return { ...input.original, rows: assignLegacyDeprecatedIds(rows, undefined, aliases) }
 }
