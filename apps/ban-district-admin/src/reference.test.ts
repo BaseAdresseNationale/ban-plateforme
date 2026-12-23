@@ -75,6 +75,7 @@ describe('versioned administrative reference', () => {
       [{ ...commune, codesPostaux: ['bad'] }],
       [{ ...commune, departement: '95' }],
       [{ ...commune, nom: '' }],
+      [{ ...commune, type: ' \t' }],
     ].map((communes) => ({ communes })),
   )('rejects invalid or incomplete source records %#', ({ communes }) => {
     expect(() => createReference(currentReference, files(communes))).toThrow()

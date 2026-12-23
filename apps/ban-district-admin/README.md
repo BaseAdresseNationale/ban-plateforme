@@ -40,7 +40,8 @@ Le contexte contient code/nom/type source, département/région, population et c
 lorsqu’ils existent ; zéro et listes vides sont conservés. Nom administratif et labels BAN
 restent distincts ; les codes postaux communaux ne remplacent pas le calcul postal par position.
 Un COG absent ou ambigu ne produit aucune écriture ; `--type <type-source>` permet une sélection
-exacte explicite. Le millésime du référentiel n’est pas l’année de chaque statistique source.
+exacte explicite. Un type vide ou composé uniquement d’espaces invalide la référence avant
+écriture. Le millésime du référentiel n’est pas l’année de chaque statistique source.
 
 ## Droits PostgreSQL
 
