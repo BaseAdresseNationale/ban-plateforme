@@ -36,6 +36,11 @@ export const createLookupRabbitConfig = (
             messageTtl: delay,
             deadLetterExchange: '',
             deadLetterRoutingKey: name,
+            arguments: {
+              'x-queue-type': 'quorum',
+              'x-dead-letter-strategy': 'at-least-once',
+              'x-overflow': 'reject-publish',
+            },
           },
         },
       ],

@@ -66,6 +66,16 @@ orphelins éventuels ; il ne s’agit pas d’une clôture instantanée des écr
 Les journaux de demandes/ordres restent conservés pour la garantie de rejeu ; leur rétention
 métier n’est pas introduite dans ce lot. Un service arrêté ne réalise pas de nettoyage périodique.
 
+## Files de reprise
+
+Les reprises de publication et de mise à jour administrative utilisent des files quorum.
+Après 30 secondes, RabbitMQ conserve chaque message jusqu’à confirmation de son retour
+vers sa file de travail. Si les files de reprise existent en mode classique, suspendre
+les producteurs, laisser les consommateurs vider les files, puis arrêter les consommateurs.
+Vérifier que les compteurs de messages prêts et non acquittés sont nuls avant de supprimer
+uniquement les anciennes files de reprise vides. Redémarrer les consommateurs pour les
+recréer en quorum avant de relancer les producteurs.
+
 ## Preuves
 
 Les unités testent les décisions et erreurs sans services ; les intégrations Mongo réelles
