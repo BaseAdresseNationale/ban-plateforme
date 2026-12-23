@@ -14,6 +14,8 @@ Ce rang ordonne les demandes de publication et leurs reprises, pas les révision
 les requêtes HTTP en amont ni `idRevision`/`dateRevision`. Une BAL multicommunale est partitionnée
 par UUID communal ; toutes ses demandes `lookupRequests` héritent du même rang et sont réservées
 avant la première publication. La visibilité est atomique par commune, sans atomicité entre communes.
+Après chaque bascule de BAL, le writer relit la révision administrative. Si elle a avancé
+pendant la préparation, il reprend la projection au même rang avant acquittement.
 
 `lookupCounters` contient un seul slot `pending` associant identifiant, hash, communes et rang
 attribué dans la même mise à jour atomique. Un worker suivant termine ce slot avant d’attribuer
