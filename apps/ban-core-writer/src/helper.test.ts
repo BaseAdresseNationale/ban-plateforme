@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import type { BalRow } from '@ban/rabbitmq'
+
 import { getBanObjectsFromBalRows } from './helper.js'
 
 const row = {
@@ -158,4 +160,152 @@ it('groups case-equivalent UUIDs and keeps every position and parent reference',
   expect(address.districtID).toBe(ids.id_ban_commune.toLowerCase())
   expect(address.secondaryCommonToponymIDs).toEqual([ids.id_ban_toponyme.toLowerCase()])
   expect(first.id_ban_commune).toBe(ids.id_ban_commune)
+})
+
+const postalRow = {
+  __balRowIndex: 0,
+  commune_insee: '96001',
+  commune_nom: 'Commune fictive',
+  id_ban_commune: '00000000-0000-4000-8000-000000096001',
+  id_ban_toponyme: '00000000-0000-4000-8000-000000096002',
+  id_ban_adresse: '00000000-0000-4000-8000-000000096003',
+  voie_nom: 'Voie fictive',
+  numero: '12',
+  long: 2,
+  lat: 46,
+  ban_enrich_postal: {
+    status: 'matched',
+    codes: ['96001'],
+    labels: { '96001': 'COMMUNE FICTIVE' },
+  },
+}
+const select = (rows: BalRow[] = [postalRow]) => {
+  const objects = getBanObjectsFromBalRows(rows, 'fra')
+  return {
+    address: objects.addresses[postalRow.id_ban_adresse],
+    toponym: objects.commonToponyms[postalRow.id_ban_toponyme],
+  }
+}
+
+describe('writer postal mapping', () => {
+  it('keeps the previous projection for replay and ignores source CSV cells pretending to be contributions', () => {
+    const input = { ...postalRow, ban_enrich_postal: undefined }
+    for (const object of Object.values(select([input]))) {
+      expect(object.meta.laPoste).toEqual({ codePostal: [] })
+    }
+    const csv = { ...input, ban_enrich_postal: 'source', ban_enrich_code_postal: '96001|96002' }
+    for (const object of Object.values(select([csv]))) {
+      expect(object.meta.laPoste).toEqual({ codePostal: [['96001', '96002']] })
+    }
+    expect(() => select([postalRow, csv])).toThrow('Invalid postal enrichment')
+  })
+
+  it('uses the final toponym aggregate even for the first of two distinct addresses', () => {
+    const other = {
+      ...postalRow,
+      __balRowIndex: 1,
+      numero: '13',
+      id_ban_adresse: '00000000-0000-4000-8000-000000096004',
+      ban_enrich_postal: { status: 'matched', codes: ['96002'], labels: { '96002': 'SECTEUR' } },
+    }
+    for (const rows of [
+      [postalRow, other],
+      [other, postalRow],
+    ]) {
+      const { address, toponym } = select(rows)
+      expect(address.mainCommonToponym).toMatchObject({ meta: { laPoste: toponym.meta.laPoste } })
+      expect(address.meta.laPoste?.codePostal).toEqual(['96001'])
+    }
+  })
+
+  it('passes flat postal codes and paired delivery labels to both read objects', () => {
+    for (const object of Object.values(select())) {
+      expect(object.meta.laPoste).toEqual({
+        codePostal: ['96001'],
+        libelleAcheminement: 'COMMUNE FICTIVE',
+        libellesAcheminement: { '96001': 'COMMUNE FICTIVE' },
+        statuses: ['matched'],
+      })
+    }
+  })
+
+  it('unions postal results from position rows without dropping a position or nesting arrays', () => {
+    const second = {
+      ...postalRow,
+      __balRowIndex: 1,
+      lat: 47,
+      ban_enrich_postal: {
+        status: 'matched',
+        codes: ['96002'],
+        labels: { '96002': 'SECTEUR FICTIF' },
+      },
+    }
+    const input = [postalRow, second, second]
+    const result = select(input)
+    expect(result.address.positions).toHaveLength(3)
+    for (const object of Object.values(result)) {
+      expect(object.meta.laPoste).toEqual({
+        codePostal: ['96001', '96002'],
+        libelleAcheminement: null,
+        libellesAcheminement: { '96001': 'COMMUNE FICTIVE', '96002': 'SECTEUR FICTIF' },
+        statuses: ['matched'],
+      })
+    }
+    expect(select(input).address.meta.laPoste).toEqual(result.address.meta.laPoste)
+  })
+
+  it.each(['not-found', 'ambiguous'])(
+    'keeps the explicit %s result without fabricating a code',
+    (status) => {
+      const input = { ...postalRow, ban_enrich_postal: { status, codes: [], labels: {} } }
+      for (const object of Object.values(select([input]))) {
+        expect(object.meta.laPoste).toEqual({
+          codePostal: [],
+          libelleAcheminement: null,
+          libellesAcheminement: {},
+          statuses: [status],
+        })
+      }
+    },
+  )
+
+  it('keeps an uncertain result beside a matched position', () => {
+    const result = select([
+      postalRow,
+      { ...postalRow, ban_enrich_postal: { status: 'ambiguous', codes: [], labels: {} } },
+    ])
+    expect(result.address.meta.laPoste?.statuses).toEqual(['ambiguous', 'matched'])
+  })
+
+  it('refuses inconsistent paired labels rather than silently selecting the last row', () => {
+    expect(() =>
+      select([
+        postalRow,
+        {
+          ...postalRow,
+          ban_enrich_postal: {
+            ...postalRow.ban_enrich_postal,
+            labels: { '96001': 'CONFLICTING LABEL' },
+          },
+        },
+      ]),
+    ).toThrow('Inconsistent postal delivery labels')
+  })
+
+  it.each([
+    null,
+    {},
+    { status: 'matched', codes: [['96001']], labels: {} },
+    { status: ['ambiguous'], codes: [], labels: {} },
+    { status: 'matched', codes: ['96001', '96001'], labels: { '96001': 'FICTIVE' } },
+    { status: 'matched', codes: ['96001'], labels: {} },
+    { status: 'matched', codes: [], labels: {} },
+    { status: 'ambiguous', codes: ['96001'], labels: { '96001': 'FICTIVE' } },
+    { status: 'not-found', codes: [], labels: { '96001': 'FICTIVE' } },
+    { status: 'matched', codes: ['96001'], labels: { '96001': ' ' } },
+  ])('refuses malformed enrichment %#', (postal) => {
+    expect(() =>
+      getBanObjectsFromBalRows([{ ...postalRow, ban_enrich_postal: postal }], 'fra'),
+    ).toThrow('Invalid postal enrichment')
+  })
 })

@@ -553,7 +553,7 @@ ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── postal-code/           # API et référentiel postal PostgreSQL/PostGIS
+│   ├── postal-code/           # Consultation, import et enrichissement postal
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Calcul des clés de ciblage et d’interopérabilité
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
@@ -582,17 +582,19 @@ auprès de son code ; les points d’entrée sont regroupés en fin de ce docume
 
 ## Service postal
 
-`postal-code` est un service HTTP indépendant qui consulte un référentiel
-postal PostgreSQL/PostGIS. Il ne consomme pas les messages BAL et n’est pas
-raccordé au merger ou au writer.
+`postal-code` propose une consultation HTTP et un processus d’enrichissement des BAL
+qui écoute RabbitMQ. Les deux interrogent directement le même référentiel PostgreSQL/PostGIS.
+Le [worker postal](apps/postal-code/ENRICHMENT.md) calcule la contribution postale.
+Le service `merger` rassemble les contributions. Le worker écoute encore `bal.enrich`,
+distinct de `bal.parsed` publié par le parser. Le raccordement au flux courant reste à activer.
 
 La migration `0012_postal_reference` crée les tables du schéma `postal`.
 L’alimentation des références est une opération explicite à partir de fichiers
 locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
 Sans référentiel chargé, la consultation répond `503`.
 
-La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
-charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Le serveur HTTP requiert un jeton `POSTAL_CODE_ADMIN_TOKEN` en plus de `PG_URL`.
+Il ne charge pas de `.env` lorsqu’il est lancé seul. Fournissez son environnement.
 Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
 
 Le lanceur `scripts/deploy-prod.sh` exclut par défaut le serveur HTTP postal,

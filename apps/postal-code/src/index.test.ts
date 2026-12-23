@@ -50,6 +50,7 @@ describe('postal entry point', () => {
       for (const file of [
         'app', 'auth', 'config', 'lookup', 'repository',
         'reference-writer', 'reference-import', 'import-cli',
+        'enrichment', 'consumer', 'rabbitmq.config', 'worker',
         'index',
       ]) {
         await import(pathToFileURL(process.cwd() + '/' + file + '.ts').href)

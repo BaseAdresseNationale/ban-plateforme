@@ -31,7 +31,10 @@ export class PostalError extends Error {
 
 const invalidInput = () => new PostalError(400, 'Invalid postal lookup parameters')
 
-export function parsePostalInput(query: Record<string, unknown>): PostalInput {
+export function parsePostalInput(
+  query: Record<string, unknown>,
+  source: 'http' | 'bal' = 'http',
+): PostalInput {
   if (Object.keys(query).some((key) => !['inseeCom', 'long', 'lat'].includes(key))) {
     throw invalidInput()
   }
@@ -47,6 +50,10 @@ export function parsePostalInput(query: Record<string, unknown>): PostalInput {
   if (long === undefined && inseeCom === undefined) throw invalidInput()
   if (long === undefined) return { inseeCom: inseeCom as string }
   const coordinate = (value: unknown, limit: number) => {
+    if (source === 'bal' && typeof value === 'number') {
+      if (!Number.isFinite(value) || Math.abs(value) > limit) throw invalidInput()
+      return value
+    }
     if (typeof value !== 'string' || value.length > 32 || value.trim() !== value || value === '') {
       throw invalidInput()
     }

@@ -546,12 +546,18 @@ importers:
       '@ban/prisma-client':
         specifier: workspace:*
         version: link:../../packages/prisma-client
+      '@ban/rabbitmq':
+        specifier: workspace:*
+        version: link:../../packages/rabbitmq
       csv-parse:
         specifier: 6.2.1
         version: 6.2.1
       express:
         specifier: 'catalog:'
         version: 5.3.0
+      rascal:
+        specifier: 'catalog:'
+        version: 22.0.0(amqplib@0.10.8)
       stream-json:
         specifier: 3.9.0
         version: 3.9.0

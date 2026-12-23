@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from 'pg'
 import type { BalMessage } from '@ban/rabbitmq'
 
 import { InvalidBalError, PermanentWriterError } from './errors.js'
+import { hasStructuredPostal } from './helper.js'
 
 export interface Deposit {
   id: string
@@ -81,11 +82,21 @@ export async function withDeposit<T>(
       const existing = await client.query<Deposit>('SELECT * FROM ban.writer_deposit WHERE id=$1', [
         message.id,
       ])
-      const digest = fingerprint(message)
+      // L’ancien writer doit aussi refuser de reprendre une projection qu’il ignore.
+      const postal = hasStructuredPostal(message.rows)
+      const digest = fingerprint(postal ? ['postal-v1', message] : message)
       if (existing.rows[0]) {
         deposit = existing.rows[0]
         if (deposit.fingerprint !== digest) {
-          throw new PermanentWriterError('Identifiant de dépôt réutilisé avec un contenu différent')
+          if (!postal || deposit.fingerprint !== fingerprint(message)) {
+            throw new PermanentWriterError(
+              'Identifiant de dépôt réutilisé avec un contenu différent',
+            )
+          }
+          // Un doublon terminé ne réécrit ni PostgreSQL ni MongoDB.
+          if (!deposit.completed) {
+            throw new PermanentWriterError('Reprise avec une projection postale incompatible')
+          }
         }
       } else {
         const inserted = await client.query<Deposit>(
