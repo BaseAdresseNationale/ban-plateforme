@@ -24,7 +24,7 @@ const alias = (value: unknown, id: string): value is LookupAlias =>
   record(value) &&
   value.alias === id &&
   ['_id', 'districtId', 'versionId', 'documentId'].every((key) => text(value[key])) &&
-  ['district', 'toponym', 'address'].includes(String(value.kind))
+  (value.kind === 'district' || value.kind === 'toponym' || value.kind === 'address')
 const manifest = (value: unknown, districtId: string): value is LookupManifest =>
   record(value) &&
   value._id === districtId &&
@@ -107,6 +107,12 @@ export const createLookupReader =
           !text(document.legacyDeprecatedId) ||
           !isLookupPayload(selected.kind, document.payload) ||
           document.payload.banId !== document.banId ||
+          (document.kind === 'district' && document.banId !== selected.districtId) ||
+          (document.payload.banIdDistrict !== undefined &&
+            document.payload.banIdDistrict !== selected.districtId) ||
+          (record(document.payload.commune) &&
+            document.payload.commune.banId !== undefined &&
+            document.payload.commune.banId !== selected.districtId) ||
           document.payload.id !==
             (selected.kind === 'district'
               ? document.payload.codeCommune
