@@ -16,10 +16,7 @@ export function acceptedLookupMessage(message: BalMessage, rank: string): ReadyB
   const rows = [...communes].flatMap(([districtId, group]) => {
     if (
       group.some(
-        (row) =>
-          !row.ban_enrich_administrative_context ||
-          row.numero === undefined ||
-          String(row.numero).trim() === '',
+        (row) => !row.ban_enrich_administrative_context || String(row.numero ?? '').trim() === '',
       )
     )
       return []

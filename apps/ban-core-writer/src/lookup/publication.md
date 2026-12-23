@@ -7,7 +7,9 @@ il confirme ensuite l’envoi de `bal.lookup.accepted` avec le rang durable de
 ce dépôt. Le worker Lookup reçoit ce message et prépare ses documents par
 commune. Un import en repli n’alimente pas Lookup V1, qui requiert des Ban-ID.
 Une commune dont il manque le contexte administratif ou dont une ligne a un
-numéro vide n’alimente pas non plus cette projection.
+numéro absent, `null`, vide ou composé d’espaces n’alimente pas non plus cette
+projection. Zéro reste un numéro valide. Un type de position inconnu donne
+`autre` aussi bien sur l’adresse que dans la liste de ses positions.
 Le journal `lookupMessages` lie immuablement son identifiant au hash de son contenu complet.
 À sa **première réception durable par le writer**, un rang global monotone lui est attribué.
 Ce rang ordonne les demandes de publication et leurs reprises, pas les révisions métier,

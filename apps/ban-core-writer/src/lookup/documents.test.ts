@@ -255,7 +255,7 @@ it('replaces whole parcel metadata only when a later row supplies source metadat
     ])[0].payload.parcelles,
   ).toEqual(['synthetic-A'])
 })
-it.each(['', 'unknown-position'])(
+it.each(['', 'unknown-position', 'constructor', 'toString', '__proto__'])(
   'uses historical autre fallback for position cell %s',
   (position) => {
     const address = prepared([fixtureRow({ position })])[0].payload
