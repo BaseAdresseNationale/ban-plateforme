@@ -41,8 +41,16 @@ pnpm --filter @ban/ban-core-writer build
 node apps/ban-core-writer/dist/index.js
 ```
 
-Configuration utilisée : `PG_URL`, variables `PG_*`, `MONGO_HOST`, `MONGO_PORT`, `MONGO_DB`,
-`RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`. Pour la recette, fournissez les variables du projet dans le terminal de lancement.
+Pour la recette, fournissez dans le terminal de lancement `PG_URL`, les variables `PG_*`,
+`MONGO_DB`, `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER` et `RABBITMQ_PASSWORD`.
+Le writer utilise en priorité `MONGO_URI` si elle est renseignée, même lorsque Lookup
+est désactivé. À défaut, il construit la connexion à partir de `MONGO_HOST`, du port
+`MONGO_PORT` ou des identifiants configurés pour une connexion SRV. La base sélectionnée
+reste `MONGO_DB`. Vérifiez la destination effective avant tout lancement.
+
+Avec Lookup actif, le cache administratif utilise des lectures sur le primaire et
+des écritures confirmées à la majorité. Un démarrage incomplet déclenche la fermeture
+des connexions ouvertes par le writer et l’arrêt du consommateur Lookup s’il a démarré.
 La file administrative est `ban.writer-administrative-context`, sa reprise a le suffixe `.retry`,
 sa quarantaine `.dead-letter`. Le worker admin doit utiliser le même vhost `/`.
 

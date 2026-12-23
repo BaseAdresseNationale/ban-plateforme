@@ -78,7 +78,10 @@ export const startLookupWriter = async (
         report('acknowledgement-failed'),
       )
     })
-    const collection = db.collection<{ _id: string }>('administrativeContexts')
+    const collection = db.collection<{ _id: string }>('administrativeContexts', {
+      readPreference: 'primary',
+      writeConcern: { w: 'majority' },
+    })
     const administrative = createAdministrativeProjectionConsumer(
       {
         updateOne: (filter, update, options) => collection.updateOne(filter, update, options),

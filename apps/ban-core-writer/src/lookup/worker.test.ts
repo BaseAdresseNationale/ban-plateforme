@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import type { MongoClient } from 'mongodb'
+import type { Db, MongoClient } from 'mongodb'
 import rascal from 'rascal'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   publishConfirmed,
@@ -17,6 +17,31 @@ import { createLookupRabbitConfig } from './rabbitmq.config.js'
 import { fixtureAdmin, fixtureBal, fixtureIds } from './test-support/fixture.js'
 import { createLookupTestResources } from './test-support/test-resources.js'
 import { startLookupWriter } from './worker.js'
+
+it('uses primary reads and majority writes for the cache on a shared database', async () => {
+  const collection = vi.fn(() => ({ createIndex: vi.fn() }))
+  const broker = {
+    on: vi.fn(),
+    subscribe: async () => ({ on: vi.fn() }),
+    shutdown: vi.fn(),
+  }
+  const stop = await startLookupWriter({
+    db: { collection } as unknown as Db,
+    env: {
+      RABBITMQ_HOST: '127.0.0.1',
+      RABBITMQ_PORT: '1',
+      RABBITMQ_USER: 'synthetic',
+      RABBITMQ_PASSWORD: 'synthetic',
+    },
+    createBroker: async () =>
+      broker as unknown as Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>>,
+  })
+  await stop()
+  expect(collection).toHaveBeenCalledWith('administrativeContexts', {
+    readPreference: 'primary',
+    writeConcern: { w: 'majority' },
+  })
+})
 
 it('binds Lookup to the accepted writer output rather than the merger output', () => {
   const config = createLookupRabbitConfig({ hostname: '127.0.0.1', port: 1 })

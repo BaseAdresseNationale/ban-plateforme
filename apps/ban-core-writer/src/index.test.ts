@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BalMessage } from '@ban/rabbitmq'
 
@@ -16,7 +16,12 @@ const mocks = vi.hoisted(() => ({
   end: vi.fn(),
   cleanup: vi.fn(),
   connect: vi.fn(),
+  close: vi.fn(),
+  shutdown: vi.fn(),
+  startLookup: vi.fn(),
+  subscribe: vi.fn(),
 }))
+vi.mock('./lookup/worker.js', () => ({ startLookupWriter: mocks.startLookup }))
 vi.mock('@ban/config', () => ({
   env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
 }))
@@ -59,6 +64,7 @@ vi.mock('mongodb', () => ({
     async connect() {
       await mocks.connect()
     }
+    close = mocks.close
     db() {
       return { collection: () => ({}) }
     }
@@ -71,7 +77,8 @@ vi.mock('rascal', () => ({
   default: {
     BrokerAsPromised: {
       create: async () => ({
-        subscribe: async (name: string) => ({ on: name === 'input' ? mocks.on : vi.fn() }),
+        subscribe: mocks.subscribe,
+        shutdown: mocks.shutdown,
       }),
     },
   },
@@ -82,15 +89,57 @@ vi.mock('./rabbitmq.config.js', () => ({
 }))
 
 describe('writer message completion', () => {
+  afterEach(() => vi.unstubAllEnvs())
   beforeEach(() => {
+    vi.stubEnv('LOOKUP_ENABLED', '0')
     vi.resetModules()
     vi.clearAllMocks()
+    mocks.subscribe.mockReset().mockImplementation(async (name: string) => ({
+      on: name === 'input' ? mocks.on : vi.fn(),
+    }))
+    mocks.shutdown.mockReset().mockResolvedValue(undefined)
+    mocks.close.mockReset().mockResolvedValue(undefined)
+    mocks.startLookup.mockReset()
     mocks.persist.mockReset().mockImplementation(async (_pool, _message, publish) => {
       await publish({ districts: {}, commonToponyms: {}, addresses: {} }, true)
     })
     mocks.mongo.mockReset().mockResolvedValue(undefined)
     mocks.cleanup.mockReset().mockResolvedValue(0)
     mocks.connect.mockReset().mockResolvedValue(undefined)
+  })
+  it('closes the parent broker and Mongo if Lookup fails to start', async () => {
+    vi.stubEnv('LOOKUP_ENABLED', '1')
+    const failure = new Error('Lookup startup failed')
+    mocks.startLookup.mockRejectedValueOnce(failure)
+    mocks.shutdown.mockRejectedValueOnce(new Error('Shutdown failed'))
+    const { startWriter } = await import('./index.js')
+    await expect(startWriter()).rejects.toBe(failure)
+    expect(mocks.shutdown).toHaveBeenCalledOnce()
+    expect(mocks.close).toHaveBeenCalledOnce()
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+  })
+  it('stops Lookup before closing shared Mongo when the parent subscription fails', async () => {
+    vi.stubEnv('LOOKUP_ENABLED', '1')
+    const stopLookup = vi.fn()
+    mocks.startLookup.mockResolvedValueOnce(stopLookup)
+    mocks.subscribe.mockRejectedValueOnce(new Error('Subscription failed'))
+    const { startWriter } = await import('./index.js')
+    await expect(startWriter()).rejects.toThrow('Subscription failed')
+    expect(mocks.shutdown).toHaveBeenCalledOnce()
+    expect(stopLookup).toHaveBeenCalledOnce()
+    expect(mocks.close).toHaveBeenCalledOnce()
+    expect(stopLookup).toHaveBeenCalledBefore(mocks.close)
+  })
+  it('closes Mongo after a failed connection and stops a running writer only once', async () => {
+    mocks.connect.mockRejectedValueOnce(new Error('Connection failed'))
+    const { startWriter } = await import('./index.js')
+    await expect(startWriter()).rejects.toThrow('Connection failed')
+    expect(mocks.close).toHaveBeenCalledOnce()
+    expect(mocks.shutdown).not.toHaveBeenCalled()
+    const stop = await startWriter()
+    await Promise.all([stop(), stop()])
+    expect(mocks.close).toHaveBeenCalledTimes(2)
+    expect(mocks.shutdown).toHaveBeenCalledOnce()
   })
   async function listener() {
     const { startWriter } = await import('./index.js')
