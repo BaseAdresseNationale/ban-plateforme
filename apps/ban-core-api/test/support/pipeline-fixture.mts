@@ -1,14 +1,15 @@
 /** Owned, synthetic integration infrastructure shared by the test and human recipe.
  * Parser, merger, writer and API use their compiled service entry points.
- * Postal, administrative and target-key consumers are real; beauty and old-district use fixtures.
+ * All five enrichers process synthetic data, including an isolated SQLite Gazetteer.
  */
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -419,7 +420,6 @@ export async function createPipelineFixture() {
         Object.assign(vhost[field], source[field])
     const queues = {
       parsed: 'ban.lookup-http-parsed',
-      fixtures: 'ban.lookup-http-fixtures',
       observe: 'ban.lookup-http-observe',
       ready: 'ban.lookup-http-ready',
       accepted: 'ban.lookup-http-accepted',
@@ -435,7 +435,6 @@ export async function createPipelineFixture() {
     )
     for (const [name, queue, key] of [
       ['parsed', queues.parsed, 'bal.parsed'],
-      ['fixtures', queues.fixtures, 'bal.parsed'],
       ['observe', queues.observe, 'bal.enriched.*'],
       ['ready', queues.ready, 'bal.ready'],
       ['accepted', queues.accepted, routingKeys.balLookupAccepted],
@@ -445,19 +444,14 @@ export async function createPipelineFixture() {
       })
       Object.assign(vhost.subscriptions, { [`fixture-${name}`]: { queue, prefetch: 1 } })
     }
-    for (const [name, key] of [
-      ['parsed', 'bal.parsed'],
-      ['beauty', 'bal.enriched.beautifier'],
-      ['old', 'bal.enriched.old-district'],
-    ])
-      Object.assign(vhost.publications, {
-        [`fixture-${name}`]: {
-          exchange: 'ban.pipeline',
-          routingKey: key,
-          confirm: true,
-          options: { persistent: true, mandatory: true },
-        },
-      })
+    Object.assign(vhost.publications, {
+      'fixture-parsed': {
+        exchange: 'ban.pipeline',
+        routingKey: 'bal.parsed',
+        confirm: true,
+        options: { persistent: true, mandatory: true },
+      },
+    })
     for (const [name, queue] of [
       ['postal', 'ban.postal-code.dead-letter'],
       ['admin', 'ban.ban-district-admin.dead-letter'],
@@ -512,33 +506,6 @@ export async function createPipelineFixture() {
       parsed.push(content)
       ack()
     })
-    await subscribe('fixture-fixtures', async (content, _message, ack) => {
-      const rows = content.rows as Record<string, unknown>[]
-      const beauty = {
-        ...content,
-        rows: rows.map((row) => ({
-          ...row,
-          ban_enrich_beautified_suffixe: String(row.suffixe ?? ''),
-          ...Object.fromEntries(
-            ['voie_nom', 'commune_nom', 'lieudit_complement_nom'].map((name) => [
-              `ban_enrich_beautified_labels_${name}`,
-              row[name] ? [{ isoCode: 'fra', value: row[name] }] : [],
-            ]),
-          ),
-        })),
-      }
-      const old = {
-        ...content,
-        rows: rows.map((row) => ({
-          ...row,
-          ban_enrich_old_district_name: undefined,
-          ban_enrich_old_district_code: undefined,
-        })),
-      }
-      await publishConfirmed(activeBroker, 'fixture-beauty', beauty)
-      await publishConfirmed(activeBroker, 'fixture-old', old)
-      ack()
-    })
     await subscribe('fixture-observe', (content, message, ack) => {
       observed.push({
         id: String(content.id),
@@ -571,7 +538,48 @@ export async function createPipelineFixture() {
         report: () => {},
       }),
     )
+    apiDirectory = await mkdtemp(path.join(os.tmpdir(), 'ban-lookup-api-'))
+    const dataRoot = apiDirectory
+    const data = path.join(dataRoot, 'data')
+    await mkdir(data)
+    const gazetteerPath = path.join(data, 'gazetteer.sqlite')
+    const sqlite = new DatabaseSync(gazetteerPath)
+    try {
+      // A valid historical contour away from the test BAL exercises a real negative lookup.
+      sqlite.exec('CREATE TABLE keyv (key TEXT PRIMARY KEY, value TEXT)')
+      const insert = sqlite.prepare('INSERT INTO keyv VALUES (?, ?)')
+      insert.run(
+        'keyv:items',
+        JSON.stringify({ value: [{ id: 'item_0', bbox: [0, 0, 1, 1] }], expires: null }),
+      )
+      insert.run(
+        'keyv:item_0',
+        JSON.stringify({
+          value: {
+            nom: 'Ancienne commune fictive',
+            code: '96003',
+            type: 'commune-ancienne',
+            contour: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [0, 0],
+                  [1, 0],
+                  [1, 1],
+                  [0, 0],
+                ],
+              ],
+            },
+          },
+          expires: null,
+        }),
+      )
+    } finally {
+      sqlite.close()
+    }
     const serviceEnv = {
+      GAZETTEER_DB_PATH: gazetteerPath,
+      GAZETTEER_DOWNLOAD_MODE: 'never',
       PATH: process.env.PATH,
       PG_URL: pgUrl,
       PG_HOST: '127.0.0.1',
@@ -592,7 +600,7 @@ export async function createPipelineFixture() {
       const entry = `${root}/apps/${name}/dist/index.js`
       assert.ok(existsSync(entry), `Build ${name} before running the lookup recipe`)
       const child = spawn(process.execPath, [entry], {
-        cwd: root,
+        cwd: name === 'old-district' ? dataRoot : root,
         env: serviceEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -628,10 +636,10 @@ export async function createPipelineFixture() {
         return ready
       }, 45_000)
     }
-    for (const service of ['ban-core-writer', 'merger', 'bal-parser']) await startService(service)
+    for (const service of ['ban-core-writer', 'merger', 'beautifier', 'old-district', 'bal-parser'])
+      await startService(service)
 
     const mongoRead = `mongodb://lookup_reader:lookup-test-only@127.0.0.1:${mongoPort}/${namespace}?authSource=${namespace}`
-    apiDirectory = await mkdtemp(path.join(os.tmpdir(), 'ban-lookup-api-'))
     const apiEntry = `${root}/apps/ban-core-api/dist/index.js`
     assert.ok(existsSync(apiEntry), 'Build the API before running the lookup recipe')
     api = spawn(process.execPath, [apiEntry], {
