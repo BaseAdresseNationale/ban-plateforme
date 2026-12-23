@@ -160,9 +160,15 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
     })
   }, 90_000)
   afterAll(async () => {
-    await broker?.shutdown()
-    await stop?.()
-    await resources.cleanup()
+    try {
+      await broker?.shutdown()
+    } finally {
+      try {
+        await stop?.()
+      } finally {
+        await resources.cleanup()
+      }
+    }
   }, 30_000)
   const until = async (condition: () => Promise<boolean>) => {
     for (let i = 0; i < 100; i++) {
