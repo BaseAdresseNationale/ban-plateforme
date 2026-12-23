@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { administrativeFixture } from './administrative-context.fixture.js'
 import { getBanObjectsFromBalRows } from './helper.js'
 import { projectMongoObjects } from './mongoDocuments.js'
 
@@ -25,6 +26,28 @@ describe('publication projections', () => {
     expect(result.addresses[0][1].number).toBe('0')
     expect(result.addresses[0][1].lastRecordDate).toBe('2026-01-01T00:00:00.000Z')
     expect(Object.keys(objects.addresses)[0]).toContain('no-id-')
+  })
+  it('removes the administrative Ban-ID from all fallback documents only', () => {
+    const enriched = {
+      ...row,
+      id_ban_commune: administrativeFixture.districtId,
+      ban_enrich_administrative_context: administrativeFixture,
+    }
+    const rows = [{ ...enriched, id_ban_adresse: undefined }]
+    const fallback = projectMongoObjects(
+      getBanObjectsFromBalRows(rows, 'fra', false),
+      false,
+      'fixed',
+    )
+    for (const entries of Object.values(fallback)) {
+      expect(entries).toHaveLength(1)
+      expect(JSON.stringify(entries[0][1])).not.toContain(administrativeFixture.districtId)
+    }
+    const { districtId, ...context } = administrativeFixture
+    expect(fallback.districts[0][1].administrativeContext).toEqual(context)
+    expect(fallback.addresses[0][1].districts.administrativeContext).toEqual(context)
+    const full = projectMongoObjects(getBanObjectsFromBalRows([enriched], 'fra'), true, 'fixed')
+    expect(full.districts[0][1].administrativeContext.districtId).toBe(districtId)
   })
   it('makes replay deterministic across reconstruction times, preserving business dates', () => {
     const first = getBanObjectsFromBalRows([{ ...row, date_der_maj: '2025-01-01' }], 'fra')
