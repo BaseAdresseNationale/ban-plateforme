@@ -107,8 +107,9 @@ une transition qualifiée avant reprise ou lecture. Le writer conserve leurs
 empreintes stockées.
 
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
-Son numéro suit les migrations déjà réservées aux autres composants ; celles-ci ne
-sont pas nécessaires au writer courant. Les migrations publiées restent intactes.
+Le writer n’interroge pas les tables postales pour son journal. Leur migration le
+précède néanmoins dans la chaîne commune. Vérifier le [prérequis PostGIS](../../packages/prisma-client/migration.md)
+avant de migrer, même sans service postal actif.
 La réussite PostgreSQL et les rangs des partitions concernées sont enregistrés
 **dans la transaction des données**, même pour une décision sans IDs (uniquement
 des métadonnées dans ce cas). Le reçu technique ne compte jamais comme intégration
