@@ -17,6 +17,11 @@ describe('postal RabbitMQ topology', () => {
       deadLetterExchange: '',
       deadLetterRoutingKey: 'synthetic.postal',
       durable: true,
+      arguments: {
+        'x-queue-type': 'quorum',
+        'x-dead-letter-strategy': 'at-least-once',
+        'x-overflow': 'reject-publish',
+      },
     })
     expect(vhost.publications[publications.enriched]).toMatchObject({
       routingKey: 'bal.enriched.postal-code',

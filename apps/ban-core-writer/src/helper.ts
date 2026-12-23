@@ -105,65 +105,77 @@ const getItemPositions = (item: { positions?: Position[] } | undefined, row: Bal
   return position
 }
 
-type PostalMetadata = {
-  codePostal: string[]
-  libelleAcheminement: string | null
-  libellesAcheminement: Record<string, string>
-  statuses: string[]
-}
+type PostalMetadata =
+  | { codePostal: string[][]; statuses?: never }
+  | {
+      codePostal: string[]
+      libelleAcheminement: string | null
+      libellesAcheminement: Record<string, string>
+      statuses: string[]
+    }
 
 /** Preserve each code/label pair and all terminal states across position rows. */
 const getPostalMetadata = (
   previous: PostalMetadata | undefined,
-  enrichment: unknown,
+  row: BalRow,
+  structured: boolean,
 ): PostalMetadata => {
-  const empty = previous ?? {
-    codePostal: [],
-    libelleAcheminement: null,
-    libellesAcheminement: {},
-    statuses: [],
+  // Garder la projection historique à l’identique lors des reprises sans contribution postale.
+  if (!structured) {
+    return { codePostal: row.ban_enrich_code_postal ? [row.ban_enrich_code_postal.split('|')] : [] }
   }
-  if (enrichment === undefined) return empty
-  if (!enrichment || typeof enrichment !== 'object') throw new Error('Invalid postal enrichment')
-  const value = enrichment as Record<string, unknown>
+  const enrichment = row.ban_enrich_postal
+  const empty = previous?.statuses
+    ? previous
+    : {
+        codePostal: [],
+        libelleAcheminement: null,
+        libellesAcheminement: {},
+        statuses: [],
+      }
+  if (!enrichment || typeof enrichment !== 'object')
+    throw new TypeError('Invalid postal enrichment')
+  const { status, codes: incomingCodes, labels: incoming } = enrichment as Record<string, unknown>
   if (
-    !['matched', 'not-found', 'ambiguous'].includes(String(value.status)) ||
-    !Array.isArray(value.codes) ||
-    !value.codes.every((code) => typeof code === 'string' && /^\d{5}$/.test(code)) ||
-    !value.labels ||
-    typeof value.labels !== 'object' ||
-    Array.isArray(value.labels)
+    (status !== 'matched' && status !== 'not-found' && status !== 'ambiguous') ||
+    !Array.isArray(incomingCodes) ||
+    (status === 'matched' ? incomingCodes.length === 0 : incomingCodes.length !== 0) ||
+    !incoming ||
+    typeof incoming !== 'object' ||
+    Array.isArray(incoming) ||
+    Object.keys(incoming).length !== incomingCodes.length ||
+    new Set(incomingCodes).size !== incomingCodes.length
   )
-    throw new Error('Invalid postal enrichment')
-  if (
-    (value.status === 'matched' && value.codes.length === 0) ||
-    (value.status !== 'matched' && value.codes.length !== 0) ||
-    Object.keys(value.labels).some((code) => !(value.codes as string[]).includes(code))
-  )
-    throw new Error('Invalid postal enrichment')
-  const incoming = value.labels as Record<string, unknown>
+    throw new TypeError('Invalid postal enrichment')
   const labels = { ...empty.libellesAcheminement }
-  for (const code of value.codes as string[]) {
-    const label = incoming[code]
-    if (typeof label !== 'string' || !label.trim()) throw new Error('Invalid postal enrichment')
+  for (const code of incomingCodes) {
+    if (typeof code !== 'string' || !/^\d{5}$/.test(code) || !Object.hasOwn(incoming, code))
+      throw new TypeError('Invalid postal enrichment')
+    const label = (incoming as Record<string, unknown>)[code]
+    if (typeof label !== 'string' || !label.trim()) throw new TypeError('Invalid postal enrichment')
     if (labels[code] !== undefined && labels[code] !== label)
-      throw new Error('Inconsistent postal delivery labels')
+      throw new TypeError('Inconsistent postal delivery labels')
     labels[code] = label
   }
-  const codes = [...new Set([...empty.codePostal, ...(value.codes as string[])])].sort()
+  const codes = Object.keys(labels).sort()
   return {
     codePostal: codes,
     libelleAcheminement: codes.length === 1 ? labels[codes[0]] : null,
     libellesAcheminement: labels,
-    statuses: [...new Set([...empty.statuses, String(value.status)])].sort(),
+    statuses: [...new Set([...empty.statuses, status])].sort(),
   }
 }
+
+// Une colonne CSV textuelle ne change ni la projection ni l’empreinte du dépôt.
+export const hasStructuredPostal = (rows: BalRow[]) =>
+  rows.some(({ ban_enrich_postal: value }) => value !== undefined && typeof value !== 'string')
 
 export const getBanObjectsFromBalRows = (
   rows: BalRow[],
   defaultIsoCode: string,
   isWithId: boolean = true,
 ) => {
+  const structured = hasStructuredPostal(rows)
   const addresses: Record<string, BalEntity> = {}
   const commonToponyms: Record<string, BalEntity> = {}
   const districts: Record<string, BalEntity> = {}
@@ -251,7 +263,8 @@ export const getBanObjectsFromBalRows = (
           },
           laPoste: getPostalMetadata(
             commonToponyms[rowIds.idCommonToponym]?.meta?.laPoste,
-            row.ban_enrich_postal,
+            row,
+            structured,
           ),
         },
         legalityDate: row.date_der_maj || '',
@@ -310,16 +323,21 @@ export const getBanObjectsFromBalRows = (
             mainId: row.id_ban_commune || '',
             isMain: row.ban_enrich_is_main_cog || '',
           },
-          laPoste: getPostalMetadata(
-            addresses[rowIds.idAddress]?.meta?.laPoste,
-            row.ban_enrich_postal,
-          ),
+          laPoste: getPostalMetadata(addresses[rowIds.idAddress]?.meta?.laPoste, row, structured),
         },
         legalityDate: row.date_der_maj || '',
         lastRecordDate: new Date().toISOString(), // Assuming last record date is now
       }
     }
   })
+
+  if (structured) {
+    for (const address of Object.values(addresses)) {
+      const id = address.mainCommonToponymID
+      if (typeof id === 'string' && commonToponyms[id])
+        address.mainCommonToponym = commonToponyms[id]
+    }
+  }
 
   return {
     districts,

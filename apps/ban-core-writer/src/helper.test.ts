@@ -240,6 +240,36 @@ const select = (rows: BalRow[] = [postalRow]) => {
 }
 
 describe('writer postal mapping', () => {
+  it('keeps the previous projection for replay and ignores source CSV cells pretending to be contributions', () => {
+    const input = { ...postalRow, ban_enrich_postal: undefined }
+    for (const object of Object.values(select([input]))) {
+      expect(object.meta.laPoste).toEqual({ codePostal: [] })
+    }
+    const csv = { ...input, ban_enrich_postal: 'source', ban_enrich_code_postal: '96001|96002' }
+    for (const object of Object.values(select([csv]))) {
+      expect(object.meta.laPoste).toEqual({ codePostal: [['96001', '96002']] })
+    }
+    expect(() => select([postalRow, csv])).toThrow('Invalid postal enrichment')
+  })
+
+  it('uses the final toponym aggregate even for the first of two distinct addresses', () => {
+    const other = {
+      ...postalRow,
+      __balRowIndex: 1,
+      numero: '13',
+      id_ban_adresse: '00000000-0000-4000-8000-000000096004',
+      ban_enrich_postal: { status: 'matched', codes: ['96002'], labels: { '96002': 'SECTEUR' } },
+    }
+    for (const rows of [
+      [postalRow, other],
+      [other, postalRow],
+    ]) {
+      const { address, toponym } = select(rows)
+      expect(address.mainCommonToponym).toMatchObject({ meta: { laPoste: toponym.meta.laPoste } })
+      expect(address.meta.laPoste?.codePostal).toEqual(['96001'])
+    }
+  })
+
   it('passes flat postal codes and paired delivery labels to both read objects', () => {
     for (const object of Object.values(select())) {
       expect(object.meta.laPoste).toEqual({
@@ -318,6 +348,8 @@ describe('writer postal mapping', () => {
     null,
     {},
     { status: 'matched', codes: [['96001']], labels: {} },
+    { status: ['ambiguous'], codes: [], labels: {} },
+    { status: 'matched', codes: ['96001', '96001'], labels: { '96001': 'FICTIVE' } },
     { status: 'matched', codes: ['96001'], labels: {} },
     { status: 'matched', codes: [], labels: {} },
     { status: 'ambiguous', codes: ['96001'], labels: { '96001': 'FICTIVE' } },

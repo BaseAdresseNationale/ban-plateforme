@@ -55,12 +55,12 @@ export const isPostalCode = (value: unknown): value is string =>
 export const isPostalLabel = (value: unknown): value is string =>
   typeof value === 'string' &&
   Boolean(value.trim()) &&
-  value.length <= 512 &&
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: Refuser explicitement les caractères de contrôle dans les données entrantes.
-  !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(value)
+  value.length <= 1024 &&
+  [...value].length <= 512 &&
+  !/[\p{Cc}\p{Cs}]/u.test(value)
 
 export function serializePostalGeometry(input: unknown, srid: number): string {
-  if (!record(input) || !['Polygon', 'MultiPolygon'].includes(String(input.type))) throw invalid()
+  if (!record(input) || (input.type !== 'Polygon' && input.type !== 'MultiPolygon')) throw invalid()
   if (srid !== 2154 && srid !== 4326) throw invalid()
   const polygons = input.type === 'Polygon' ? [input.coordinates] : input.coordinates
   if (!Array.isArray(polygons) || polygons.length === 0) throw invalid()
@@ -153,6 +153,7 @@ export async function writePostalReferences(
   let client: ReferenceClient | undefined
   let active = false
   let commitStarted = false
+  let rolledBack = false
   let discard: Error | undefined
   const ensureActive = () => {
     options.signal?.throwIfAborted()
@@ -166,42 +167,32 @@ export async function writePostalReferences(
     await client.query(prepareSql)
     active = true
     let rows = 0
+    async function insert(
+      sql: string,
+      value: PostalAreaReference | PostalCodeReference,
+      ...fields: unknown[]
+    ) {
+      ensureActive()
+      if (++rows > 2_000_000 || !isPostalCog(value.cog) || !isPostalCode(value.code))
+        throw invalid()
+      try {
+        return await connection.query(sql, [value.cog, value.code, ...fields])
+      } catch (error) {
+        if (sql === addAreaSql && record(error) && error.code === '23514') throw invalid()
+        throw new PostalReferenceError('storage', 'Postal reference operation failed')
+      }
+    }
     await load({
       async code(value) {
-        ensureActive()
-        if (
-          ++rows > 2_000_000 ||
-          !isPostalCog(value.cog) ||
-          !isPostalCode(value.code) ||
-          !isPostalLabel(value.label)
-        )
-          throw invalid()
-        let accepted: Record<string, unknown>[]
-        try {
-          const result = await connection.query(addCodeSql, [
-            value.cog,
-            value.code,
-            value.label.trim(),
-          ])
-          accepted = result.rows
-        } catch {
-          throw new PostalReferenceError('storage', 'Postal reference operation failed')
-        }
-        if (accepted.length !== 1) {
+        if (!isPostalLabel(value.label)) throw invalid()
+        const accepted = await insert(addCodeSql, value, value.label.trim())
+        if (accepted.rows.length !== 1) {
           throw new PostalReferenceError('invalid-reference', 'Conflicting postal labels')
         }
       },
       async area(value) {
-        ensureActive()
-        if (++rows > 2_000_000 || !isPostalCog(value.cog) || !isPostalCode(value.code))
-          throw invalid()
         const geometry = serializePostalGeometry(value.geometry, value.sourceSrid)
-        try {
-          await connection.query(addAreaSql, [value.cog, value.code, geometry, value.sourceSrid])
-        } catch (error) {
-          if (record(error) && error.code === '23514') throw invalid()
-          throw new PostalReferenceError('storage', 'Postal reference operation failed')
-        }
+        await insert(addAreaSql, value, geometry, value.sourceSrid)
       },
     })
     active = false
@@ -226,6 +217,7 @@ export async function writePostalReferences(
       codes: Number(result.codes),
       areas: Number(result.areas),
     }
+    options.signal?.throwIfAborted()
     if (report.applied) {
       await client.query(publishSql)
       options.signal?.throwIfAborted()
@@ -233,10 +225,12 @@ export async function writePostalReferences(
       await client.query('COMMIT')
     } else {
       await client.query('ROLLBACK')
+      rolledBack = true
+      options.signal?.throwIfAborted()
     }
     return report
   } catch (error) {
-    if (client) {
+    if (client && !rolledBack) {
       try {
         await client.query('ROLLBACK')
       } catch {
@@ -244,6 +238,7 @@ export async function writePostalReferences(
       }
     }
     if (commitStarted) {
+      discard = new Error('Discard uncertain postal client')
       throw new PostalReferenceError('publication-unknown', 'Postal publication outcome is unknown')
     }
     if (error instanceof PostalReferenceError) throw error

@@ -4,6 +4,10 @@
 `bal.enriched.postal-code`. Les accès SQL et règles postales restent dans ce service.
 Les routes HTTP et leurs contrats [OpenAPI](openapi.yaml) ne changent pas.
 
+Le mot « worker » désigne ici le processus d’enrichissement postal qui écoute la
+file RabbitMQ. Le service `merger` assemble les contributions de plusieurs services.
+Le [schéma du service](README.md) détaille leurs rôles.
+
 ## Démarrer le worker
 
 Depuis un terminal à la racine du worktree, avec Node.js et pnpm aux versions du
@@ -13,8 +17,20 @@ Prisma et construire les packages selon le [README général](../../README.md).
 Avant lancement, fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`,
 `RABBITMQ_USER` et `RABBITMQ_PASSWORD`. La base PostgreSQL doit contenir la migration
 `0012_postal_reference` et un référentiel postal alimenté selon [IMPORT.md](IMPORT.md).
-La destination du pool partagé est contrôlée contre `PG_URL`. Le worker ne charge aucun
+Le nom de la base doit figurer dans `PG_URL`. La destination du pool partagé est contrôlée
+contre cette URL. Le worker ne charge aucun
 `.env`, ne migre rien et ne télécharge aucun fichier. Le token HTTP n'est pas nécessaire.
+
+Le transport sans chiffrement `amqp` est le choix par défaut et n’est accepté
+que sur la boucle locale (`localhost`, `127.0.0.0/8`, `::1`). Pour tout autre hôte,
+y compris un nom de service Docker, indiquez `POSTAL_CODE_AMQP_PROTOCOL=amqps`,
+le nom DNS couvert par le certificat dans `RABBITMQ_HOST` et le port TLS dans
+`RABBITMQ_PORT` (souvent 5671). Node.js doit reconnaître l’autorité du certificat.
+Le service refuse tout autre protocole avant de se connecter.
+
+Fournir la même valeur de `POSTAL_CODE_TOLERANCE_METERS` au worker et au serveur HTTP.
+Elle vaut 10 mètres par défaut. Zéro conserve l’inclusion stricte. La recherche par
+commune seule ne dépend pas de cette variable.
 
 `RABBITMQ_VHOST` vaut `/` par défaut. `POSTAL_CODE_RETRY_DELAY_MS`, entier strictement
 positif, vaut `30000` ; il configure le TTL de la file de reprise. Conserver la même
@@ -36,8 +52,22 @@ Le worker reste distinct du serveur HTTP ; les deux peuvent être lancés sépar
 
 L'enveloppe conserve `id`, `meta`, `rows` et les propriétés additionnelles. Chaque ligne
 requiert un `__balRowIndex` entier positif ou nul, unique dans le message. Les paramètres
-postaux réutilisent la validation de la consultation : code commune, position WGS84
-complète si fournie ; zéro est une coordonnée valide.
+postaux réutilisent la validation de la consultation. Le code commune est obligatoire
+pour une BAL. Les espaces externes sont retirés pour la recherche seule. Deux cellules
+de coordonnées vides ou absentes déclenchent la recherche communale. Une position WGS84
+partielle est invalide et zéro est une coordonnée valide.
+
+Les nombres JSON finis sont contrôlés directement, y compris les très petites
+coordonnées. Les chaînes CSV suivent le format décimal de la consultation.
+Une transaction PostgreSQL en lecture seule conserve la même version des données
+pour toutes les lignes d’une BAL. Elle se termine avant la publication RabbitMQ.
+Une nouvelle tentative peut lire une version plus récente.
+
+Le processus attend par défaut au plus 5 secondes pour obtenir une connexion et
+30 secondes par requête PostgreSQL. Cette limite s’applique à chaque requête,
+indépendamment du nombre de lignes de la BAL. En cas de dépassement ou de perte
+de la connexion, le service écarte le client défaillant et suit la procédure de
+reprise technique décrite ci-dessous.
 
 Chaque ligne reçoit `ban_enrich_postal` :
 
@@ -61,8 +91,16 @@ Les lignes multiposition restent distinctes jusqu'au writer. Son mapper réunit 
 et libellés par objet BAN dans `meta.laPoste` : `codePostal` est un tableau plat trié,
 `libellesAcheminement` garde les paires et `libelleAcheminement` vaut le libellé du seul
 code, sinon `null`. `statuses` conserve les états rencontrés sur toutes les positions.
-Un même code associé à deux libellés dans une préparation provoque une erreur.
+Le writer refuse avant écriture les statuts invalides, les codes répétés dans une même
+contribution et les libellés contradictoires. Ces erreurs sont définitives.
 Les clés UUID BAN, clés de ciblage et clés d'interopérabilité ne sont pas modifiées.
+
+Pour les dépôts historiques sans contribution structurée, le writer conserve
+la projection antérieure, y compris la forme de `codePostal` produite à partir de
+`ban_enrich_code_postal`. Une colonne CSV textuelle nommée `ban_enrich_postal`
+ne devient jamais une contribution. Dès qu’une contribution structurée est présente,
+toutes les lignes matérialisées doivent en fournir une valide. Les adresses incluent
+le toponyme avec son agrégat postal final.
 
 Le worker écoute `bal.parsed` comme les autres enrichisseurs. Le merger attend
 sa contribution et celle du contexte administratif avec les trois autres résultats.
@@ -75,11 +113,28 @@ est republiée dans `ban.postal-code.retry` avec le compteur `postal-code-attemp
 Après son TTL, RabbitMQ la redirige uniquement vers `ban.postal-code` ; elle ne repart pas
 vers tous les enrichisseurs. Trois reprises sont autorisées.
 
+La file de reprise est créée en quorum, avec transfert au moins une fois et rejet des
+nouvelles publications en cas de saturation. Si la destination est indisponible après
+expiration, RabbitMQ conserve le message jusqu’à confirmation du retour. Une livraison
+répétée reste possible. Configuration vérifiée avec RabbitMQ 3.13 et `stream_queue` actif.
+Une ancienne file classique de même nom empêche la redéclaration. En recette, utiliser
+un vhost jetable neuf. Pour une transition, suspendre les nouveaux dépôts et laisser
+les workers vider les files d’entrée et de reprise. Après arrêt des workers, vérifier
+les compteurs prêts et non acquittés à zéro avant toute recréation de la seule file
+de reprise. Ne pas purger les messages en attente.
+
 Une entrée invalide, ou une panne après épuisement des reprises, est conservée dans
 `ban.postal-code.dead-letter` sous `{reason, original}`. Sa publication est également
 confirmée avant acquittement. Si même cette publication échoue, l'original est rejeté
 avec remise en file et délai, sans succès fictif. Les logs donnent seulement un événement
 technique, jamais le message complet ou une URI de connexion.
+
+Un message JSON illisible est placé dans la même quarantaine avec le motif
+`invalid-content`. Le champ `originalBase64` conserve les octets reçus, sans les
+journaliser. Restreindre l’accès à cette file et vérifier le contenu avant toute
+intervention. Ce format nécessite un décodage et une correction avant réémission.
+Si le transfert échoue, l’entrée est remise en file. Une perte de connexion
+PostgreSQL au repos signale `idle-connection-lost` et le pool écarte le client.
 
 Une livraison répétée peut republier le même résultat : ce service n'écrit pas d'objet
 BAN et ne promet pas une livraison exactement une fois. Après réparation du référentiel,
@@ -153,9 +208,13 @@ label et base effective avant écriture ; elle ferme les processus et supprime u
 ces conteneurs par ID après vérification. Aucun service partagé ni `.env` utilisateur.
 
 Ce test transversal est justifié par les raccordements entre référentiel SQL, worker
-RabbitMQ réel et mapper writer. Trois scénarios vérifient le parcours nominal et
-son rejeu, absence/ambiguïté, puis erreur technique, trois reprises TTL, quarantaine et
-rejeu explicite après correction d'une référence fictive. Les tests de consommation et
+RabbitMQ réel et mapper writer. Cinq scénarios vérifient le parcours nominal et son
+rejeu, la tolérance configurée à 5 mètres sans serveur HTTP, la distinction entre absence
+et ambiguïté, puis une erreur technique, trois reprises TTL, la quarantaine et le
+rejeu explicite après correction d'une référence fictive, et enfin le retour d’une
+reprise expirée lorsque la file de destination est créée tardivement. Le harnais réduit
+le TTL à 50 ms et le délai de réessai interne du broker jetable à une seconde pour ce
+dernier contrôle. Les tests de consommation et
 de publication simulés couvrent aussi les messages non routables, l'échec des reprises,
 la perte de confirmation et l'erreur d'acquittement. Sans activation explicite
 `RUN_POSTAL_PIPELINE_TESTS=1`, ce harnais reste ignoré ; le script `test:pipeline` l'active.
@@ -165,8 +224,9 @@ la perte de confirmation et l'erreur d'acquittement. Sans activation explicite
 Référence historique lue sans changer son checkout : BAN `origin/master` à `a4734617`.
 Le chemin BAN/ID-Fix calcule le code communal Datanova unique, puis les contours avec un
 tampon d'adresse de 10 m, puis son repli DGFIP/`codes-postaux`. Compose consulte directement
-`codes-postaux` par commune, voie FANTOIR, numéro et suffixe. Le worker conserve la consultation
-postale existante : point strict `ST_Contains`, sans tampon ni nouvelle cascade de référentiels.
+`codes-postaux` par commune, voie FANTOIR, numéro et suffixe. Le worker privilégie les
+contours contenant strictement le point. En leur absence, il recherche les zones à proximité sur le sphéroïde
+WGS84. Il conserve le filtre communal et ne choisit pas entre des codes concurrents.
 Aucune gestion multicouche, correction historique ou alimentation réelle n'est introduite.
 
 Le test transversal s'arrête aux objets remis à l'enregistrement, sans utiliser les

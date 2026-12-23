@@ -20,6 +20,7 @@ export const createPostalConsumer =
     let failure: unknown
     let succeeded = false
     try {
+      if (Buffer.isBuffer(content)) throw new InvalidPostalMessage()
       await publishConfirmed(broker, publications.enriched, await enrich(content))
       succeeded = true
     } catch (error) {
@@ -38,10 +39,10 @@ export const createPostalConsumer =
         })
         report('retry-confirmed')
       } else {
-        await publishConfirmed(broker, publications.failed, {
-          reason: fatal ? 'invalid-input' : 'retry-exhausted',
-          original: content,
-        })
+        const rejected = Buffer.isBuffer(content)
+          ? { reason: 'invalid-content', originalBase64: content.toString('base64') }
+          : { reason: fatal ? 'invalid-input' : 'retry-exhausted', original: content }
+        await publishConfirmed(broker, publications.failed, rejected)
         report('quarantine-confirmed')
       }
     } catch {

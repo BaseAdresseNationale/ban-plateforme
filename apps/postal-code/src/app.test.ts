@@ -61,6 +61,28 @@ describe('postal HTTP contract', () => {
     expect(lookup).toHaveBeenCalledWith({ inseeCom: '96001' })
   })
 
+  it('limits concurrent spatial reads and releases slots on success and failure', async () => {
+    const point = '/postal-code/long-lat-insee-com?long=2&lat=46'
+    const finish: Array<(value: typeof result | PromiseLike<typeof result>) => void> = []
+    const lookup = vi.fn(() => new Promise<typeof result>((resolve) => finish.push(resolve)))
+    const app = createPostalApp({ lookup, tokens: [token] })
+    const pending = [request(app, point), request(app, point)]
+    expect((await request(app, point)).status).toBe(503)
+    expect(lookup).toHaveBeenCalledTimes(2)
+    lookup.mockResolvedValueOnce(result)
+    expect((await request(app)).status).toBe(200)
+    finish[0](Promise.reject(new Error('private database details')))
+    expect((await pending[0]).status).toBe(503)
+    const replacement = request(app, point)
+    expect(lookup).toHaveBeenCalledTimes(4)
+    finish[1](result)
+    expect((await pending[1]).status).toBe(200)
+    lookup.mockResolvedValueOnce(result)
+    expect((await request(app, point)).status).toBe(200)
+    finish[2](result)
+    expect((await replacement).status).toBe(200)
+  })
+
   it('authenticates before validating parameters or reading the database', async () => {
     const lookup = vi.fn()
     const app = createPostalApp({ lookup, tokens: [token] })

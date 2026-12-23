@@ -6,8 +6,9 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
+import { postalDatabaseUrl } from './config.js'
 import { importPostalReferences } from './reference-import.js'
-import type { ReferencePool } from './reference-writer.js'
+import type { ReferenceClient, ReferencePool } from './reference-writer.js'
 import { PostalReferenceError } from './reference-writer.js'
 
 const usage = `Usage: pnpm --filter @ban/postal-code run import:references
@@ -52,12 +53,7 @@ export function parseImportArguments(argv: readonly string[]) {
   const areas = values.get('--areas')
   const srid = values.get('--source-srid')
   const database = values.get('--expect-database')
-  if (
-    datanova === undefined ||
-    areas === undefined ||
-    srid === undefined ||
-    database === undefined
-  ) {
+  if (!datanova || !areas || !srid || !database) {
     throw new ArgumentsError('Missing required import options')
   }
   const delimiter = values.get('--delimiter') ?? ';'
@@ -138,12 +134,10 @@ async function openSource(filename: string): Promise<OpenedSource> {
 function databaseIdentity(value: string | undefined, expected: string) {
   try {
     if (value === undefined) throw new Error('Invalid destination')
-    const url = new URL(value)
+    const url = postalDatabaseUrl(value)
     const database = decodeURIComponent(url.pathname.slice(1))
-    const user = decodeURIComponent(url.username)
+    const user = decodeURIComponent(url.username) || url.searchParams.get('user')
     if (
-      !['postgres:', 'postgresql:'].includes(url.protocol) ||
-      !url.hostname ||
       !user ||
       !database ||
       database !== expected ||
@@ -166,7 +160,29 @@ async function loadRuntimePool(url: string): Promise<RuntimePool> {
   if (pool.options.connectionString !== url) {
     throw new ArgumentsError('Shared pool destination mismatch')
   }
+  pool.options.connectionTimeoutMillis ??= 5000
   return pool
+}
+
+// Une acquisition pg déjà lancée peut aboutir après le signal. Restituer ce client sans requête.
+async function acquire(pool: ReferencePool, signal?: AbortSignal) {
+  if (!signal) return pool.connect()
+  signal.throwIfAborted()
+  return new Promise<ReferenceClient>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    pool.connect().then(
+      (client) => {
+        signal.removeEventListener('abort', abort)
+        if (signal.aborted) client.release()
+        else resolve(client)
+      },
+      (error) => {
+        signal.removeEventListener('abort', abort)
+        reject(error)
+      },
+    )
+  })
 }
 
 /** Injectable handler; main alone loads runtime dependencies and prints sanitized output. */
@@ -177,7 +193,8 @@ export async function runImportCommand(
 ) {
   const opened: OpenedSource[] = []
   let pool: RuntimePool | undefined
-  let result = { exitCode: 1, output: '' }
+  let exitCode = 0
+  let report: Record<string, unknown> = {}
   try {
     const options = parseImportArguments(argv)
     if (options.help) return { exitCode: 0, output: usage }
@@ -195,22 +212,38 @@ export async function runImportCommand(
     const runtime = pool
     const checkedPool: ReferencePool = {
       async connect() {
-        const client = await runtime.connect()
+        const { signal } = dependencies
+        const client = await acquire(runtime, signal)
+        let cancel!: () => void
+        const interrupted = new Promise<never>((_, reject) => {
+          cancel = () => reject(new Error('Destination check interrupted'))
+        })
+        const deadline = setTimeout(cancel, 5000)
         try {
+          signal?.throwIfAborted()
+          signal?.addEventListener('abort', cancel, { once: true })
           const {
             rows: [actual],
-          } = await client.query('SELECT current_database() AS database, current_user AS role')
+          } = await Promise.race([
+            client.query('SELECT current_database() AS database, current_user AS role'),
+            interrupted,
+          ])
+          signal?.throwIfAborted()
           if (actual?.database !== identity.database || actual.role !== identity.user) {
             throw new Error('Destination mismatch')
           }
           return client
         } catch {
-          client.release(new Error('Discard unexpected reference destination'))
+          // Écarter le client pg ferme aussi sa connexion si le SELECT est encore en cours.
+          client.release(new Error('Discard unverified reference destination'))
           throw new PostalReferenceError('storage', 'PostgreSQL destination verification failed')
+        } finally {
+          clearTimeout(deadline)
+          signal?.removeEventListener('abort', cancel)
         }
       },
     }
-    const report = await (dependencies.importReferences ?? importPostalReferences)(
+    const published = await (dependencies.importReferences ?? importPostalReferences)(
       checkedPool,
       {
         datanova: opened[0].stream,
@@ -220,40 +253,11 @@ export async function runImportCommand(
       },
       { apply: options.apply, signal: dependencies.signal },
     )
-    result = { exitCode: 0, output: `${JSON.stringify({ status: 'success', ...report })}\n` }
+    report = { status: 'success', ...published }
   } catch (error) {
-    const uncertain = error instanceof PostalReferenceError && error.kind === 'publication-unknown'
-    const interrupted = !uncertain && dependencies.signal?.aborted
-    const kind = interrupted
-      ? 'interrupted'
-      : error instanceof ArgumentsError
-        ? 'arguments'
-        : error instanceof PostalReferenceError
-          ? error.kind
-          : 'storage'
-    const message = interrupted
-      ? 'Postal import interrupted'
-      : error instanceof ArgumentsError || error instanceof PostalReferenceError
-        ? error.message
-        : 'Postal import failed'
-    const exitCode = interrupted
-      ? dependencies.signal?.reason === 'SIGTERM'
-        ? 143
-        : 130
-      : kind === 'arguments' || kind === 'invalid-reference'
-        ? 2
-        : kind === 'publication-unknown'
-          ? 3
-          : 1
-    result = {
-      exitCode,
-      output: `${JSON.stringify({
-        status: 'error',
-        kind,
-        message,
-        ...(uncertain && dependencies.signal?.aborted ? { interrupted: true } : {}),
-      })}\n`,
-    }
+    const failure = importFailure(error, dependencies.signal)
+    exitCode = failure.exitCode
+    report = failure.report
   } finally {
     for (const input of opened) input.stream.destroy()
     const cleanup = await Promise.allSettled([
@@ -261,22 +265,38 @@ export async function runImportCommand(
       ...(pool ? [pool.end()] : []),
     ])
     if (cleanup.some((item) => item.status === 'rejected')) {
-      const primary = JSON.parse(result.output) as Record<string, unknown>
-      result =
-        result.exitCode !== 0
-          ? { ...result, output: `${JSON.stringify({ ...primary, cleanupFailed: true })}\n` }
-          : {
-              exitCode: 1,
-              output: `${JSON.stringify({
-                status: 'error',
-                kind: 'cleanup',
-                message: 'Import completed but resource cleanup failed',
-                applied: primary.applied,
-              })}\n`,
-            }
+      if (exitCode !== 0) report.cleanupFailed = true
+      else {
+        exitCode = 1
+        report = {
+          status: 'error',
+          kind: 'cleanup',
+          message: 'Import completed but resource cleanup failed',
+          applied: report.applied,
+        }
+      }
     }
   }
-  return result
+  return { exitCode, output: `${JSON.stringify(report)}\n` }
+}
+
+function importFailure(error: unknown, signal?: AbortSignal) {
+  function failure(exitCode: number, kind: string, message: string, interrupted?: boolean) {
+    return { exitCode, report: { status: 'error', kind, message, interrupted } }
+  }
+  if (error instanceof PostalReferenceError && error.kind === 'publication-unknown') {
+    return failure(3, error.kind, error.message, signal?.aborted || undefined)
+  }
+  if (signal?.aborted)
+    return failure(
+      signal.reason === 'SIGTERM' ? 143 : 130,
+      'interrupted',
+      'Postal import interrupted',
+    )
+  if (error instanceof ArgumentsError) return failure(2, 'arguments', error.message)
+  if (error instanceof PostalReferenceError)
+    return failure(error.kind === 'invalid-reference' ? 2 : 1, error.kind, error.message)
+  return failure(1, 'storage', 'Postal import failed')
 }
 
 async function main() {

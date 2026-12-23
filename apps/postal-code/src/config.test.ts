@@ -13,21 +13,25 @@ describe('postal startup configuration', () => {
       tokens: ['f'.repeat(36)],
       host: '127.0.0.1',
       port: 0,
-      adminEnabled: false,
+      toleranceMeters: 10,
     })
     expect(loadPostalConfig({ ...configuration, POSTAL_CODE_PORT: '8124' }).port).toBe(8124)
   })
 
-  it('only enables administration explicitly and rejects ambiguous flags', () => {
+  it.each(['0', '0.5', '12'])('accepts a tolerance of %s metres', (value) => {
     expect(
-      loadPostalConfig({ ...configuration, POSTAL_CODE_ADMIN_ENABLED: 'true' }).adminEnabled,
-    ).toBe(true)
-    for (const value of ['', '1', 'yes', 'TRUE']) {
-      expect(() =>
-        loadPostalConfig({ ...configuration, POSTAL_CODE_ADMIN_ENABLED: value }),
-      ).toThrow('POSTAL_CODE_ADMIN_ENABLED')
-    }
+      loadPostalConfig({ ...configuration, POSTAL_CODE_TOLERANCE_METERS: value }).toleranceMeters,
+    ).toBe(Number(value))
   })
+
+  it.each(['', ' ', '-1', 'Infinity', 'NaN', '10m', '1e1000', '0x10'])(
+    'rejects invalid tolerances %#',
+    (value) => {
+      expect(() =>
+        loadPostalConfig({ ...configuration, POSTAL_CODE_TOLERANCE_METERS: value }),
+      ).toThrow('POSTAL_CODE_TOLERANCE_METERS')
+    },
+  )
 
   it.each([undefined, '', 'invalid', 'https://example.invalid/database', 'postgresql://host'])(
     'rejects missing or invalid database URLs without exposing the input %#',
@@ -37,6 +41,16 @@ describe('postal startup configuration', () => {
       )
     },
   )
+
+  it('accepts explicit Unix socket directories and rejects ambiguous destinations', () => {
+    const config = (host: string) =>
+      loadPostalConfig({
+        ...configuration,
+        PG_URL: `postgresql:///postal?host=${encodeURIComponent(host)}`,
+      })
+    expect(config('/var/run/postgresql').port).toBe(0)
+    for (const host of ['', 'relative', '/tmp/\0bad']) expect(() => config(host)).toThrow('PG_URL')
+  })
 
   it('rejects missing credentials before opening a listener', () => {
     expect(() => loadPostalConfig({ PG_URL: configuration.PG_URL })).toThrow(

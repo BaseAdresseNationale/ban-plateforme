@@ -556,7 +556,7 @@ ban-platform/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
 │   ├── ban-district-admin/   # Commande de contexte administratif PostgreSQL
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
-│   ├── postal-code/           # API et référentiel postal PostgreSQL/PostGIS
+│   ├── postal-code/           # Consultation, import et enrichissement postal
 │   ├── beautifier/            # Normalisation des libellés et suffixes
 │   ├── target-key/            # Clés de ciblage et registre PostgreSQL des codes de voie
 │   ├── old-district/          # Recherche des anciennes communes via Gazetteer
@@ -585,19 +585,43 @@ auprès de son code ; les points d’entrée sont regroupés en fin de ce docume
 
 ## Service postal
 
-`postal-code` est un service HTTP indépendant qui consulte un référentiel
-postal PostgreSQL/PostGIS. Il ne consomme pas les messages BAL et n’est pas
-raccordé au merger ou au writer.
+`postal-code` propose une consultation HTTP et un processus d’enrichissement des BAL
+qui écoute RabbitMQ. Les deux interrogent directement le même référentiel PostgreSQL/PostGIS.
+Le [worker postal](apps/postal-code/ENRICHMENT.md) calcule la contribution postale.
+Le service `merger` rassemble les contributions. Le worker écoute encore `bal.enrich`,
+distinct de `bal.parsed` publié par le parser. Le raccordement au flux courant reste à activer.
 
 La migration `0012_postal_reference` crée les tables du schéma `postal`.
 L’alimentation des références est une opération explicite à partir de fichiers
 locaux CSV/GeoJSON ; le démarrage ne télécharge et n’importe aucune donnée.
 Sans référentiel chargé, la consultation répond `503`.
 
-La configuration requiert `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN`. Le service ne
-charge pas de `.env` lorsqu’il est lancé seul : fournissez son environnement.
+Le serveur HTTP requiert un jeton `POSTAL_CODE_ADMIN_TOKEN` en plus de `PG_URL`.
+Il ne charge pas de `.env` lorsqu’il est lancé seul. Fournissez son environnement.
 Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
-Les routes d’administration nécessitent une activation et des droits SQL explicites.
+
+Le lanceur `scripts/deploy-prod.sh` exclut par défaut le serveur HTTP postal,
+y compris pour revenir à un tag sans image postale. Pour le demander, ajouter
+`--with-postal` après `plan` puis après `apply` et fournir le jeton au processus
+hors du fichier partagé. Le service écoute alors sur `0.0.0.0:3000` dans son
+conteneur. Les autres services du réseau Docker peuvent joindre
+`http://postal-code:3000` avec le jeton. Aucun port postal n’est publié sur l’hôte.
+
+Pour revenir à un tag antérieur sans image postale, contrôler le plan sans
+`--with-postal`. Si le registre est inaccessible, choisir un tag de version fixe
+et vérifier les empreintes des images locales. Ajouter `--offline` après `plan`
+puis après `apply`. Le plan décrit les services. À l’application, le lanceur
+refuse `latest` et les tags finissant par `-latest`, vérifie toutes les images
+en cache avant tout arrêt et interdit le téléchargement au démarrage.
+Une image absente laisse le plan existant en place. Ce retour arrière concerne
+les conteneurs et ne restaure aucune donnée.
+
+Le [contrôle PostGIS](packages/prisma-client/migration.md) reste obligatoire avant
+les migrations même quand le serveur HTTP est désactivé. Le plan conserve
+PostgreSQL 15 avec l’image `postgis/postgis:15-3.4`. Avant la première bascule,
+vérifier la cible effective de `PG_URL`, la compatibilité du volume PostgreSQL 15
+et la sauvegarde. Un volume existant ne déclenche pas les scripts d’initialisation
+d’une base neuve. Pour une base externe, vérifier séparément son extension.
 
 Voir le [guide du service](apps/postal-code/README.md), les
 [formats et la procédure d’import](apps/postal-code/IMPORT.md) et le

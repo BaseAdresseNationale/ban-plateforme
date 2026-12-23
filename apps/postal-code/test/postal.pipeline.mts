@@ -15,8 +15,9 @@ import { publishConfirmed } from '@ban/rabbitmq/pipeline'
 
 import { getBanObjectsFromBalRows } from '../../ban-core-writer/src/helper.js'
 import type { PostalEnrichment, PostalMessage } from '../src/enrichment.js'
-import { createPostalRabbitConfig } from '../src/rabbitmq.config.js'
-import { startPostalWorker } from '../src/worker.js'
+import { createPostalRabbitConfig, publications } from '../src/rabbitmq.config.js'
+import { createPostalRepository } from '../src/repository.js'
+import { startPostalWorker, withPostalSnapshot } from '../src/worker.js'
 
 const enabled = process.env.RUN_POSTAL_PIPELINE_TESTS === '1'
 const suffix = randomBytes(6).toString('hex')
@@ -74,7 +75,15 @@ let pool: Pool | undefined
 let broker: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
 let stopWorker: (() => Promise<void>) | undefined
 const received: PostalMessage[] = []
-const failed: { reason?: string; original?: { id?: string } }[] = []
+const failed: { reason?: string; originalBase64?: string; original?: { id?: string } }[] = []
+const workerEvents: string[] = []
+const rabbitConnection = (port: number) => ({
+  protocol: 'amqp',
+  hostname: '127.0.0.1',
+  port,
+  user: 'postal_test',
+  password: 'postal-test-only',
+})
 const message = (id: string, commune = '96001') => ({
   id,
   meta: { filename: 'postal-fictive.csv', parsedAt: '2026-01-01T00:00:00Z' },
@@ -131,6 +140,9 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
                 'RABBITMQ_DEFAULT_USER=postal_test',
                 '--env',
                 'RABBITMQ_DEFAULT_PASS=postal-test-only',
+                // Accélération du réessai interne du seul broker jetable après un retour non routable.
+                '--env',
+                'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit dead_letter_worker_publisher_confirm_timeout 1000',
               ]),
           resource.image,
         )
@@ -171,18 +183,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         run('exec', resources[1].id, 'rabbitmq-diagnostics', '-q', 'check_port_connectivity')
         return true
       }, 45_000)
-      const config = createPostalRabbitConfig(
-        {
-          protocol: 'amqp',
-          hostname: '127.0.0.1',
-          port: rabbitPort,
-          user: 'postal_test',
-          password: 'postal-test-only',
-        },
-        '/',
-        undefined,
-        50,
-      )
+      const config = createPostalRabbitConfig(rabbitConnection(rabbitPort), '/', undefined, 50)
       const vhost = config.vhosts['/']
       Object.assign(vhost.queues, { results: { assert: true, options: { durable: true } } })
       Object.assign(vhost.bindings, {
@@ -197,6 +198,12 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
         failures: { queue: 'ban.postal-code.dead-letter', prefetch: 1 },
       })
       Object.assign(vhost.publications, {
+        malformed: {
+          exchange: 'ban.pipeline',
+          routingKey: 'bal.parsed',
+          confirm: true,
+          options: { persistent: true, mandatory: true, contentType: 'application/json' },
+        },
         testInput: {
           exchange: 'ban.pipeline',
           routingKey: 'bal.parsed',
@@ -238,10 +245,16 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
           RABBITMQ_USER: 'postal_test',
           RABBITMQ_PASSWORD: 'postal-test-only',
           POSTAL_CODE_RETRY_DELAY_MS: '50',
+          POSTAL_CODE_TOLERANCE_METERS: '5',
         },
         loadPool: async () =>
-          new Pool({ connectionString: url, connectionTimeoutMillis: 1000, query_timeout: 3000 }),
-        report: () => {},
+          new Pool({
+            connectionString: url,
+            application_name: label,
+            connectionTimeoutMillis: 1000,
+            query_timeout: 3000,
+          }),
+        report: (event) => workerEvents.push(event),
       })
     },
     { timeout: 60000 },
@@ -301,6 +314,126 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
     assert.deepEqual(await output(input.id, 2), enriched)
   })
 
+  it('applies the configured five-metre fallback without the HTTP server', async () => {
+    assert.ok(pool)
+    // The test area extends 100 projected metres north of the centre.
+    for (const [distance, expected] of [
+      [103, 'matched'],
+      [107, 'not-found'],
+    ] as const) {
+      const {
+        rows: [position],
+      } = await pool.query(
+        `SELECT ST_X(p)::text AS long, ST_Y(p)::text AS lat
+        FROM (SELECT ST_Project(ST_SetSRID(ST_Point(2,46),4326)::geography, $1::float8, 0)::geometry AS p) s`,
+        [distance],
+      )
+      const input = message(`postal-distance-${distance}`)
+      Object.assign(input.rows[0], position)
+      await send(input)
+      const postal = (await output(input.id)).rows[0].ban_enrich_postal as PostalEnrichment
+      assert.equal(postal.status, expected)
+      assert.deepEqual(postal.codes, expected === 'matched' ? ['96001'] : [])
+    }
+  })
+
+  it('survives loss of its own idle PostgreSQL client and reads again', async () => {
+    assert.ok(pool)
+    identity(resources[0])
+    const first = message('postal-before-idle-loss')
+    await send(first)
+    await output(first.id)
+    const start = workerEvents.length
+    const killed = await pool.query(
+      `SELECT pg_terminate_backend(pid) AS terminated FROM pg_stat_activity
+       WHERE datname=current_database() AND datname=$1 AND usename=current_user
+       AND application_name=$2 AND state='idle' AND pid<>pg_backend_pid()`,
+      [database, label],
+    )
+    assert.deepEqual(killed.rows, [{ terminated: true }])
+    await waitFor(() => workerEvents.includes('idle-connection-lost', start))
+    const next = message('postal-after-idle-loss')
+    await send(next)
+    const enriched = await output(next.id)
+    assert.equal((enriched.rows[0].ban_enrich_postal as PostalEnrichment).status, 'matched')
+  })
+
+  for (const fault of ['disconnect', 'timeout']) {
+    it(`retries a blocked read after a PostgreSQL ${fault} and obtains a fresh client`, async () => {
+      assert.ok(pool)
+      identity(resources[0])
+      const db = pool
+      const input = message(`postal-blocked-${fault}`)
+      const start = workerEvents.length
+      const blocker = await db.connect()
+      const worker = `FROM pg_stat_activity WHERE datname=current_database() AND datname=$1
+        AND usename=current_user AND application_name=$2 AND pid<>pg_backend_pid()`
+      let blockedPid: number | undefined
+      try {
+        await blocker.query('BEGIN')
+        await blocker.query('LOCK TABLE postal.datanova IN ACCESS EXCLUSIVE MODE')
+        await send(input)
+        await waitFor(async () => {
+          const { rows } = await db.query(`SELECT pid ${worker} AND wait_event_type='Lock'`, [
+            database,
+            label,
+          ])
+          blockedPid = rows[0]?.pid
+          return blockedPid !== undefined
+        })
+        if (fault === 'disconnect') {
+          identity(resources[0])
+          const killed = await db.query(
+            `SELECT pg_terminate_backend(pid) AS terminated ${worker} AND pid=$3 AND wait_event_type='Lock'`,
+            [database, label, blockedPid],
+          )
+          assert.deepEqual(killed.rows, [{ terminated: true }])
+        }
+        await waitFor(() => workerEvents.includes('retry-confirmed', start))
+        assert.ok(!received.some((item) => item.id === input.id))
+      } finally {
+        blocker.release(true)
+      }
+      const enriched = await output(input.id)
+      assert.equal((enriched.rows[0].ban_enrich_postal as PostalEnrichment).status, 'matched')
+      const { rows } = await db.query(`SELECT pid ${worker}`, [database, label])
+      assert.equal(rows.length, 1)
+      assert.notEqual(rows[0].pid, blockedPid)
+    })
+  }
+
+  it('keeps a single postal snapshot across a concurrent committed change', async () => {
+    assert.ok(pool)
+    identity(resources[0])
+    const db = pool
+    const commune = { inseeCom: '96009' }
+    await db.query(`INSERT INTO postal.datanova ("inseeCom", "postalCodes", "libelleAcheminementWithPostalCodes")
+      VALUES ('96009', ARRAY['96009'], '{"96009":"AVANT"}')`)
+    await withPostalSnapshot(db, async (client) => {
+      const read = createPostalRepository(client)
+      const before = await read(commune)
+      assert.equal(before.matches[0].label, 'AVANT')
+      await db.query(`UPDATE postal.datanova SET "libelleAcheminementWithPostalCodes" =
+        '{"96009":"APRES"}' WHERE "inseeCom"='96009'`)
+      assert.deepEqual(await read(commune), before)
+    })
+    const after = await createPostalRepository(db)(commune)
+    assert.equal(after.matches[0].label, 'APRES')
+  })
+
+  it('quarantines the exact bytes of malformed JSON before processing the next delivery', async () => {
+    assert.ok(broker)
+    const bytes = Buffer.from([123, 34, 255])
+    await publishConfirmed(broker, 'malformed', bytes)
+    await waitFor(() => failed.some((item) => item.reason === 'invalid-content'))
+    const rejected = failed.filter((item) => item.reason === 'invalid-content')
+    assert.equal(rejected.length, 1)
+    assert.equal(rejected[0].originalBase64, bytes.toString('base64'))
+    const valid = message('after-invalid-json', '96001')
+    await send(valid)
+    await output(valid.id)
+  })
+
   it('keeps missing and ambiguous results distinct through real references', async () => {
     for (const [commune, status] of [
       ['96099', 'not-found'],
@@ -315,6 +448,7 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
 
   it('retries incomplete references to quarantine, then allows a corrected explicit replay', async () => {
     const input = message('postal-technical-failure', '96004')
+    const start = workerEvents.length
     await send(input)
     await waitFor(() => failed.some((item) => item.original?.id === input.id))
     assert.equal(
@@ -324,6 +458,13 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
     const failure = failed.find((item) => item.original?.id === input.id)
     assert.ok(failure)
     assert.equal(failure.reason, 'retry-exhausted')
+    await waitFor(() => workerEvents.includes('quarantine-confirmed', start))
+    assert.deepEqual(workerEvents.slice(start), [
+      'retry-confirmed',
+      'retry-confirmed',
+      'retry-confirmed',
+      'quarantine-confirmed',
+    ])
     assert.ok(pool)
     await pool.query(`UPDATE postal.datanova SET "libelleAcheminementWithPostalCodes" =
       '{"96005":"LIBELLE FICTIF REPARE"}' WHERE "inseeCom"='96004'`)
@@ -334,5 +475,79 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
       (enriched.rows[0].ban_enrich_postal as PostalEnrichment).labels['96005'],
       'LIBELLE FICTIF REPARE',
     )
+  })
+
+  it('retains the expired retry while its private destination is absent', async () => {
+    const rabbit = resources[1]
+    const connection = rabbitConnection(identity(rabbit))
+    const destination = 'postal.deferred'
+    const scope = createPostalRabbitConfig(connection, '/', destination, 50).vhosts['/']
+    const retry = scope.publications[publications.retry]
+    const sender = await rascal.BrokerAsPromised.create({
+      vhosts: {
+        '/': {
+          connection,
+          queues: { [retry.queue]: scope.queues[retry.queue] },
+          publications: { deferred: retry },
+        },
+      },
+    })
+    const input = message('postal-delayed-return')
+    try {
+      await publishConfirmed(sender, 'deferred', input, { 'postal-code-attempts': 2 })
+      let queues: { name: string; type: string; messages_ready: number }[] = []
+      await waitFor(() => {
+        identity(rabbit)
+        queues = JSON.parse(
+          run(
+            'exec',
+            rabbit.id,
+            'rabbitmqctl',
+            '-q',
+            'list_queues',
+            '--formatter=json',
+            'name',
+            'type',
+            'messages_ready',
+          ),
+        )
+        return queues.some((queue) => queue.name === retry.queue && queue.messages_ready === 0)
+      })
+      assert.equal(
+        queues.some((queue) => queue.name === destination),
+        false,
+      )
+      const source = queues.find((queue) => queue.name === retry.queue)
+      assert.equal(source?.type, 'quorum')
+      assert.equal(source?.messages_ready, 0)
+    } finally {
+      await sender.shutdown()
+    }
+    const receiver = await rascal.BrokerAsPromised.create({
+      vhosts: {
+        '/': {
+          connection,
+          queues: { [destination]: scope.queues[destination] },
+          subscriptions: { returned: { queue: destination, prefetch: 1 } },
+        },
+      },
+    })
+    try {
+      const session = await receiver.subscribe('returned')
+      const deliveries: { content: unknown; attempts: unknown; reason: unknown }[] = []
+      session.on('message', (raw, content, ack) => {
+        const headers = raw.properties.headers
+        deliveries.push({
+          content,
+          attempts: headers?.['postal-code-attempts'],
+          reason: headers?.['x-death']?.[0]?.reason,
+        })
+        ack()
+      })
+      await waitFor(() => deliveries.length > 0, 25_000)
+      assert.deepEqual(deliveries[0], { content: input, attempts: 2, reason: 'expired' })
+    } finally {
+      await receiver.shutdown()
+    }
   })
 })

@@ -61,6 +61,29 @@ describe('postal BAL enrichment', () => {
   })
 
   it.each([
+    [' 2.5 ', ' 46 ', { long: 2.5, lat: 46 }],
+    [1e-7, -1e-7, { long: 1e-7, lat: -1e-7 }],
+    [' ', ' ', undefined],
+  ] as const)('normalizes coordinates for lookup only %#', async (long, lat, position) => {
+    const lookup = vi.fn().mockResolvedValue(result)
+    const row = { ...content().rows[0], long, lat }
+    const enriched = await createPostalEnricher(lookup)({ ...content(), rows: [row] })
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({
+      inseeCom: '96001',
+      ...(position && { position }),
+    })
+    expect(enriched.rows[0]).toMatchObject(row)
+  })
+
+  it('uses the commune for empty CSV coordinates without rewriting the BAL row', async () => {
+    const lookup = vi.fn().mockResolvedValue(result)
+    const row = { ...content().rows[0], commune_insee: ' 96001 ', long: '', lat: '' }
+    const enriched = await createPostalEnricher(lookup)({ ...content(), rows: [row] })
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({ inseeCom: '96001' })
+    expect(enriched.rows[0]).toMatchObject(row)
+  })
+
+  it.each([
     [404, 'not-found'],
     [409, 'ambiguous'],
   ] as const)(
@@ -102,6 +125,8 @@ describe('postal BAL enrichment', () => {
     { id: 'fictive', meta: [], rows: [{ __balRowIndex: 0, commune_insee: '96001' }] },
     { id: 'fictive', rows: [{ __balRowIndex: -1, commune_insee: '96001' }] },
     { id: 'fictive', rows: [{ __balRowIndex: 0, commune_insee: '96001', long: 2 }] },
+    { id: 'fictive', rows: [{ __balRowIndex: 0, commune_insee: '96001', long: '', lat: '46' }] },
+    { id: 'fictive', rows: [{ __balRowIndex: 0, long: '2', lat: '46' }] },
     { id: 'fictive', rows: [{ __balRowIndex: 0, commune_insee: '96001', long: NaN, lat: 46 }] },
     {
       id: 'fictive',

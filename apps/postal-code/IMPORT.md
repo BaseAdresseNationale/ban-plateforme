@@ -17,6 +17,9 @@ Il n’a besoin d’aucun UPDATE postal ni droit d’écriture sur les objets BA
 La consultation HTTP peut utiliser un rôle de lecture distinct. Aucun droit n’est accordé
 automatiquement par la commande ; aucun token HTTP n’est requis pour cet import local.
 
+Dans un terminal à la racine du dépôt, utilisez les chemins absolus ci-dessous.
+pnpm lance la commande d’import depuis le répertoire du service.
+
 ```sh
 pnpm --filter @ban/prisma-client build
 pnpm --filter @ban/postal-code build
@@ -25,18 +28,32 @@ pnpm --filter @ban/postal-code build
 # Sans --apply : validation complète et rapport, sans modification des tables consultées.
 PG_URL='<URL PostgreSQL du rôle d’alimentation sur la base de test>' \
 pnpm --filter @ban/postal-code run import:references \
-  --datanova apps/postal-code/fixtures/datanova.fictional.csv \
-  --areas apps/postal-code/fixtures/areas.fictional.geojson \
+  --datanova "$PWD/apps/postal-code/fixtures/datanova.fictional.csv" \
+  --areas "$PWD/apps/postal-code/fixtures/areas.fictional.geojson" \
   --source-srid 4326 \
   --expect-database ban_postal_test
 ```
 
 Ces exemples embarqués sont entièrement fictifs (deux communes), en WGS84.
-Ajouter `--apply` après vérification du rapport pour les publier sur la seule base de test dédiée. `--source-srid` accepte
+Avant de publier, contrôlez la base, les comptes et les empreintes des fichiers. Le rapport
+ne liste pas les suppressions. Si les fichiers ne couvrent que deux communes sur cent,
+les 98 autres disparaîtront du référentiel postal. Conservez les sources de la version
+précédente. Après validation, ajoutez `--apply` uniquement sur la base de test dédiée.
+La commande relit les fichiers, la simulation ne les fige pas.
+
+`--source-srid` accepte
 2154 (Lambert-93) ou 4326 (WGS84 longitude/latitude). `--delimiter` accepte `;` (défaut)
 ou `,`. Toute option inconnue/dupliquée est refusée ; `--help` ne demande ni base ni fichiers.
 Le nom attendu doit correspondre à `PG_URL` et au serveur, comme l’utilisateur explicite
 de l’URL. Ces identifiants et l’URI ne sont pas affichés dans les rapports/erreurs.
+
+Pour une connexion par socket Unix, spécifiez aussi le rôle, par exemple
+`postgresql:///postal_test?host=/var/run/postgresql&user=postal_test`.
+Une interruption pendant l’attente de connexion, la vérification d’identité ou
+la simulation retourne 130 (SIGINT) ou 143 (SIGTERM). Une connexion tardive est
+libérée sans écriture. Le délai de connexion par défaut est de cinq secondes.
+La vérification d’identité dispose ensuite de cinq secondes. Si elle expire,
+la commande ferme la connexion et retourne le code 1 avant toute transaction.
 
 ## Formats
 
@@ -47,7 +64,7 @@ de l’URL. Ces identifiants et l’URI ne sont pas affichés dans les rapports/
   et `insee_com`, géométries Polygon/MultiPolygon 2D à anneaux fermés. Projection source
   obligatoire ; CRS déclaré sur la collection, une Feature ou sa géométrie contrôlé.
   Seules les métadonnées nommées EPSG:2154/4326, leurs URN et CRS84 sont reconnues.
-- Les libellés doivent être non vides, ≤512 caractères, sans contrôle ni Unicode isolé
+- Les libellés doivent être non vides, ≤512 points de code Unicode, sans caractère de contrôle ni Unicode isolé
   invalide. Une contradiction pour le même couple commune/code bloque l’import ; les
   doublons CSV identiques sont regroupés. Chaque contour doit correspondre à un code CSV.
 
@@ -71,7 +88,8 @@ Le rejeu ne cumule pas les lignes. Les identifiants/timestamps techniques peuven
 La validation ne prouve pas la couverture géographique/exhaustivité nationale des fichiers.
 Les lignes non présentes dans le nouveau jeu disparaissent au remplacement complet.
 Un échec avant COMMIT préserve l’ancienne version. Si la confirmation du COMMIT est perdue,
-le résultat reste indéterminé : vérifier la destination avant toute nouvelle opération.
+la connexion est écartée du pool et le résultat reste indéterminé. Vérifier la destination
+avant toute nouvelle opération.
 
 Le rapport JSON contient `applied`, `communes`, `codes`, `areas`, puis les comptes d’entrée,
 tailles et SHA-256 des deux sources. Une simulation réussie n’annonce pas une publication.
@@ -86,4 +104,4 @@ COMMIT reste prioritaire ; interruption/nettoyage sont alors des indications sec
 rôles/ports/tmpfs propres, identité vérifiée avant écritures et nettoyage par ID.
 Le parcours transversal couvre simulation, application, droits restreints, rollback,
 rejeu, concurrence, lecture pendant publication et commandes réelles. Aucun import réel
-ni accès à une base existante n’est effectué. L’audit et l’administration restent exclus.
+ni accès à une base existante n’est effectué.

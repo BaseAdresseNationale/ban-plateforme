@@ -193,6 +193,27 @@ function assembler() {
   })
 }
 
+function postalArea(value: unknown, sourceSrid: PostalSources['sourceSrid']) {
+  if (
+    !record(value) ||
+    value.type !== 'Feature' ||
+    !record(value.properties) ||
+    !record(value.geometry) ||
+    typeof value.properties.cp !== 'string' ||
+    typeof value.properties.insee_com !== 'string'
+  ) {
+    throw invalid('Invalid GeoJSON postal Feature')
+  }
+  if (Object.hasOwn(value, 'crs')) validateCrs(value.crs, sourceSrid)
+  if (Object.hasOwn(value.geometry, 'crs')) validateCrs(value.geometry.crs, sourceSrid)
+  return {
+    cog: value.properties.insee_com.trim().toUpperCase(),
+    code: value.properties.cp.trim(),
+    geometry: value.geometry,
+    sourceSrid,
+  }
+}
+
 async function readAreas(
   source: Readable,
   sink: ReferenceSink,
@@ -274,25 +295,8 @@ async function readAreas(
         const value = capture.value.current
         if (capture.kind === 'crs') validateCrs(value, sourceSrid)
         else {
-          if (
-            !record(value) ||
-            value.type !== 'Feature' ||
-            !record(value.properties) ||
-            !record(value.geometry) ||
-            typeof value.properties.cp !== 'string' ||
-            typeof value.properties.insee_com !== 'string'
-          ) {
-            throw invalid('Invalid GeoJSON postal Feature')
-          }
-          if (Object.hasOwn(value, 'crs')) validateCrs(value.crs, sourceSrid)
-          if (Object.hasOwn(value.geometry, 'crs')) validateCrs(value.geometry.crs, sourceSrid)
+          await sink.area(postalArea(value, sourceSrid))
           report.records++
-          await sink.area({
-            cog: value.properties.insee_com.trim().toUpperCase(),
-            code: value.properties.cp.trim(),
-            geometry: value.geometry,
-            sourceSrid,
-          })
         }
         capture = undefined
       }
@@ -307,33 +311,47 @@ async function readAreas(
   }
 }
 
-/** Reads only explicit streams; no downloads, filesystem access or connections at import. */
+// Surveiller les deux flux dès l’attente de la connexion, même pour une lecture isolée.
+async function withSources<T>(
+  sources: PostalSources,
+  options: ReadOptions,
+  run: (load: (sink: ReferenceSink) => Promise<void>) => Promise<T>,
+) {
+  const guard = guardSources(sources)
+  const datanova = digest()
+  const areas = digest()
+  async function load(sink: ReferenceSink) {
+    try {
+      guard.check()
+      if (
+        ![2154, 4326].includes(sources.sourceSrid) ||
+        ![';', ','].includes(sources.delimiter ?? ';')
+      )
+        throw invalid('Invalid postal source options')
+      await readDatanova(sources.datanova, sink, datanova, sources.delimiter ?? ';', options)
+      guard.check()
+      await readAreas(sources.areas, sink, areas, sources.sourceSrid, options)
+      guard.check()
+    } catch (error) {
+      if (error instanceof PostalReferenceError) throw error
+      throw invalid('Unable to read or decode postal sources')
+    }
+  }
+  try {
+    const result = await run(load)
+    return { result, sources: { datanova, areas } }
+  } finally {
+    await guard.close()
+  }
+}
+
 export async function loadPostalSources(
   sources: PostalSources,
   sink: ReferenceSink,
   options: ReadOptions = {},
 ) {
-  const guard = guardSources(sources)
-  const datanova = digest()
-  const areas = digest()
-  try {
-    guard.check()
-    if (
-      ![2154, 4326].includes(sources.sourceSrid) ||
-      ![';', ','].includes(sources.delimiter ?? ';')
-    )
-      throw invalid('Invalid postal source options')
-    await readDatanova(sources.datanova, sink, datanova, sources.delimiter ?? ';', options)
-    guard.check()
-    await readAreas(sources.areas, sink, areas, sources.sourceSrid, options)
-    guard.check()
-    return { datanova, areas }
-  } catch (error) {
-    if (error instanceof PostalReferenceError) throw error
-    throw invalid('Unable to read or decode postal sources')
-  } finally {
-    await guard.close()
-  }
+  const loaded = await withSources(sources, options, (load) => load(sink))
+  return loaded.sources
 }
 
 export async function importPostalReferences(
@@ -341,23 +359,8 @@ export async function importPostalReferences(
   sources: PostalSources,
   options: ReadOptions & { apply?: boolean } = {},
 ) {
-  const guard = guardSources(sources)
-  let input: Awaited<ReturnType<typeof loadPostalSources>> | undefined
-  try {
-    const report = await writePostalReferences(
-      pool,
-      async (sink) => {
-        guard.check()
-        input = await loadPostalSources(sources, sink, options)
-        guard.check()
-      },
-      options,
-    )
-    if (input === undefined) {
-      throw new PostalReferenceError('storage', 'Postal sources were not loaded')
-    }
-    return { ...report, sources: input }
-  } finally {
-    await guard.close()
-  }
+  const { result, sources: report } = await withSources(sources, options, (load) =>
+    writePostalReferences(pool, load, options),
+  )
+  return { ...result, sources: report }
 }

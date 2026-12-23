@@ -256,6 +256,90 @@ describe('postal import command', () => {
     }
   })
 
+  it.each(['AS inconsistent', 'ROLLBACK'])(
+    'reports interruption during dry run at %s',
+    async (step) => {
+      const files = await fixture()
+      const db = runtime()
+      const controller = new AbortController()
+      const query = db.query.getMockImplementation()
+      assert.ok(query)
+      db.query.mockImplementation(async (sql, values) => {
+        if (sql.includes(step)) controller.abort('SIGINT')
+        return query(sql, values)
+      })
+      const result = await runImportCommand(files.args, env, { ...db, signal: controller.signal })
+      expect(result.exitCode).toBe(130)
+      expect(JSON.parse(result.output).kind).toBe('interrupted')
+      expect(db.query.mock.calls.filter(([sql]) => sql === 'ROLLBACK')).toHaveLength(1)
+      expect(db.release).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('checks the explicit role when importing over a Unix socket', async () => {
+    const files = await fixture()
+    const db = runtime()
+    const PG_URL = `postgresql:///${database}?user=cli_test&host=%2Fvar%2Frun%2Fpostgresql`
+    const result = await runImportCommand(files.args, { PG_URL }, db)
+    expect(result.exitCode).toBe(0)
+    expect(db.query.mock.calls[0][0]).toContain('current_user')
+  })
+
+  it('interrupts a pending connection and releases a late client without querying it', async () => {
+    const files = await fixture()
+    const db = runtime()
+    const controller = new AbortController()
+    const pool = await db.loadPool()
+    let complete!: (client: Awaited<ReturnType<typeof pool.connect>>) => void
+    pool.connect = () =>
+      new Promise((resolve) => {
+        complete = resolve
+        queueMicrotask(() => controller.abort('SIGTERM'))
+      })
+    const result = await runImportCommand(files.args, env, {
+      loadPool: async () => pool,
+      signal: controller.signal,
+    })
+    expect(result.exitCode).toBe(143)
+    complete({ query: db.query, release: db.release })
+    await Promise.resolve()
+    expect(db.query).not.toHaveBeenCalled()
+    expect(db.release).toHaveBeenCalledOnce()
+    expect(db.end).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+    ['timeout', 1],
+  ] as const)('discards a stalled identity query on %s before BEGIN', async (reason, exitCode) => {
+    const files = await fixture()
+    const db = runtime()
+    const controller = new AbortController()
+    vi.useFakeTimers()
+    try {
+      db.query.mockImplementationOnce(() => {
+        if (reason === 'timeout') queueMicrotask(() => vi.advanceTimersByTime(5000))
+        else controller.abort(reason)
+        return new Promise(() => {})
+      })
+      const result = await runImportCommand([...files.args, '--apply'], env, {
+        ...db,
+        signal: controller.signal,
+      })
+      expect(result.exitCode).toBe(exitCode)
+      expect(JSON.parse(result.output).kind).toBe(exitCode === 1 ? 'storage' : 'interrupted')
+      expect(db.query).toHaveBeenCalledExactlyOnceWith(
+        'SELECT current_database() AS database, current_user AS role',
+      )
+      expect(db.release).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
+      expect(db.end).toHaveBeenCalledOnce()
+      expect(result.output).not.toContain(env.PG_URL)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not hide a pool cleanup failure behind a successful report', async () => {
     const files = await fixture()
     const db = runtime()

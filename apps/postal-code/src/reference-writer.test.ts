@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { ReferenceSink } from './reference-writer.js'
-import { writePostalReferences } from './reference-writer.js'
+import { isPostalLabel, writePostalReferences } from './reference-writer.js'
 
 const code = { cog: '96001', code: '96001', label: 'COMMUNE FICTIVE' }
 const geometry = {
@@ -40,6 +40,13 @@ function database() {
 }
 
 describe('postal reference writer', () => {
+  it('counts valid Unicode code points and excludes all control characters', () => {
+    expect(isPostalLabel('𐐀'.repeat(512))).toBe(true)
+    expect(isPostalLabel('𐐀'.repeat(513))).toBe(false)
+    for (const char of ['\u0085', '\u009f', '\ud800', '\udfff'])
+      expect(isPostalLabel(`A${char}`)).toBe(false)
+  })
+
   it('validates in connection-local tables and rolls back by default without live DML', async () => {
     const db = database()
     expect(await writePostalReferences(db.pool, load)).toEqual({
@@ -131,6 +138,8 @@ describe('postal reference writer', () => {
     null,
     {},
     { type: 'Point', coordinates: [0, 0] },
+    { type: ['MultiPolygon'], coordinates: [geometry.coordinates] },
+    { type: { toString: null }, coordinates: [geometry.coordinates] },
     { type: 'Polygon', coordinates: [] },
     { type: 'MultiPolygon', coordinates: [[]] },
     {
@@ -278,6 +287,7 @@ describe('postal reference writer', () => {
       kind: 'publication-unknown',
     })
     expect(db.release).toHaveBeenCalledTimes(1)
+    expect(db.release).toHaveBeenCalledWith(expect.any(Error))
   })
 
   it('discards the connection when rollback fails', async () => {

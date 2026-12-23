@@ -47,6 +47,7 @@ export function parsePostalMessage(content: unknown): PostalMessage {
   for (const row of input.rows) {
     if (
       !record(row) ||
+      typeof row.commune_insee !== 'string' ||
       !Number.isSafeInteger(row.__balRowIndex) ||
       Number(row.__balRowIndex) < 0 ||
       indexes.has(Number(row.__balRowIndex))
@@ -59,17 +60,19 @@ export function parsePostalMessage(content: unknown): PostalMessage {
 }
 
 function postalInput(row: Record<string, unknown>): PostalInput {
-  const coordinate = (value: unknown) =>
-    typeof value === 'number' && Number.isFinite(value) ? String(value) : value
+  const coordinate = (value: unknown) => (typeof value === 'string' ? value.trim() : value)
+  const long = coordinate(row.long)
+  const lat = coordinate(row.lat)
   const missing = (value: unknown) => value === undefined || value === ''
   try {
-    return parsePostalInput({
-      inseeCom:
-        typeof row.commune_insee === 'string' ? row.commune_insee.trim() : row.commune_insee,
-      ...(missing(row.long) && missing(row.lat)
-        ? {}
-        : { long: coordinate(row.long), lat: coordinate(row.lat) }),
-    })
+    return parsePostalInput(
+      {
+        inseeCom:
+          typeof row.commune_insee === 'string' ? row.commune_insee.trim() : row.commune_insee,
+        ...(missing(long) && missing(lat) ? {} : { long, lat }),
+      },
+      'bal',
+    )
   } catch {
     throw new InvalidPostalMessage()
   }
@@ -78,28 +81,33 @@ function postalInput(row: Record<string, unknown>): PostalInput {
 /** The worker and HTTP consultation use the same lookup and reference repository. */
 export const createPostalEnricher =
   (lookup: (input: PostalInput) => Promise<PostalResult>) =>
-  async (content: unknown): Promise<PostalMessage> => {
-    const message = parsePostalMessage(content)
-    const rows: PostalMessage['rows'] = []
-    // Sequential reads bound database pressure for large BAL files.
-    for (const row of message.rows) {
-      let postal: PostalEnrichment
-      try {
-        const result = await lookup(postalInput(row))
-        postal = {
-          status: 'matched',
-          codes: Array.isArray(result.code_postal) ? result.code_postal : [result.code_postal],
-          labels: result.libelles_acheminement,
-        }
-      } catch (error) {
-        if (!(error instanceof PostalError) || ![404, 409].includes(error.status)) throw error
-        postal = {
-          status: error.status === 404 ? 'not-found' : 'ambiguous',
-          codes: [],
-          labels: {},
-        }
+  async (content: unknown): Promise<PostalMessage> =>
+    enrichPostalRows(parsePostalMessage(content), lookup)
+
+export async function enrichPostalRows(
+  message: PostalMessage,
+  lookup: (input: PostalInput) => Promise<PostalResult>,
+): Promise<PostalMessage> {
+  const rows: PostalMessage['rows'] = []
+  // Sequential reads bound database pressure for large BAL files.
+  for (const row of message.rows) {
+    let postal: PostalEnrichment
+    try {
+      const result = await lookup(postalInput(row))
+      postal = {
+        status: 'matched',
+        codes: Array.isArray(result.code_postal) ? result.code_postal : [result.code_postal],
+        labels: result.libelles_acheminement,
       }
-      rows.push({ ...row, ban_enrich_postal: postal })
+    } catch (error) {
+      if (!(error instanceof PostalError) || ![404, 409].includes(error.status)) throw error
+      postal = {
+        status: error.status === 404 ? 'not-found' : 'ambiguous',
+        codes: [],
+        labels: {},
+      }
     }
-    return { ...message, rows }
+    rows.push({ ...row, ban_enrich_postal: postal })
   }
+  return { ...message, rows }
+}

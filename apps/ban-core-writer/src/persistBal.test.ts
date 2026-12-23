@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BalRow } from '@ban/rabbitmq'
 
+import { InvalidBalError } from './errors.js'
 import { BalLifecycleRegressionError, persistBal } from './persistBal.js'
 
 const row = {
@@ -132,6 +133,12 @@ describe('BAL persistence policy', () => {
     await expect(
       persistBal(pool, { id: 'synthetic-bal', rows: [{ ...row, voie_nom_bre: {} }] }, publish),
     ).rejects.toBeInstanceOf(TypeError)
+    expect(query).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
+  })
+  it('classifies invalid postal data as permanent before any persistence', async () => {
+    const invalid = { ...row, ban_enrich_postal: { status: 'matched', codes: [], labels: {} } }
+    await expect(run([invalid])).rejects.toBeInstanceOf(InvalidBalError)
     expect(query).not.toHaveBeenCalled()
     expect(publish).not.toHaveBeenCalled()
   })

@@ -88,6 +88,32 @@ describe('postal consumer publication and recovery', () => {
     },
   )
 
+  it.each(['success', 'return'])(
+    'keeps undecodable bytes until quarantine confirmation (%s)',
+    async (event) => {
+      const test = fixture()
+      const bytes = Buffer.from([255, 123])
+      const enrich = vi.fn()
+      const task = createPostalConsumer(enrich, test.broker)(bytes, 0, test.ack)
+      await until(() => test.sessions.length === 1)
+      expect(enrich).not.toHaveBeenCalled()
+      expect(test.broker.publish.mock.calls[0].slice(0, 2)).toEqual([
+        publications.failed,
+        { reason: 'invalid-content', originalBase64: bytes.toString('base64') },
+      ])
+      expect(test.ack).not.toHaveBeenCalled()
+      test.sessions[0].emit(event)
+      await task
+      if (event === 'success') expect(test.ack).toHaveBeenCalledExactlyOnceWith()
+      else
+        expect(test.ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+          strategy: 'nack',
+          requeue: true,
+          defer: 5000,
+        })
+    },
+  )
+
   it('requeues the original if retry publication is returned as unroutable', async () => {
     const test = fixture()
     const task = createPostalConsumer(async () => {

@@ -2,17 +2,22 @@ openapi: 3.1.0
 info:
   title: Service postal BAN
   version: 1.0.0
-  description: Consultation et administration explicite des références postales.
+  description: Consultation des références postales.
 paths:
   /postal-code/long-lat-insee-com:
     get:
       summary: Consulter les codes postaux et leurs libellés
       description: |
         Fournir inseeCom, ou le couple long/lat, ou les trois paramètres.
-        Les coordonnées sont en WGS84 (EPSG:4326), transformées en Lambert-93 pour la recherche.
-        Avec un point, ST_Contains exclut les frontières ; plusieurs résultats différents
-        sont une ambiguïté. Avec une commune seule, ses codes sont uniques et triés.
-        Cette consultation ponctuelle ne calcule pas le tampon historique BAN/ID-Fix.
+        Écrire les coordonnées en décimal sur 32 caractères au maximum, sans espaces
+        ni exposant (par exemple 0.0000001). La notation scientifique donne une erreur 400.
+        La recherche privilégie les contours contenant strictement le point WGS84.
+        Sans résultat strict, elle accepte les zones à 10 mètres ou moins par défaut,
+        frontière comprise. Le rayon est configurable côté serveur et zéro désactive ce repli.
+        Le filtre communal reste actif. Plusieurs réponses distinctes pour un point
+        donnent une ambiguïté. Avec une commune seule, ses codes sont uniques et triés.
+        Si un contour correspondant n'a pas de code et libellé valides dans Datanova,
+        la consultation signale un référentiel incomplet (503), même en cas de chevauchement.
       security:
         - PostalToken: []
       parameters:
@@ -103,15 +108,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "503":
-          description: Référentiels non alimentés, incomplets ou stockage indisponible.
+          description: Référentiels non alimentés ou incomplets, stockage indisponible, délai SQL dépassé ou recherches spatiales saturées.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-  /postal-code/postal-datanova:
-    $ref: "./src/admin-routes.openapi.yaml#/paths/~1postal-code~1postal-datanova"
-  /postal-code/postal-area/district/cog/{cog}:
-    $ref: "./src/admin-routes.openapi.yaml#/paths/~1postal-code~1postal-area~1district~1cog~1{cog}"
 components:
   securitySchemes:
     PostalToken:
