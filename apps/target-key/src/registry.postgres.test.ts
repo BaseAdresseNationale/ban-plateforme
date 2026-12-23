@@ -335,6 +335,29 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     expect(await applyCommuneImport(pool, plan)).toBe('already-initialized')
   })
 
+  it('does not silently replace an allocation with a late historical code', async () => {
+    const cog = '96014'
+    const nomVoie = 'Voie fictive tardive'
+    const plan = (complete: boolean, pseudoCodes: { codeVoie: string; nomVoie: string }[]) =>
+      prepareHistoricalImport({
+        source: 'archive-fictive',
+        communes: [{ cog, complete, pseudoCodes, published: [] }],
+      })[0]
+    const job = input('late-historical-road', cog, nomVoie)
+    expect(await applyCommuneImport(pool, plan(false, []))).toBe('blocked')
+    await expect(resolve(job)).rejects.toBeInstanceOf(RegistryUnavailable)
+    const initial = plan(true, [])
+    expect(await applyCommuneImport(pool, initial)).toBe('initialized')
+    const registry = createRegistry(pool, () => 'new123')
+    expect(await registry.resolve(job, (codes) => codes[job.rowKeys[0]])).toBe('new123')
+
+    const late = plan(true, [{ codeVoie: 'old123', nomVoie }])
+    expect(await applyCommuneImport(pool, late)).toBe('registry-conflict')
+    expect(await applyCommuneImport(pool, initial)).toBe('already-initialized')
+    expect(await resolve(job)).toBe('new123')
+    expect(await resolve(input('late-historical-next', cog, nomVoie))).toBe('new123')
+  })
+
   it('leaves blocked or interrupted communes uninitialized and accepts an empty verified source', async () => {
     const snapshot = {
       source: 'archive-fictive',

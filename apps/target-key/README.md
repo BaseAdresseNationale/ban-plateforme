@@ -152,7 +152,8 @@ non initialisée bloque tout dépôt qui nécessite un code de voie pour elle.
 Préparer un instantané JSON à partir d'une extraction en lecture seule de la
 collection historique `pseudo_codes_voies` et des identifiants de voie déjà
 diffusés. Le champ `source` identifie cet instantané. Pour chaque commune,
-`complete` atteste que les deux sources ont été vérifiées. Ajouter
+`complete` atteste que les deux sources ont été vérifiées après la dernière
+attribution par le producteur historique pour cette commune. Ajouter
 `toponymId` uniquement après avoir confirmé le lien avec un toponyme BAN.
 
 Le registre compare les codes sans tenir compte de la casse. Le compteur
@@ -162,6 +163,28 @@ pour un code à vérifier. Le diagnostic ne change ni l’empreinte ni les règl
 d’import. Il reste visible même si le statut est `ready` et ne bloque pas
 `--apply`. Avant toute application, faire confirmer que chaque groupe
 désigne une seule voie. En cas de doute, laisser la commune incomplète.
+
+### Passage de relais par commune
+
+1. Identifier tous les traitements qui peuvent encore attribuer un code.
+   Suspendre les nouvelles entrées pour la commune et laisser terminer les
+   travaux déjà engagés, y compris les reprises. Vérifier les dernières
+   écritures validées sur les deux sources et conserver la preuve de cette
+   coupure avec la référence de l’instantané.
+2. Empêcher de nouvelles attributions historiques, puis extraire les deux
+   sources. S’il reste un doute, conserver `complete: false`. Si une écriture
+   survient après l’extraction et avant l’import, refaire l’instantané.
+3. Simuler, vérifier les diagnostics puis appliquer l’import. Activer les
+   allocations par `target-key` uniquement après avoir vérifié l’initialisation
+   de la commune avec le bon instantané. Garder l’ancien producteur arrêté
+   pour cette commune.
+
+Le verrou PostgreSQL ne couvre pas le producteur historique. Si une attribution
+tardive est découverte après initialisation, suspendre les allocations de la
+commune et faire examiner l’écart. Conserver les deux inventaires et le journal
+des affectations. Rejouer l’import ne réconcilie pas les codes déjà attribués.
+
+### Exemple d’instantané et commandes
 
 ```json
 {

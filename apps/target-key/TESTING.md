@@ -36,7 +36,11 @@ supprimer ; ne jamais lancer un nettoyage Docker général.
 renommages, transferts et rollback quand une clé calculée dépasse la limite.
 La suite couvre aussi la simulation de l’import, le rejeu concurrent,
 la reprise d’un code historique et l’annulation de l’initialisation en cas
-d’échec PostgreSQL. La simulation de l’outil se vérifie avec l’instantané
+d’échec PostgreSQL. Une attribution tardive simulée vérifie qu’un instantané
+complété après l’initialisation est refusé sans remplacer le code déjà alloué.
+Le test ne démarre pas le producteur historique.
+
+La simulation de l’outil se vérifie avec l’instantané
 fictif du README et sans `PG_URL` : une commune complète est déclarée
 `ready` avec `codeCaseVariants` à zéro. Dans la copie fictive, remplacer
 `96001_abc123` par `96001_ABC123` puis relancer la simulation. Le compteur
