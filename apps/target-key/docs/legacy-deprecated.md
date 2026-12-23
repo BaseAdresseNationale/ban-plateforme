@@ -42,6 +42,37 @@ le message est invalide et suit la quarantaine confirmée du service.
 Une publication retry/quarantaine non confirmée remet l'original en file : aucune
 promesse d'exécution exactement une fois n'est faite.
 
+## Changement de version
+
+Le calcul des alias modifie les affectations de voies, les contributions et
+les documents préparés pour la publication. Un acquittement RabbitMQ de
+`target-key` ne garantit pas la publication par le writer.
+
+Avant une première activation, distinguer les données BAN historiques des
+traitements déjà engagés par une ancienne pile. Vérifier la présence de ces
+derniers dans les files, dans `target_key.request`, dans les reçus du merger et
+du writer et dans les préparations MongoDB. Une file vide ne suffit pas.
+
+Si une ancienne pile a traité des dépôts, suspendre les nouvelles entrées et
+terminer les traitements avec les versions qui les ont acceptés. Examiner
+aussi les reprises différées et les quarantaines avant de changer de version.
+
+- Un ancien reçu de lieu-dit isolé `99999` peut manquer du code de voie
+  désormais requis. Sa reprise échoue même si la BAL est identique. Ne pas
+  effacer le reçu ni attribuer silencieusement une nouvelle voie.
+- Un ancien merger peut interpréter les alias comme des champs de la source.
+  Remplacer le merger ne rend pas une nouvelle contribution identique à
+  celle déjà reçue. Garder les consommateurs compatibles pour chaque dépôt.
+- Le writer peut préparer des documents différents pour la même publication
+  après un changement de version. Terminer les préparations en cours avec le
+  writer d’origine et vérifier les manifestes visibles par commune.
+
+Après la première écriture d’alias, un ancien writer peut les supprimer lors
+du remplacement de `meta.ban`. Bloquer la reprise des écritures par cet ancien
+writer tant que la conservation des alias n’a pas été vérifiée sur une copie
+isolée. Si une reprise reste incompatible, conserver les reçus et interrompre
+la bascule jusqu’à validation d’une procédure de transition.
+
 ## Recette manuelle sans services
 
 **État : recette terminal exécutée le 5 décembre 2026**, sous Node.js 24.11.1 et
