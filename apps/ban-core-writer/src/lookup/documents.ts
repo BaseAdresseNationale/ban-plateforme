@@ -94,7 +94,8 @@ const historicalMeta = (rows: Record<string, unknown>[], toponym = false) => {
 }
 const legacyPositionType = (value: unknown): string => {
   const key = String(value ?? '')
-  return positionTypes[key] ?? (Object.values(positionTypes).includes(key) ? key : 'autre')
+  if (Object.hasOwn(positionTypes, key)) return positionTypes[key]
+  return Object.values(positionTypes).includes(key) ? key : 'autre'
 }
 const legacyId = (rows: Record<string, unknown>[], kind: LookupKind) => {
   const ids = new Set(rows.map((row) => row[`ban_enrich_legacy_deprecated_id_${kind}`]))

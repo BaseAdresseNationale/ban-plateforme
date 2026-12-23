@@ -19,21 +19,24 @@ describe('lookup after the canonical writer accepts a BAL', () => {
     })
   })
 
-  it('keeps complete communes while skipping a commune with incomplete Lookup data', () => {
-    const first = fixtureRow() as BalRow
-    const unsupported = {
-      ...first,
-      id_ban_commune: fixtureIds[3],
-      ban_enrich_administrative_context: { ...fixtureAdmin, districtId: fixtureIds[3] },
-    }
-    const result = acceptedLookupMessage(
-      { id: 'synthetic', rows: [first, unsupported, { ...unsupported, numero: '' }] },
-      '29',
-    )
-    expect(result?.rows).toHaveLength(1)
-    expect(result?.rows[0].id_ban_commune).toBe(first.id_ban_commune)
-    expect(
-      acceptedLookupMessage({ id: 'fallback', rows: [{ ...first, id_ban_commune: '' }] }, '30'),
-    ).toBeUndefined()
-  })
+  it.each(['', '  ', undefined, null])(
+    'skips the whole incomplete commune for numero %j',
+    (numero) => {
+      const first = fixtureRow() as BalRow
+      const unsupported = {
+        ...first,
+        id_ban_commune: fixtureIds[3],
+        ban_enrich_administrative_context: { ...fixtureAdmin, districtId: fixtureIds[3] },
+      }
+      const result = acceptedLookupMessage(
+        { id: 'synthetic', rows: [first, unsupported, { ...unsupported, numero } as BalRow] },
+        '29',
+      )
+      expect(result?.rows).toHaveLength(1)
+      expect(result?.rows[0].id_ban_commune).toBe(first.id_ban_commune)
+      expect(
+        acceptedLookupMessage({ id: 'fallback', rows: [{ ...first, id_ban_commune: '' }] }, '30'),
+      ).toBeUndefined()
+    },
+  )
 })
