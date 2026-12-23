@@ -16,6 +16,7 @@ type Issue =
   | 'ambiguous-toponym'
 
 interface RoadCode {
+  spelling: string | null
   aliases: Set<string>
   toponyms: Set<string>
 }
@@ -23,6 +24,7 @@ interface RoadCode {
 export interface CommuneImport {
   cog: string
   source: string
+  codeCaseVariants: number
   codes: { code: string; aliases: string[]; toponyms: string[] }[]
   issues: Partial<Record<Issue, number>>
 }
@@ -84,7 +86,12 @@ export function prepareHistoricalImport(snapshot: unknown): CommuneImport[] {
         return
       }
       const key = code.toLowerCase()
-      const road = roads.get(key) ?? { aliases: new Set<string>(), toponyms: new Set<string>() }
+      const road = roads.get(key) ?? {
+        spelling: code,
+        aliases: new Set<string>(),
+        toponyms: new Set<string>(),
+      }
+      if (road.spelling !== code) road.spelling = null
       road.aliases.add(label)
       // Un UUID lié à un autre nom du même code ne suffit pas à identifier un homonyme.
       const matches = byLabel.get(label) ?? new Map<string, Set<string>>()
@@ -125,13 +132,15 @@ export function prepareHistoricalImport(snapshot: unknown): CommuneImport[] {
     for (const matches of byToponym.values()) {
       if (matches.size > 1) report('ambiguous-toponym')
     }
+    let codeCaseVariants = 0
     const codes = [...roads.keys()].sort().map((code) => {
       const road = roads.get(code)
       if (!road) throw new Error('Missing historical code')
+      if (road.spelling === null) codeCaseVariants++
       return { code, aliases: [...road.aliases].sort(), toponyms: [...road.toponyms].sort() }
     })
     const digest = createHash('sha256').update(JSON.stringify(codes)).digest('hex')
-    return { cog, source: `${source}@sha256:${digest}`, codes, issues }
+    return { cog, source: `${source}@sha256:${digest}`, codes, codeCaseVariants, issues }
   })
 }
 

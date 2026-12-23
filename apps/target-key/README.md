@@ -155,6 +155,14 @@ diffusés. Le champ `source` identifie cet instantané. Pour chaque commune,
 `complete` atteste que les deux sources ont été vérifiées. Ajouter
 `toponymId` uniquement après avoir confirmé le lien avec un toponyme BAN.
 
+Le registre compare les codes sans tenir compte de la casse. Le compteur
+`codeCaseVariants` indique combien de codes de la commune ont plusieurs
+graphies, toutes sources confondues. Par exemple, `AbC1` et `abc1` comptent
+pour un code à vérifier. Le diagnostic ne change ni l’empreinte ni les règles
+d’import. Il reste visible même si le statut est `ready` et ne bloque pas
+`--apply`. Avant toute application, faire confirmer que chaque groupe
+désigne une seule voie. En cas de doute, laisser la commune incomplète.
+
 ```json
 {
   "source": "inventaire-fictif-1",

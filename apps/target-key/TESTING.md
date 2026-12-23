@@ -38,7 +38,10 @@ La suite couvre aussi la simulation de l’import, le rejeu concurrent,
 la reprise d’un code historique et l’annulation de l’initialisation en cas
 d’échec PostgreSQL. La simulation de l’outil se vérifie avec l’instantané
 fictif du README et sans `PG_URL` : une commune complète est déclarée
-`ready`. Passer `complete` à `false` donne `blocked` et un code de sortie
+`ready` avec `codeCaseVariants` à zéro. Dans la copie fictive, remplacer
+`96001_abc123` par `96001_ABC123` puis relancer la simulation. Le compteur
+passe à un, un avertissement apparaît et aucune ligne source n’est affichée.
+Passer `complete` à `false` donne `blocked` et un code de sortie
 non nul. Pour la remise en état, retirer le fichier d’essai.
 `service.integration.test.ts` utilise le consommateur réel et vérifie les
 confirmations, la quarantaine et le retour différé. Pour le cas d'indisponibilité,

@@ -19,12 +19,32 @@ describe('historical target-key import plan', () => {
     ]
     const plan = prepare({ pseudoCodes, published })
     expect(plan.issues).toEqual({})
+    expect(plan.codeCaseVariants).toBe(1)
     expect(plan.codes).toEqual([
       { code: '123a', aliases: ['voie fantoir'], toponyms: [] },
       { code: 'abc123', aliases: ['rue actuelle', 'rue renommée'], toponyms: [toponym] },
     ])
     expect(prepare({ pseudoCodes: [...pseudoCodes].reverse(), published }).source).toBe(plan.source)
     expect(prepare({ pseudoCodes }).source).not.toBe(plan.source)
+  })
+
+  it('counts each mixed-case code once across both sources regardless of order', () => {
+    const pseudoCodes = [
+      { codeVoie: 'AbC1', nomVoie: 'Voie fictive A' },
+      { codeVoie: 'abc1', nomVoie: 'Voie fictive B' },
+      { codeVoie: 'ABC1', nomVoie: 'Voie fictive C' },
+      { codeVoie: 'B002', nomVoie: 'Voie fictive D' },
+    ]
+    const published = [{ idVoie: '96001_b002', nomVoie: 'Voie fictive E' }]
+    const plan = prepare({ pseudoCodes, published })
+    expect(plan.codeCaseVariants).toBe(2)
+    expect(prepare({ pseudoCodes: [...pseudoCodes].reverse(), published })).toEqual(plan)
+    const normalized = prepare({
+      pseudoCodes: pseudoCodes.map((r) => ({ ...r, codeVoie: r.codeVoie.toLowerCase() })),
+      published,
+    })
+    expect(normalized.codeCaseVariants).toBe(0)
+    expect(normalized.source).toBe(plan.source)
   })
 
   it('checks the current commune on pseudo codes independently of the former commune', () => {

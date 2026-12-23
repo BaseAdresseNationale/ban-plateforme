@@ -40,6 +40,11 @@ async function run() {
       }
     }
     for (const plan of plans) {
+      if (plan.codeCaseVariants) {
+        console.warn(
+          `${plan.cog} — variantes de casse pour ${plan.codeCaseVariants} code(s) de voie. Vérifier les associations avant import.`,
+        )
+      }
       const blocked = Object.keys(plan.issues).length > 0
       const status = pool ? await applyCommuneImport(pool, plan) : blocked ? 'blocked' : 'ready'
       console.log(
@@ -47,6 +52,7 @@ async function run() {
           commune: plan.cog,
           status,
           codes: plan.codes.length,
+          codeCaseVariants: plan.codeCaseVariants,
           issues: plan.issues,
         }),
       )
