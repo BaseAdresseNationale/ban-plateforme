@@ -8,6 +8,7 @@ export type MongoKind = keyof BanObjects
 const banReferences = new Set([
   'id',
   'districtID',
+  'districtId',
   'mainCommonToponymID',
   'secondaryCommonToponymIDs',
   'mainId',

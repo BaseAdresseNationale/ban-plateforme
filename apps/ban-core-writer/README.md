@@ -10,6 +10,9 @@ supérieure. La commune issue de la BAL reprend le contexte seulement si la lign
 `ban_enrich_administrative_context`. Dans le parcours à trois enrichisseurs, le parseur
 publie sur `bal.parsed` et l’enrichisseur administratif écoute la route de test `bal.enrich`.
 Une BAL standard peut donc produire une commune sans ce contexte.
+En repli Mongo sans cycle de vie, les documents publiés gardent le contexte administratif
+et sa provenance, sans `districtId`, y compris dans les références imbriquées. Le cache source
+reste distinct et conserve son identifiant pour les mises à jour.
 Les exports FULL/DIFF v0.4 conservent leurs représentations.
 
 Le writer confirme le stockage Mongo avant d’appeler `onContextUpdated`, puis acquitte le
