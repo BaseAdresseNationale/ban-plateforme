@@ -131,6 +131,28 @@ describe('BAL-local deprecated legacy lookup identifiers', () => {
       result[0].ban_enrich_legacy_deprecated_id_address,
     )
   })
+  it.each(['2A', '2B'])('groups mixed-case %s codes without changing source fields', (prefix) => {
+    const cog = `${prefix}001`
+    const district = cog.toLowerCase()
+    const rows = [cog, district].map((commune_insee, __balRowIndex) => ({
+      __balRowIndex,
+      commune_insee,
+      voie_nom: 'Voie fictive',
+      numero: 12,
+      cle_interop: `${district}_a001_00012`,
+    }))
+    const message = prepareMessage({ id: 'legacy-cog', rows })
+    const result = enrichMessage(message, {}).rows
+    expect(result.map((r) => r.commune_insee)).toEqual([cog, district])
+    for (const item of result) {
+      expect(item).toMatchObject({
+        ban_enrich_legacy_deprecated_id_district: district,
+        ban_enrich_legacy_deprecated_id_toponym: `${district}_a001`,
+        ban_enrich_legacy_deprecated_id_address: `${district}_a001_00012`,
+      })
+    }
+    expect(enrichMessage(message, {}).rows).toEqual(result)
+  })
   it('shares the toponym alias with unkeyed rows in either order without inventing addresses', () => {
     const empty = { numero: '', cle_interop: '', id_ban_adresse: '' }
     const rows = [

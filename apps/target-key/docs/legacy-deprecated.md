@@ -14,8 +14,11 @@ La référence de comportement est BAN/ID-Fix, inspectée sur `origin/master`
 `src/bal-converter/helpers/bal-to-ban.ts` et `bal-addr-to-ban-addr.ts`.
 ID-Fix regroupe les lignes par UUID puis accumule les positions. Ce traitement
 n'utilise donc jamais la position ou la clé d'interop comme nouvelle identité.
-Le mode sans UUID reprend explicitement le fallback du writer actuel ; il ne
-prétend pas fournir des UUID BAN ni préserver une identité entre deux BAL.
+Sans UUID, les alias utilisent les règles de regroupement du writer avec un
+code commune en majuscules pour cette comparaison locale. Deux positions en
+`2A001` et `2a001` peuvent ainsi partager un même alias. Les valeurs de la
+BAL et les identités persistées par le writer ne sont pas modifiées. Ce mode
+ne fournit aucun UUID BAN et ne garantit pas une identité entre deux BAL.
 
 Écarts assumés :
 
