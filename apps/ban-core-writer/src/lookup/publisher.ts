@@ -179,11 +179,13 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
         await store.saveSource(request, part)
         let result: PublishResult = 'changed'
         for (let attempt = 0; attempt < 5 && result === 'changed'; attempt++) {
-          result = await prepare(
-            request,
-            part,
-            newestContext(source, await store.context(districtId)),
-          )
+          const admin = newestContext(source, await store.context(districtId))
+          result = await prepare(request, part, admin)
+          // A refresh may have completed before there was any manifest to update.
+          if (result === 'published') {
+            const latest = newestContext(admin, await store.context(districtId))
+            if (latest.revision > admin.revision) result = 'changed'
+          }
         }
         if (result === 'changed') throw new PublicationBusy()
         results.push(result)

@@ -167,6 +167,17 @@ describe('lookup publication state machine', () => {
     expect(test.current()).toBe(latest)
     expect(test.requests.size).toBe(2)
   })
+  it('catches up if a context update precedes the very first pointer switch', async () => {
+    const test = fixture()
+    const updated = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+    test.beforePublish(async () => {
+      test.setContext(updated)
+      expect(await test.publisher.refreshContext(updated)).toBe('duplicate')
+    })
+    expect(await test.publisher.publishBal(fixtureBal())).toBe('published')
+    expect(test.current()).toMatchObject({ generation: 1, administrativeRevision: 2 })
+    expect(test.requests.size).toBe(1)
+  })
   it('refreshes current administrative values without changing its BAL generation', async () => {
     const test = fixture()
     await test.publisher.publishBal(fixtureBal())
