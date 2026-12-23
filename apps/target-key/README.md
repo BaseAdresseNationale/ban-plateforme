@@ -54,8 +54,12 @@ La sélection est locale à la BAL : clé d'interop retenue pour l'adresse lorsq
 est libre, préfixe commune/voie pour le toponyme et code commune pour la commune.
 Le `merger` reprend ces trois champs uniquement depuis la contribution de `target-key`.
 Une ligne sans clé retenue (notamment `99999`) conserve l’identifiant de commune.
-Elle reçoit aussi celui du toponyme si une autre ligne du même objet fournit une clé.
+Elle reprend celui du toponyme si une autre ligne du même objet fournit une clé.
 Elle ne reçoit aucun identifiant historique d’adresse.
+Dans une BAL avec UUID complets, un lieu-dit `99999` isolé reçoit un identifiant
+de voie pour le lookup. Le service utilise le préfixe de la clé permanente du
+lieu-dit ou, à défaut, le code de voie du registre de la commune initialisée.
+En repli sans UUID complets, un tel lieu-dit ne déclenche aucune allocation.
 Une collision entre objets distincts change seulement le code voie de l'identifiant
 legacy. Les lignes/positions du même objet partagent son identifiant ; la clé source
 et la clé retenue restent intactes. Le code de collision reprend le fallback HMAC
