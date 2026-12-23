@@ -45,6 +45,16 @@ describe('lookup writer acknowledgements and recovery', () => {
     await task
     expect(test.ack).toHaveBeenCalledExactlyOnceWith()
   })
+  it('retries even if the publisher rejects without a reason', async () => {
+    const test = fixture()
+    const task = createLookupConsumer(() => Promise.reject(), test.broker)({}, 0, test.ack)
+    await until(() => test.sessions.length === 1)
+    expect(test.broker.publish.mock.calls[0]?.[0]).toBe(lookupPublications.retry)
+    expect(test.ack).not.toHaveBeenCalled()
+    test.sessions[0].emit('success')
+    await task
+    expect(test.ack).toHaveBeenCalledExactlyOnceWith()
+  })
   it('requires confirmed retry before ACK after a technical failure', async () => {
     const test = fixture(),
       task = createLookupConsumer(async () => {

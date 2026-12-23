@@ -25,6 +25,27 @@ it('binds Lookup to the accepted writer output rather than the merger output', (
   })
 })
 
+it('preserves both retries until RabbitMQ confirms the return to their source queue', () => {
+  const queues = createLookupRabbitConfig({ hostname: '127.0.0.1', port: 1 }).vhosts?.['/']?.queues
+  for (const name of ['ban.lookup-writer', 'ban.lookup-writer.administrative']) {
+    expect(queues).toMatchObject({
+      [`${name}.retry`]: {
+        options: {
+          durable: true,
+          messageTtl: 30_000,
+          deadLetterExchange: '',
+          deadLetterRoutingKey: name,
+          arguments: {
+            'x-queue-type': 'quorum',
+            'x-dead-letter-strategy': 'at-least-once',
+            'x-overflow': 'reject-publish',
+          },
+        },
+      },
+    })
+  }
+})
+
 it('imports lookup writer without configuration, pool, broker or listener initialization', () => {
   const run = spawnSync(
     process.execPath,
