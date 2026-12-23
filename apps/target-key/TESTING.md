@@ -68,6 +68,8 @@ le writer et target-key, dont `99999` et le numéro `0`.
 Le contrat transversal suit les identifiants de `target-key` à travers le `merger`,
 le regroupement du writer et les validateurs de persistance. Une ligne finale `99999`
 doit conserver l’identifiant du toponyme partagé avec les adresses précédentes.
+Pour un lieu-dit isolé, le test PostgreSQL vérifie le rejeu de la même attribution,
+puis la réutilisation de son code par une adresse après renommage de la voie.
 Le test FULL/DIFF existant vérifie l'absence de fuite de
 `legacyDeprecatedId` et l'absence de faux événement DIFF.
 
