@@ -89,8 +89,14 @@ les positions ne sont pas séparées et aucune collision communale artificielle 
 Les trois champs UUID de la BAL source restent inchangés : seule leur représentation
 utilisée pour l’identité/le regroupement est canonisée, sans changer la valeur UUID.
 La fonction pure partagée `canonicalBanUuid` laisse les chaînes non UUID intactes ;
-elle est déjà utilisée par ce regroupement. Aucune normalisation de `cle_interop`, des
-clés source/retenue/calculée, des alias legacy ou du mode sans UUID n’est ajoutée ici.
+elle est déjà utilisée par ce regroupement.
+
+Sans UUID, le calcul local des identifiants historiques regroupe les variantes
+de casse d’un même code commune. Par exemple, `2A001` et `2a001` désignent la même
+commune. Les positions d’une même adresse conservent alors le même alias. Le code
+reçu, la clé d’interopérabilité et les identités persistées par le writer restent
+inchangés.
+
 Les points d’entrée de pipeline qui lisent directement les champs source doivent
 réutiliser cette égalité UUID pour le regroupement et la résolution des objets.
 

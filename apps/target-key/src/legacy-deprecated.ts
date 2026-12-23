@@ -47,7 +47,13 @@ export const assignLegacyDeprecatedIds = (
   }
   const unkeyed: [string, LegacyDeprecatedRow][] = []
   const result = rows.map((row): LegacyDeprecatedRow => {
-    const ids = getBalObjectIds(row, isWithIds)
+    // La casse du COG ne distingue pas deux objets sans UUID dans une même BAL.
+    const cog = row.commune_insee
+    const identityRow =
+      !isWithIds && typeof cog === 'string' && cog !== cog.toUpperCase()
+        ? { ...row, commune_insee: cog.toUpperCase() }
+        : row
+    const ids = getBalObjectIds(identityRow, isWithIds)
     const interop = row.ban_enrich_retained_cle_interop
     if (
       (interop === undefined && String(row.numero ?? '').trim() && !isToponymWithoutAddress(row)) ||
