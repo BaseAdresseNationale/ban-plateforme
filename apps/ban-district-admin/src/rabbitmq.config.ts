@@ -43,6 +43,11 @@ export function createAdministrativeRabbitConfig(
               messageTtl: retryDelayMs,
               deadLetterExchange: '',
               deadLetterRoutingKey: queue,
+              arguments: {
+                'x-queue-type': 'quorum',
+                'x-dead-letter-strategy': 'at-least-once',
+                'x-overflow': 'reject-publish',
+              },
             },
           },
           [failed]: { assert: true, options: queueOptions },

@@ -140,6 +140,14 @@ quarantaine dédiée. Si la publication de reprise ou de quarantaine échoue, l'
 réessayable avec NACK/requeue. Les confirmations exigent persistance et routage mandatory ;
 les diagnostics ne contiennent ni URI ni erreurs SQL brutes.
 
+Les files `ban.ban-district-admin.retry` et `ban.writer-administrative-context.retry` sont
+créées en quorum avec `at-least-once` et `reject-publish`. Après expiration, RabbitMQ conserve
+la reprise jusqu’à confirmation du retour dans la file d’entrée. Un doublon reste possible.
+Si ces files existent déjà en mode classique, suspendre les nouveaux envois et laisser les
+consommateurs terminer les reprises. Vérifier que les compteurs de messages disponibles et
+non acquittés sont nuls avant d’arrêter les services et de supprimer uniquement ces deux files
+vides. Les services les recréent en quorum à leur redémarrage.
+
 ### Diagnostiquer une livraison en attente
 
 Quand le relais refuse un contexte ou sa provenance, il renseigne `rejected_at` dans
