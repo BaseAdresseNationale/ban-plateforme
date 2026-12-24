@@ -2,11 +2,14 @@
 import type { MongoClient } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { storeAdministrativeContext } from '../administrative-context.js'
+import { catchUpDistrict } from './catchup.js'
 import {
   createMongoLookupStore,
   lookupStorageCollections as lookupCollections,
 } from './mongo-store.js'
 import { createLookupPublisher } from './publisher.js'
+import { createRefreshQueue } from './refresh.js'
 import { fixtureAdmin, fixtureBal, fixtureIds, fixtureRow } from './test-support/fixture.js'
 import { createLookupTestResources } from './test-support/test-resources.js'
 
@@ -299,6 +302,143 @@ describe.skipIf(!enabled)('Mongo lookup publication on a disposable standalone i
       .collection(lookupCollections.documents)
       .findOne({ versionId: active?.versionId, kind: 'district' })
     expect(district?.payload.population).toBe(84)
+  })
+  it('recovers an acknowledged cache revision after restart without losing a newer update', async () => {
+    const { db, store, publisher } = await setup()
+    await publisher.publishBal(fixtureBal())
+    const next = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+    const last = { ...fixtureAdmin, revision: 3, contentHash: 'c'.repeat(64) }
+    const events: string[] = []
+    const refresh = createRefreshQueue(
+      db,
+      async (context) => {
+        await publisher.refreshContext(context)
+        if (context.revision === 2) await storeAdministrativeContext(refresh.cache, last)
+      },
+      (event) => events.push(event),
+    )
+    await storeAdministrativeContext(refresh.cache, next)
+    const initial = new Date(Date.now() + 301_000)
+    await refresh.sweep()
+    expect((await store.manifest(next.districtId))?.administrativeRevision).toBe(1)
+    // Une révision concurrente ne doit pas voir son échéance effacée par la précédente.
+    await refresh.refresh(next)
+    expect((await refresh.cache.findOne({ _id: next.districtId }))?.lookupRefresh?.attempts).toBe(0)
+    const restart = createRefreshQueue(db, publisher.refreshContext, (event) => events.push(event))
+    await Promise.all([restart.sweep(initial), refresh.sweep(initial)])
+    expect((await store.manifest(next.districtId))?.administrativeRevision).toBe(3)
+    expect((await restart.cache.findOne({ _id: next.districtId }))?.lookupRefresh).toBeUndefined()
+    expect(events).toEqual([])
+  })
+  it('bounds recovery failures and waits for a new BAL after a COG change', async () => {
+    const { db, store, publisher } = await setup()
+    await publisher.publishBal(fixtureBal())
+    const before = await store.manifest(fixtureAdmin.districtId)
+    const events: string[] = []
+    const unavailable = createRefreshQueue(
+      db,
+      async () => {
+        throw new Error('offline')
+      },
+      (event) => events.push(event),
+    )
+    await storeAdministrativeContext(unavailable.cache, {
+      ...fixtureAdmin,
+      revision: 2,
+      contentHash: 'b'.repeat(64),
+    })
+    for (let i = 1; i <= 5; i++) await unavailable.sweep(new Date(Date.now() + i * 301_000))
+    expect(events).toEqual([...Array(3).fill('lookup-refresh-deferred'), 'lookup-refresh-blocked'])
+    const changed = {
+      ...fixtureAdmin,
+      revision: 3,
+      contentHash: 'c'.repeat(64),
+      sourceCog: '96099',
+      context: { ...fixtureAdmin.context, code: '96099' },
+    }
+    const queue = createRefreshQueue(db, publisher.refreshContext, (event) => events.push(event))
+    await storeAdministrativeContext(queue.cache, changed)
+    await queue.sweep(new Date(Date.now() + 301_000))
+    await queue.sweep(new Date(Date.now() + 602_000))
+    expect(events.slice(4)).toEqual(['lookup-new-bal-required'])
+    expect(await store.manifest(changed.districtId)).toEqual(before)
+    expect((await queue.cache.findOne({ _id: changed.districtId }))?.lookupRefresh?.attempts).toBe(
+      4,
+    )
+    await publisher.publishBal(
+      fixtureBal(
+        [
+          fixtureRow({
+            commune_insee: changed.sourceCog,
+            ban_enrich_administrative_context: changed,
+          }),
+        ],
+        'new-cog',
+      ),
+    )
+    const active = await store.manifest(changed.districtId)
+    expect(active?.administrativeRevision).toBe(3)
+    await queue.clearPublished(changed.districtId, changed.revision)
+    expect((await queue.cache.findOne({ _id: changed.districtId }))?.lookupRefresh).toBeUndefined()
+  })
+  it('catches up from the cache without a new BAL, a second switch or an alias revival', async () => {
+    const { store, publisher, db } = await setup()
+    const district = fixtureIds[0]
+    await publisher.publishBal({ ...fixtureBal(), canonicalRank: 1 })
+    await publisher.publishBal({ ...fixtureBal([destination()], 'move'), canonicalRank: 2 })
+    const before = await store.manifest(district)
+    const next = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+    await db.collection<{ _id: string }>('administrativeContexts').insertOne({
+      _id: district,
+      ...next,
+    })
+    expect(await catchUpDistrict(db, district, false)).toEqual({
+      state: 'pending',
+      activeRevision: 1,
+      cachedRevision: 2,
+    })
+    expect(await store.manifest(district)).toEqual(before)
+    expect(await catchUpDistrict(db, district, true)).toEqual({
+      state: 'caught-up',
+      activeRevision: 2,
+      cachedRevision: 2,
+    })
+    const after = await store.manifest(district)
+    expect(after).toMatchObject({
+      generation: 1,
+      sourceId: before?.sourceId,
+      administrativeRevision: 2,
+      withdrawnCount: 1,
+    })
+    expect(
+      await db.collection(lookupCollections.aliases).countDocuments({
+        versionId: after?.versionId,
+        alias: { $in: [fixtureIds[2], '96001_a001_00012'] },
+      }),
+    ).toBe(0)
+    expect((await catchUpDistrict(db, district, true)).state).toBe('current')
+    expect(await store.manifest(district)).toEqual(after)
+  })
+  it('refuses missing, inconsistent or conflicting catch-up data without changing any manifest', async () => {
+    const { store, publisher, db } = await setup()
+    const district = fixtureIds[0]
+    const apply = () => catchUpDistrict(db, district, true)
+    await expect(apply()).rejects.toThrow('Missing active publication')
+    await publisher.publishBal(fixtureBal())
+    const before = await store.manifest(district)
+    await expect(apply()).rejects.toThrow('Missing administrative cache')
+    const cache = db.collection<{ _id: string; current: typeof fixtureAdmin }>(
+      'administrativeContexts',
+    )
+    await cache.insertOne({ _id: district, current: { ...fixtureAdmin, districtId: districtB } })
+    await expect(apply()).rejects.toThrow('Inconsistent administrative context district')
+    await cache.updateOne(
+      { _id: district },
+      { $set: { current: { ...fixtureAdmin, contentHash: 'b'.repeat(64) } } },
+    )
+    await expect(apply()).rejects.toThrow('Conflicting administrative revision')
+    expect(await store.manifest(district)).toEqual(before)
+    expect(await store.manifest(districtB)).toBeNull()
   })
   it('rebuilds the same BAL generation if an administrative refresh wins immediately before its CAS', async () => {
     const { store, publisher, db } = await setup()
@@ -620,30 +760,41 @@ describe.skipIf(!enabled)('Mongo lookup publication on a disposable standalone i
     const active = await store.manifest(fixtureIds[0])
     expect(active).toMatchObject({ administrativeRevision: 2, documentCount: 2 })
   })
-  it('repairs refresh bookkeeping after the new administrative manifest was already visible', async () => {
-    const { db, store, publisher } = await setup()
-    await publisher.publishBal(fixtureBal())
-    const updated = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
-    await db
-      .collection<{ _id: string }>('administrativeContexts')
-      .insertOne({ _id: fixtureIds[0], ...updated })
-    const finish = store.finish.bind(store)
-    let fail = true
-    store.finish = async (...args) => {
-      if (fail) {
-        fail = false
-        throw new Error('interrupted refresh bookkeeping')
+  it.each(['delivery', 'command'])(
+    'repairs refresh bookkeeping after the new administrative manifest was already visible via %s',
+    async (mode) => {
+      const { db, store, publisher } = await setup()
+      await publisher.publishBal(fixtureBal())
+      const updated = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+      await db
+        .collection<{ _id: string }>('administrativeContexts')
+        .insertOne({ _id: fixtureIds[0], ...updated })
+      const finish = store.finish.bind(store)
+      let fail = true
+      store.finish = async (...args) => {
+        if (fail) {
+          fail = false
+          throw new Error('interrupted refresh bookkeeping')
+        }
+        return finish(...args)
       }
-      return finish(...args)
-    }
-    await expect(publisher.refreshContext(updated)).rejects.toThrow(
-      'interrupted refresh bookkeeping',
-    )
-    const active = await store.manifest(fixtureIds[0])
-    if (!active) throw new Error('Missing active synthetic version')
-    const versions = db.collection<{ _id: string; status: string }>(lookupCollections.versions)
-    expect((await versions.findOne({ _id: active.versionId }))?.status).toBe('prepared')
-    expect(await publisher.refreshContext(updated)).toBe('duplicate')
-    expect((await versions.findOne({ _id: active.versionId }))?.status).toBe('published')
-  })
+      await expect(publisher.refreshContext(updated)).rejects.toThrow(
+        'interrupted refresh bookkeeping',
+      )
+      const active = await store.manifest(fixtureIds[0])
+      if (!active) throw new Error('Missing active synthetic version')
+      const versions = db.collection<{ _id: string; status: string }>(lookupCollections.versions)
+      expect((await versions.findOne({ _id: active.versionId }))?.status).toBe('prepared')
+      if (mode === 'command') {
+        expect((await catchUpDistrict(db, fixtureIds[0], false)).state).toBe('pending')
+        expect((await versions.findOne({ _id: active.versionId }))?.status).toBe('prepared')
+        expect((await catchUpDistrict(db, fixtureIds[0], true)).state).toBe('caught-up')
+        expect((await catchUpDistrict(db, fixtureIds[0], true)).state).toBe('current')
+        expect(await store.manifest(fixtureIds[0])).toEqual(active)
+      } else {
+        expect(await publisher.refreshContext(updated)).toBe('duplicate')
+      }
+      expect((await versions.findOne({ _id: active.versionId }))?.status).toBe('published')
+    },
+  )
 })

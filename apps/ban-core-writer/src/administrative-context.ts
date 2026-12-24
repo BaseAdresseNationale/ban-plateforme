@@ -3,6 +3,8 @@ import type { Recovery } from 'rascal'
 import type { AdministrativeContextUpdate, ConfirmedPublishBroker } from '@ban/rabbitmq/pipeline'
 import { parseAdministrativeContextUpdate, publishConfirmed } from '@ban/rabbitmq/pipeline'
 
+export class AdministrativeCodeChanged extends Error {}
+
 export const administrativePublications = {
   retry: 'writerAdministrativeRetry',
   failed: 'writerAdministrativeFailed',
@@ -25,7 +27,12 @@ export async function storeAdministrativeContext(
   try {
     await collection.updateOne(
       { _id: incoming.districtId, revision: { $lt: incoming.revision } },
-      { $set: incoming },
+      {
+        $set: {
+          ...incoming,
+          lookupRefresh: { dueAt: new Date(Date.now() + 300_000), attempts: 0 },
+        },
+      },
       { upsert: true },
     )
   } catch (error) {
@@ -83,16 +90,17 @@ export const createAdministrativeProjectionConsumer =
     try {
       const current = await storeAdministrativeContext(collection, input)
       await onContextUpdated(current)
-    } catch {
+    } catch (error) {
+      const changed = error instanceof AdministrativeCodeChanged
       const count = Number.isSafeInteger(attempts) && Number(attempts) >= 0 ? Number(attempts) : 0
       try {
-        if (count < 3) {
+        if (!changed && count < 3) {
           await publishConfirmed(broker, administrativePublications.retry, content, {
             'administrative-projection-attempts': count + 1,
           })
         } else {
           await publishConfirmed(broker, administrativePublications.failed, {
-            reason: 'context-projection-retry-exhausted',
+            reason: changed ? 'new-bal-required' : 'context-projection-retry-exhausted',
             original: content,
           })
         }

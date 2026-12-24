@@ -14,6 +14,7 @@ import { createLookupConsumer } from './consumer.js'
 import { createMongoLookupStore } from './mongo-store.js'
 import { createLookupPublisher } from './publisher.js'
 import { createLookupRabbitConfig, lookupSubscriptions } from './rabbitmq.config.js'
+import { createRefreshQueue } from './refresh.js'
 
 export const startLookupWriter = async (
   runtime: {
@@ -42,6 +43,8 @@ export const startLookupWriter = async (
     const store = createMongoLookupStore(db)
     await store.initialize()
     const publisher = createLookupPublisher(store)
+    const queue = createRefreshQueue(db, publisher.refreshContext, report)
+    await queue.cache.createIndex({ 'lookupRefresh.dueAt': 1 }, { sparse: true })
     broker = await (runtime.createBroker ?? rascal.BrokerAsPromised.create)(
       createLookupRabbitConfig(
         connection,
@@ -65,8 +68,14 @@ export const startLookupWriter = async (
             ? content.rows
             : []
         for (const districtId of new Set(rows.map((row) => row.id_ban_commune))) {
-          if (typeof districtId === 'string')
-            await publisher.cleanup(districtId).catch(() => report('cleanup-deferred'))
+          if (typeof districtId !== 'string') continue
+          try {
+            const active = await store.manifest(districtId)
+            if (active) await queue.clearPublished(districtId, active.administrativeRevision)
+            await publisher.cleanup(districtId)
+          } catch {
+            report('cleanup-deferred')
+          }
         }
         return result
       },
@@ -80,19 +89,13 @@ export const startLookupWriter = async (
         report('acknowledgement-failed'),
       )
     })
-    const collection = db.collection<{ _id: string }>('administrativeContexts', {
-      readPreference: 'primary',
-      writeConcern: { w: 'majority' },
-    })
     const administrative = createAdministrativeProjectionConsumer(
       {
-        updateOne: (filter, update, options) => collection.updateOne(filter, update, options),
-        findOne: (filter) => collection.findOne(filter),
+        updateOne: (filter, update, options) => queue.cache.updateOne(filter, update, options),
+        findOne: (filter) => queue.cache.findOne(filter, { projection: { lookupRefresh: 0 } }),
       },
       broker,
-      async (context) => {
-        await publisher.refreshContext(context)
-      },
+      queue.refresh,
       report,
     )
     const administrativeSubscription = await broker.subscribe(lookupSubscriptions.administrative)
@@ -104,11 +107,13 @@ export const startLookupWriter = async (
         ack,
       ).catch(() => report('administrative-acknowledgement-failed'))
     })
+    const stopQueue = queue.start()
     const active = broker
     let stopping: Promise<void> | undefined
     return () =>
       (stopping ??= (async () => {
         try {
+          await stopQueue()
           await active.shutdown()
         } finally {
           await client?.close()

@@ -149,16 +149,89 @@ la file de quarantaine Lookup et la version visible de chaque commune éligible.
 Le relais ne reprend pas les dépôts mis en quarantaine par un writer antérieur.
 Ne pas alterner les modes du writer pendant la reprise de dépôts incomplets.
 
-## Files de reprise
+## Rattrapage administratif
 
 La file administrative est partagée par les deux modes du writer. Éviter
 de faire coexister des consommateurs avec et sans Lookup. Lors d’une bascule,
 suspendre la diffusion, vérifier les messages en attente, en reprise et en
 quarantaine, puis arrêter les anciens consommateurs avant de démarrer les nouveaux.
-Quand Lookup est actif, comparer la révision du cache à celle du manifeste pour
-chaque commune déjà projetée. En cas d’écart, [rediffuser le contexte](../../../ban-district-admin/README.md#diagnostiquer-une-livraison-en-attente)
-et vérifier la révision visible. Le redémarrage seul ne rejoue pas un message
-acquitté ou transféré en quarantaine.
+Chaque nouvelle révision du cache enregistre en même temps une échéance
+`lookupRefresh`, même si Lookup est désactivé. Avec Lookup actif, le writer
+tente immédiatement la reconstruction depuis la BAL active. Si elle reste en
+attente, chaque consommateur Lookup examine au démarrage puis à une minute
+d’intervalle jusqu’à 25 échéances, réservées individuellement dans MongoDB.
+La première est éligible après cinq minutes. Le rattrapage dispose de quatre
+tentatives espacées d’au moins cinq minutes, indépendantes des reprises
+RabbitMQ. Un échec au dernier essai déclenche `lookup-refresh-blocked`.
+Surveiller aussi les marqueurs à quatre tentatives, notamment après un arrêt brutal.
+Une révision plus récente a sa propre échéance. Une publication à jour permet
+de retirer le marqueur sans supprimer une échéance plus récente.
+
+Si le code INSEE officiel a changé, les clés et données postales de l’ancienne
+BAL ne peuvent plus être réutilisées. Le writer signale `lookup-new-bal-required`,
+bloque le rattrapage de cette révision et conserve la publication précédente.
+En traitement direct, la notification part en quarantaine avec `new-bal-required`.
+Il faut déposer une nouvelle BAL complète avec un nouvel identifiant de dépôt,
+après actualisation du référentiel communal. Vérifier le code dans les documents
+publiés et la révision du manifeste avant de traiter les messages en quarantaine.
+
+Le rattrapage automatique ne rejoue aucun message en quarantaine. Pour une
+révision bloquée ou un ancien cache sans échéance, utiliser la commande
+ci-dessous après diagnostic. Elle cible une seule commune et conserve le rang
+du dépôt et les retraits après transfert. Elle ne modifie ni le cache ni les
+files. Un marqueur épuisé peut donc subsister après un rattrapage manuel.
+
+### Vérification manuelle
+
+Dans un terminal à la racine du dépôt, utilisez le writer compilé et les
+variables MongoDB d’une recette isolée. Vérifiez la destination effective avant
+toute opération. Avec une URI simple, l’hôte et le port fournis séparément
+doivent correspondre à `MONGO_URI`. Gardez les consommateurs Lookup arrêtés
+pendant ce test pour éviter un rattrapage automatique concurrent.
+Remplacez `lookup_recette` par le nom **vérifié** de la base et la valeur de
+`DISTRICT` par l’UUID d’une commune fictive déjà publiée. Pour tester un retard,
+utilisez une commune publiée à la révision 1 dont le cache
+`administrativeContexts` a reçu la révision 2 avec Lookup désactivé.
+
+```sh
+BASE=lookup_recette
+DISTRICT=00000000-0000-4000-8000-000000000001
+OUTIL=apps/ban-core-writer/dist/lookup/catchup.js
+# Comparaison en lecture seule
+node "$OUTIL" --database "$BASE" --district "$DISTRICT"
+# Refus d’une autre base avant connexion
+node "$OUTIL" --database "${BASE}_autre" --district "$DISTRICT" --apply
+```
+
+Le diagnostic affiche `pending`, `activeRevision: 1` et `cachedRevision: 2`.
+Le deuxième appel doit quitter avec le code 1. Après confirmation du retard,
+dans ce même terminal, conservez les trois variables.
+
+```sh
+# Reconstruction depuis la dernière révision disponible
+node "$OUTIL" --database "$BASE" --district "$DISTRICT" --apply
+# Vérification du rejeu
+node "$OUTIL" --database "$BASE" --district "$DISTRICT" --apply
+```
+
+Attendez `caught-up` avec les deux révisions à 2, puis `current` au rejeu.
+La commande accepte les UUID en majuscules ou minuscules. Si le manifeste a
+basculé mais que la finalisation a été interrompue, le diagnostic indique
+`pending` même à révisions égales. Dans ce cas, `--apply` termine la publication
+sans créer de nouvelle version à données inchangées.
+Contrôlez que le manifeste a changé de version une seule fois sans changer
+de rang BAL et que les documents actifs reprennent le nouveau contexte.
+Si le cache est plus ancien que la publication, `current` indique l’absence de
+retard du Lookup par rapport à ce cache. Aucune régression n’est appliquée.
+
+Une commune non publiée, un cache absent ou contradictoire ou une contention
+persistante entraînent un code 1. Vérifiez le manifeste, la source et le
+cache avant toute nouvelle tentative. En cas de cache manquant,
+[rediffuser le contexte](../../../ban-district-admin/README.md#diagnostiquer-une-livraison-en-attente)
+puis relancer le diagnostic. Confirmez à nouveau la destination avant de
+supprimer uniquement les ressources jetables créées pour la recette.
+
+## Files de reprise
 
 Les reprises de publication et de mise à jour administrative utilisent des files quorum.
 Après 30 secondes, RabbitMQ conserve chaque message jusqu’à confirmation de son retour

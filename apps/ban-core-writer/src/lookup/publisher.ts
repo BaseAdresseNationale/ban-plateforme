@@ -4,6 +4,7 @@ import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
 import type { LookupManifest } from '@ban/shared-lib'
 import { getBalObjectIds } from '@ban/shared-lib'
 
+import { AdministrativeCodeChanged } from '../administrative-context.js'
 import type { AdministrativeContext, ReadyBal } from './contracts.js'
 import {
   InvalidLookupInput,
@@ -192,6 +193,7 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
         admin ? newestContext(source, parseAdministrativeContextUpdate(admin)) : source,
         await store.context(districtId),
       )
+      if (selected.sourceCog !== source.sourceCog) throw new AdministrativeCodeChanged()
       const request = await store.reserve(districtId, bal.id, inputHash(bal))
       if (request.generation !== current.generation)
         throw new InvalidLookupInput('Inconsistent active BAL source')
