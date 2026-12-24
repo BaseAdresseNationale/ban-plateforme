@@ -181,6 +181,9 @@ introduit aucune nouvelle et ne compense pas une préparation manquante.
   borné inconnu répond `404` générique, tandis qu’une syntaxe invalide répond `400`.
   Les erreurs gardent `{code,message}` ; une panne Mongo ou une incohérence répond
   `503`, sans exposer de diagnostic interne.
+  Si seuls des alias inactifs subsistent, le lecteur fait trois tentatives. Il renvoie
+  `404` si les deux derniers relevés confirment l’absence sur les mêmes versions
+  communales et `503` si les bascules empêchent de la confirmer.
 
 Les routes BAL, FULL/DIFF v0.4 streaming et rapports d’exports gardent leurs montages.
 Les fonctionnalités de signalement et de santé sont indépendantes du lookup
