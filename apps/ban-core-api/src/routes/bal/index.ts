@@ -11,7 +11,7 @@ import { publications } from '../../rabbitmq.config.js'
 
 const createBalId = () => `bal--${new Date().toISOString().replaceAll(':', '-')}--${randomUUID()}`
 
-export function createBalRouter(uploadDirectory = 'uploads/') {
+export function createBalRouter(uploadDirectory = 'uploads/', publish = publishRabbitMqMessage) {
   const router = express.Router()
   const upload = multer({ dest: uploadDirectory })
 
@@ -20,7 +20,7 @@ export function createBalRouter(uploadDirectory = 'uploads/') {
 
     try {
       const payload = await fs.readFile(req.file.path, 'utf8')
-      await publishRabbitMqMessage(publications.legacyBalUploaded, {
+      await publish(publications.legacyBalUploaded, {
         id: createBalId(),
         payload,
         filename: req.file.originalname,
@@ -39,7 +39,7 @@ export function createBalRouter(uploadDirectory = 'uploads/') {
     if (!req.body) return res.status(400).send('No BAL data provided')
 
     try {
-      await publishRabbitMqMessage(publications.balUploaded, {
+      await publish(publications.balUploaded, {
         id: createBalId(),
         payload: req.body,
         filename: 'via-text-body.csv',
