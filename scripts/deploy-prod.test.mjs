@@ -11,7 +11,7 @@ const deploy = fileURLToPath(new URL('./deploy-prod.sh', import.meta.url))
 function run(t, tag, ...args) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'ban-plan-'))
   t.after(() => rmSync(cwd, { force: true, recursive: true }))
-  for (const dir of ['apps/ban-core-writer', 'apps/postal-code', 'bin']) {
+  for (const dir of ['apps/ban-core-api', 'apps/ban-core-writer', 'apps/postal-code', 'bin']) {
     mkdirSync(path.join(cwd, dir), { recursive: true })
   }
   writeFileSync(
@@ -54,6 +54,7 @@ test('rollback to a tag without the optional postal API only asks for its own im
   const { status, calls, plan } = run(t, 'old')
   assert.equal(status, 0)
   assert.match(plan, /ban-core-writer:old/)
+  assert.match(plan, /BAN_CORE_API_PORT: "\$\{PORT\}"\s+ports:\s+- "\$\{PORT\}:\$\{PORT\}"/)
   assert.ok(plan.includes('image: postgis/postgis:15-3.4'))
   assert.ok(
     plan.includes('datcollversion IS NOT DISTINCT FROM pg_database_collation_actual_version'),

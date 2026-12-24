@@ -216,6 +216,8 @@ COMPOSEEOF
     # Exposer le port seulement pour ban-core-api
     if [[ "$svc" == "ban-core-api" ]]; then
       cat <<COMPOSEEOF
+    environment:
+      BAN_CORE_API_PORT: "\${PORT}"
     ports:
       - "\${PORT}:\${PORT}"
 COMPOSEEOF
