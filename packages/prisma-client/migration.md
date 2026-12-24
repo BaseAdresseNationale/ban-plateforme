@@ -136,3 +136,10 @@ et la fin de l'étape PostgreSQL appartient à la transaction métier. Cette tra
 technique ne constitue pas une intégration de commune. Appliquer cette migration
 avant de démarrer le writer qui utilise le journal ; ne pas renuméroter les
 migrations existantes des autres stacks.
+
+Avant d’activer Lookup, appliquer aussi `0022_writer_lookup_outbox`. La table
+`ban.writer_lookup_outbox` contient temporairement les BAL à relayer, séparément
+du journal. Limiter ses droits de lecture, insertion, mise à jour et suppression
+au writer et aux opérateurs habilités. Le relais efface le corps après confirmation.
+Une [demande bloquée](../../apps/ban-core-writer/src/lookup/publication.md#relais-durable)
+reste disponible pour une reprise explicite.

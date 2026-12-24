@@ -22,6 +22,7 @@ import {
 import { lookupCollections } from '@ban/shared-lib'
 
 import { acceptedLookupMessage } from '../../apps/ban-core-writer/src/lookup/accepted.js'
+import { registerAccepted } from '../../apps/ban-core-writer/src/lookup/admission.js'
 import {
   fixtureBal,
   fixtureIds,
@@ -214,6 +215,7 @@ describe('diffusion Lookup après acceptation canonique de la BAL', { skip: !ena
     const accepted = acceptedLookupMessage(ready[0], '1')
     assert.ok(accepted)
     assert.deepEqual(accepted.enrichment.completed, [...balEnrichers])
+    await registerAccepted(db, accepted)
     await publish('accepted', accepted)
     await until('premier manifeste Lookup', async () => (await manifests().countDocuments()) === 1)
     assert.equal(await manifests().countDocuments({ _id: fixtureIds[0] }), 1)
@@ -266,6 +268,7 @@ describe('diffusion Lookup après acceptation canonique de la BAL', { skip: !ena
 
     const accepted = acceptedLookupMessage(ready[1], '2')
     assert.ok(accepted)
+    await registerAccepted(db, accepted)
     assert.deepEqual(
       accepted.rows.map((row) => row.id_ban_adresse),
       [address, address],

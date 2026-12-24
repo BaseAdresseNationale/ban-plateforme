@@ -19,9 +19,11 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   shutdown: vi.fn(),
   startLookup: vi.fn(),
+  startRelay: vi.fn(),
   subscribe: vi.fn(),
 }))
 vi.mock('./lookup/worker.js', () => ({ startLookupWriter: mocks.startLookup }))
+vi.mock('./lookup/outbox.js', () => ({ startLookupRelay: mocks.startRelay }))
 vi.mock('@ban/config', () => ({
   env: { MONGO: { host: '127.0.0.1', port: 1, db: 'synthetic', username: '', password: '' } },
 }))
@@ -107,16 +109,41 @@ describe('writer message completion', () => {
     mocks.cleanup.mockReset().mockResolvedValue(0)
     mocks.connect.mockReset().mockResolvedValue(undefined)
   })
-  it('closes the parent broker and Mongo if Lookup fails to start', async () => {
+  it('closes the parent broker and Mongo if both subscriptions fail to start', async () => {
     vi.stubEnv('LOOKUP_ENABLED', '1')
     const failure = new Error('Lookup startup failed')
     mocks.startLookup.mockRejectedValueOnce(failure)
+    mocks.subscribe.mockRejectedValueOnce(failure)
     mocks.shutdown.mockRejectedValueOnce(new Error('Shutdown failed'))
     const { startWriter } = await import('./index.js')
     await expect(startWriter()).rejects.toBe(failure)
     expect(mocks.shutdown).toHaveBeenCalledOnce()
     expect(mocks.close).toHaveBeenCalledOnce()
-    expect(mocks.subscribe).not.toHaveBeenCalled()
+    expect(mocks.on).not.toHaveBeenCalled()
+  })
+  it('continues canonical consumption during Lookup startup and cancels pending recovery', async () => {
+    vi.stubEnv('LOOKUP_ENABLED', '1')
+    let fail!: (error: Error) => void
+    mocks.startLookup.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject
+      }),
+    )
+    const { startWriter } = await import('./index.js')
+    const stop = await startWriter()
+    const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
+    assert.ok(callback)
+    fail(new Error('Lookup startup failed'))
+    const ack = vi.fn()
+    await callback({ properties: {} }, { id: 'preserved', rows: [] }, ack)
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+    expect(mocks.persist.mock.calls[0][4]).toBe(true)
+    expect(mocks.startRelay).not.toHaveBeenCalled()
+    expect(mocks.shutdown).not.toHaveBeenCalled()
+    await stop()
+    expect(mocks.startLookup).toHaveBeenCalledOnce()
+    expect(mocks.shutdown).toHaveBeenCalledOnce()
+    expect(mocks.close).toHaveBeenCalledOnce()
   })
   it('stops Lookup before closing shared Mongo when the parent subscription fails', async () => {
     vi.stubEnv('LOOKUP_ENABLED', '1')
@@ -156,6 +183,20 @@ describe('writer message completion', () => {
     expect(mocks.mongo.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0])
     expect(ack).toHaveBeenCalledExactlyOnceWith()
     expect(mocks.end).not.toHaveBeenCalled()
+    expect(mocks.startRelay).not.toHaveBeenCalled()
+  })
+  it('enables durable handoff and drains the independent relay before broker shutdown', async () => {
+    vi.stubEnv('LOOKUP_ENABLED', '1')
+    const drain = vi.fn()
+    mocks.startRelay.mockReturnValueOnce(drain)
+    const { startWriter } = await import('./index.js')
+    const stop = await startWriter()
+    const callback = mocks.on.mock.calls.find(([event]) => event === 'message')?.[1]
+    assert.ok(callback)
+    await callback({ properties: {} }, { id: 'handoff', rows: [] }, vi.fn())
+    expect(mocks.persist.mock.calls[0][4]).toBe(true)
+    await stop()
+    expect(drain).toHaveBeenCalledBefore(mocks.shutdown)
   })
   it('reports a PostgreSQL failure without acknowledging success or writing MongoDB', async () => {
     const error = new Error('Synthetic PostgreSQL failure')
