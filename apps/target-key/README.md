@@ -160,11 +160,19 @@ dans l’empreinte de reprise. Elle ne consomme aucun octet du budget de
 calcul. Le service transmet les lignes dans leur ordre initial avec toutes
 leurs colonnes et les enrichissements.
 
-Un dépassement entraîne une demande de quarantaine. Le journal indique
-`limit-body`, `limit-rows` ou `limit-calculation`. Le résultat enrichi et
-l’enveloppe de quarantaine doivent également tenir dans la limite de
-RabbitMQ. Prévoir une marge pour ces ajouts, même si le message reçu tient
-dans les trois limites.
+La contribution enrichie doit également tenir dans 128 Mio. Le contrôle
+porte sur les octets UTF-8 du JSON complet avant validation des nouvelles
+allocations PostgreSQL. Un dépassement mène en quarantaine. Le journal
+indique `limit-body`, `limit-rows`, `limit-calculation` ou `limit-output`.
+
+La quarantaine contient normalement `{reason, original}`. Si cette enveloppe
+dépasse elle-même 128 Mio, le service transfère le corps brut reçu sans le
+tronquer et place le motif dans l’en-tête AMQP `target-key-failure`. Vérifier
+cet en-tête avant de décoder le message, qui peut contenir du JSON invalide.
+L’acquittement attend dans les deux cas la confirmation du transfert.
+Le [merger](../merger/README.md) contrôle séparément la taille après fusion.
+Avant activation, vérifier que le broker accepte au moins 128 Mio par message.
+Un plafond inférieur peut provoquer des refus même après le contrôle local.
 
 Confirmation persistante et routable avant ACK. Trois reprises via
 `ban.target-key.retry`, puis `ban.target-key.dead-letter`. La file de reprise
@@ -184,6 +192,22 @@ Le merger attend l’enrichissement réussi avant de préparer l’écriture. Un
 quarantaine nécessite d’abord la correction du problème, puis un rejeu explicite.
 Le rejeu conserve les allocations ; même id avec un autre contenu est refusé.
 Le registre et le journal sont conservés sans purge automatique.
+
+### Retour à une version qui limite le dépôt entier à 20 Mo
+
+Une version ancienne peut refuser un dépôt déjà validé dans le registre
+avant de retrouver ses allocations. Ne pas mélanger les deux générations.
+
+1. Suspendre les dépôts BAL. Laisser la version compatible terminer les
+   traitements, y compris les reprises après expiration de leur délai.
+2. Dans RabbitMQ, vérifier que les files amont, `ban.target-key` et
+   `ban.target-key.retry` affichent zéro message prêt et non acquitté.
+   Examiner `ban.target-key.dead-letter` et les dépôts en attente du merger.
+   [Vérifier la fin de la publication](../merger/README.md#transition-du-contexte-administratif).
+3. Si la vidange est bloquée, conserver la version compatible pour le rejeu.
+   Ne purger ni files, ni allocations, ni contributions. Une fois la vidange
+   confirmée, remplacer les instances et vérifier une BAL fictive compatible
+   avant de rouvrir les entrées.
 
 Choix du 20 novembre 2026 : génération directe sans recherche FANTOIR ; priorité à la clé
 BAL permanente. Source du pseudo-code : `ban-plateforme`, référence
