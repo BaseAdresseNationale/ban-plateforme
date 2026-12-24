@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   InvalidTargetKeyInput,
@@ -287,6 +287,71 @@ describe('target-key message and interop selection', () => {
         extra: Array.from({ length: 21 }, () => chunk),
       }),
     ).toThrow(InvalidTargetKeyInput)
+  })
+
+  it('preserves the full message and its fingerprint when annexes exceed the calculation budget', () => {
+    const annex = Array.from({ length: 20 }, () => 'a'.repeat(1_000_000))
+    const first = row({ __balRowIndex: 5, source: 'original', annex })
+    const last = row({ __balRowIndex: 1, source: 'other' })
+    const message = { id: 'bulky', rows: [first, last] }
+    const input = prepareMessage(JSON.stringify(message))
+    expect(input.inputHash).toBe(prepareMessage(message).inputHash)
+    expect(input.inputHash).not.toBe(
+      prepareMessage({ ...message, rows: [{ ...first, source: 'changed' }, last] }).inputHash,
+    )
+    expect(input.roads).toHaveLength(1)
+    const result = enrichMessage(input, { [input.rowKeys[0]]: 'abc123' })
+    expect(result.rows.map((r) => r.__balRowIndex)).toEqual([5, 1])
+    expect(result.rows[0].annex).toEqual(annex)
+    expect(result.rows[0].ban_enrich_retained_cle_interop).toBe('96001_abc123_00012')
+  })
+
+  it('counts UTF-8 bytes of compact values including an unnumbered address at the exact limit', () => {
+    const id = 'compact'
+    const empty = Array.from({ length: 20 }, (_, i) => [
+      i,
+      '96001',
+      'RUE FICTIVE',
+      '',
+      null,
+      null,
+      null,
+      '',
+      null,
+      '',
+    ])
+    const overhead = Buffer.byteLength(JSON.stringify({ id, rows: empty }))
+    const rows = empty.map((_, i) => ({
+      ...row(),
+      __balRowIndex: i,
+      numero: '',
+      lieudit_complement_nom: 'é'.repeat(500_000),
+    }))
+    rows[0].lieudit_complement_nom = 'a'.repeat(1_000_000 - overhead)
+    expect(prepareMessage({ id, rows }).roads).toEqual([])
+    rows[0].lieudit_complement_nom += 'a'
+    expect(() => prepareMessage({ id, rows })).toThrow(
+      expect.objectContaining({ limit: 'calculation' }),
+    )
+    expect(
+      prepareMessage({ id, rows: rows.map((r) => ({ ...r, numero: '0' })) }).roads,
+    ).toHaveLength(1)
+  })
+
+  it('bounds the raw body before decoding and validates every annex even outside calculation', () => {
+    const oversized = Buffer.alloc(128 * 1024 * 1024 + 1)
+    const decode = vi.spyOn(oversized, 'toString')
+    expect(() => prepareMessage(oversized)).toThrow(expect.objectContaining({ limit: 'body' }))
+    expect(decode).not.toHaveBeenCalled()
+    expect(() => prepared({ source: 'é'.repeat(500_001) })).toThrow(InvalidTargetKeyInput)
+    const deep = Array.from({ length: 11 }).reduce<unknown>((v) => [v], 'data')
+    expect(() => prepared({ deep })).toThrow(InvalidTargetKeyInput)
+    const cyclic: unknown[] = []
+    cyclic.push(cyclic)
+    expect(() => prepared({ cyclic })).toThrow(InvalidTargetKeyInput)
+    expect(() => prepareMessage({ id: 'rows', rows: Array(100_001) })).toThrow(
+      expect.objectContaining({ limit: 'rows' }),
+    )
   })
 
   it.each([

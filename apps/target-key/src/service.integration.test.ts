@@ -275,18 +275,20 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     const session = await broker.subscribe(subscriptions.balToTargetKey)
     session.on('error', () => record({ kind: 'subscription-error', id: '' }))
     session.on('message', (raw, content, ack) => {
+      assert.ok(Buffer.isBuffer(content))
+      const { id } = JSON.parse(content.toString())
       void consumer(
         content,
         raw.properties.headers?.['target-key-attempts'],
         (error?: Error, recovery?: Recovery) => {
           record({
             kind: error ? 'nack' : 'ack',
-            id: content.id,
+            id,
             attempts: raw.properties.headers?.['target-key-attempts'],
           })
           return ack(error, recovery)
         },
-      ).catch(() => record({ kind: 'consumer-error', id: content.id }))
+      ).catch(() => record({ kind: 'consumer-error', id }))
     })
   }, 60_000)
 
@@ -334,6 +336,22 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     expect(
       records.filter((value) => value.kind === 'output' && value.id === content.id)[1].content,
     ).toEqual(output.content)
+  })
+
+  it('accepts a legacy text body and quarantines an object replay with a changed annex', async () => {
+    const original = message('legacy-text')
+    const { id } = original
+    await send(JSON.stringify(original))
+    await observed('output', id)
+    await observed('ack', id)
+    const changed = { id, rows: [{ ...original.rows[0], source: 'other' }] }
+    await send(changed)
+    await observed('quarantine', id)
+    await observed('ack', id, 2)
+    expect(
+      records.find((value) => value.kind === 'quarantine' && value.id === id)?.content,
+    ).toEqual({ reason: 'invalid-or-unavailable-input', original: changed })
+    expect(records.filter((value) => value.kind === 'output' && value.id === id)).toHaveLength(1)
   })
 
   it('routes a delayed retry only to target-key, then confirms success', async () => {
