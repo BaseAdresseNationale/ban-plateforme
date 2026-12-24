@@ -16,6 +16,7 @@ Le chargement existant de configuration `.env` est réservé au démarrage expli
 modules du routeur et de la fabrique n’en chargent aucun à l’import.
 
 Le lookup utilise `MONGO_URI` et la base explicitement sélectionnée par `MONGO_DB`.
+Le nom de base accepte les lettres ASCII, les chiffres, le tiret et le trait de soulignement.
 À défaut d’URI, `MONGO_HOST`, `MONGO_PORT` et les éventuels `MONGO_USER`/`MONGO_PASSWORD`
 construisent une URI MongoDB standard. Fournir l’URI complète pour un replica set ou SRV.
 Aucune URI ni erreur brute de connexion n’est journalisée. Un rôle MongoDB de lecture
@@ -38,8 +39,13 @@ pnpm --filter @ban/ban-core-api build
 pnpm --filter @ban/ban-core-api dev
 ```
 
-Attendre `[ban-core-api] ready`. L’API vérifie ses connexions avant l’écoute et ferme ses
-clients lors de `Ctrl+C`. Aucun worker, référentiel ou pipeline n’est démarré par le lookup.
+Le message `[ban-core-api] ready` confirme l’ouverture du port après connexion à
+MongoDB et initialisation du broker RabbitMQ. Si l’un des deux échoue, aucune route
+ne répond, y compris `/health`, les exports, les rapports et les dépôts BAL.
+Après rétablissement, relancez l’instance si son superviseur ne le fait pas.
+Ni ce message ni `/health` ne vérifient la disponibilité de PostgreSQL, sollicité
+à la première requête SQL, ou la présence de données publiées dans MongoDB.
+L’API ferme ses clients lors de `Ctrl+C`. Aucun worker, référentiel ou pipeline n’est démarré par le lookup.
 La publication de données fictives relève du
 [writer](../../../ban-core-writer/README.md) ; un
 MongoDB vide n’est pas un succès de publication et donne une absence de résultat.
