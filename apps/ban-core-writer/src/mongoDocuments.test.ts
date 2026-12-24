@@ -49,6 +49,75 @@ describe('publication projections', () => {
     const full = projectMongoObjects(getBanObjectsFromBalRows([enriched], 'fra'), true, 'fixed')
     expect(full.districts[0][1].administrativeContext.districtId).toBe(districtId)
   })
+  it.each([true, false])(
+    'projects compact and repeated contexts identically, including nested parents (IDs: %s)',
+    (withIds) => {
+      const context = {
+        ...administrativeFixture,
+        districtId: 'abcdef00-0000-4000-8000-000000000001',
+      }
+      const first = {
+        ...row,
+        id_ban_commune: context.districtId.toUpperCase(),
+        ban_enrich_administrative_context: context,
+      }
+      const next = {
+        ...row,
+        id_ban_commune: context.districtId,
+        id_ban_toponyme: 'another-toponym',
+        id_ban_adresse: 'another-address',
+        voie_nom: 'Autre voie',
+        numero: '2',
+      }
+      const repeated = [first, { ...next, ban_enrich_administrative_context: context }]
+      const compact = projectMongoObjects(
+        getBanObjectsFromBalRows([first, next], 'fra', withIds),
+        withIds,
+        'fixed',
+      )
+      expect(compact).toEqual(
+        projectMongoObjects(getBanObjectsFromBalRows(repeated, 'fra', withIds), withIds, 'fixed'),
+      )
+      expect(compact.addresses).toHaveLength(2)
+      const address = compact.addresses[1][1]
+      expect(address.districts.administrativeContext.revision).toBe(context.revision)
+      expect(address.mainCommonToponym.district.administrativeContext.revision).toBe(
+        context.revision,
+      )
+      if (!withIds) expect(JSON.stringify(compact)).not.toContain(context.districtId)
+    },
+  )
+  it('preserves alternating contexts in fallback when two districts share a code', () => {
+    const a = administrativeFixture
+    const b = { ...a, districtId: '11111111-1111-4111-8111-111111111102', revision: 2 }
+    const repeated = [a, b, a].map((context, index) => ({
+      ...row,
+      numero: String(index),
+      voie_nom: `Fictive ${index}`,
+      id_ban_commune: context.districtId,
+      id_ban_adresse: '',
+      ban_enrich_administrative_context: context,
+    }))
+    const compact = [
+      repeated[0],
+      repeated[1],
+      { ...repeated[2], ban_enrich_administrative_context: undefined },
+    ]
+    const project = (rows: typeof compact) =>
+      projectMongoObjects(getBanObjectsFromBalRows(rows, 'fra', false), false, 'fixed')
+    const result = project(compact)
+    expect(result).toEqual(project(repeated))
+    expect(
+      result.addresses.map(([, address]) => address.districts.administrativeContext.revision),
+    ).toEqual([1, 2, 1])
+    expect(JSON.stringify(result)).not.toContain(a.districtId)
+    expect(JSON.stringify(result)).not.toContain(b.districtId)
+    const missing = project([
+      repeated[0],
+      { ...repeated[1], ban_enrich_administrative_context: undefined },
+    ])
+    expect(missing.addresses[1][1].districts).not.toHaveProperty('administrativeContext')
+  })
   it('makes replay deterministic across reconstruction times, preserving business dates', () => {
     const first = getBanObjectsFromBalRows([{ ...row, date_der_maj: '2025-01-01' }], 'fra')
     const next = structuredClone(first)

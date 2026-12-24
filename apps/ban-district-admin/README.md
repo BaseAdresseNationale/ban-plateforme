@@ -141,7 +141,7 @@ fois ». Plusieurs relais se répartissent les entrées avec `FOR UPDATE SKIP LO
 Le service reçoit seul `bal.parsed`. Il contrôle toutes les communes avant
 d’envoyer la BAL aux quatre autres enrichisseurs. Pour chaque Ban-ID de
 commune, il lit le code INSEE officiel dans `ban.district` et le contexte
-facultatif dans `district_admin.context`. Il peut ajouter à chaque ligne :
+facultatif dans `district_admin.context`. Il peut ajouter le champ suivant à une ligne de la commune :
 `ban_enrich_administrative_context = {districtId,sourceCog,reference,context,contentHash,revision}`.
 Il préserve l'enveloppe, les métadonnées et les positions/lignes, puis publie sur
 `bal.enriched.ban-district-admin`. Les lignes d'une commune partagent une seule lecture de contexte.
@@ -171,8 +171,8 @@ extérieurs du code et met la lettre des codes corses en majuscule.
 | Commune active, contexte à jour | Ligne enrichie avec la révision enregistrée. |
 
 Sur RabbitMQ, le contexte voyage une seule fois par commune, sur l'une de
-ses lignes. Le merger le restitue aux autres lignes du même Ban-ID avant
-publication de `bal.ready`. Chaque ligne conserve le code INSEE contrôlé.
+ses lignes. Dans `bal.ready`, le merger le place sur la première ligne du
+même Ban-ID par ordre d’index. Chaque ligne conserve le code INSEE contrôlé.
 
 Le motif historique `context-missing-or-stale` est désormais accompagné du champ
 `detail` qui précise la cause, sans indiquer le Ban-ID concerné. Dans un fichier
