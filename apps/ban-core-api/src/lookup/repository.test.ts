@@ -50,6 +50,16 @@ describe('versioned Mongo lookup', () => {
     expect(test.store.aliases).toHaveBeenCalledTimes(3)
     expect(test.store.document).not.toHaveBeenCalled()
   })
+  it('reports unavailability when every scan crosses a manifest cutover', async () => {
+    const test = fixture()
+    for (let version = 1; version <= 3; version++) {
+      test.store.aliases.mockResolvedValueOnce([{ ...test.alias, versionId: `version-${version}` }])
+      test.store.manifest.mockResolvedValueOnce(manifest(`version-${version + 1}`))
+    }
+    await expect(test.read(test.alias.alias)).rejects.toBeInstanceOf(LookupUnavailable)
+    expect(test.store.aliases).toHaveBeenCalledTimes(3)
+    expect(test.store.document).not.toHaveBeenCalled()
+  })
   it('does not report absence if the manifest cutover crossed the alias scan', async () => {
     const test = fixture()
     const next = storedDocument('address', 'version-2')
