@@ -1,6 +1,59 @@
 import { spawnSync } from 'node:child_process'
 
-import { expect, it } from 'vitest'
+import { MongoClient } from 'mongodb'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { startCoreApi } from './index.js'
+
+const { create, end, shutdown } = vi.hoisted(() => ({
+  create: vi.fn(),
+  end: vi.fn(),
+  shutdown: vi.fn(),
+}))
+vi.mock('@ban/api', () => ({ pgPool: { end } }))
+vi.mock('./routes/data/index.js', () => ({ default: vi.fn() }))
+vi.mock('./routes/reports/index.js', () => ({ default: vi.fn() }))
+vi.mock('./rabbitmq.config.js', () => ({ rabbitmqConfig: {}, publications: {} }))
+vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create } } }))
+
+const env = { MONGO_URI: 'mongodb://127.0.0.1:1', MONGO_DB: 'isolated_test' }
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
+
+it('closes the Mongo client when selecting a database fails after connection', async () => {
+  vi.spyOn(MongoClient.prototype, 'connect').mockReturnThis()
+  vi.spyOn(MongoClient.prototype, 'db').mockImplementation(() => {
+    throw new Error('synthetic database selection error')
+  })
+  const close = vi.spyOn(MongoClient.prototype, 'close').mockResolvedValue()
+  await expect(startCoreApi({ env })).rejects.toThrow('API startup failed')
+  expect(close).toHaveBeenCalledOnce()
+  expect(create).not.toHaveBeenCalled()
+})
+
+it.each(['upload', 'broker'])('releases all clients on %s startup failure', async (step) => {
+  const report = vi.fn()
+  const close = vi.fn()
+  const db = new MongoClient(env.MONGO_URI).db(env.MONGO_DB)
+  const broker = { on: vi.fn(), shutdown }
+  const key = Symbol('partial')
+  if (step === 'broker') create.mockRejectedValueOnce({ broker: key, [key]: broker })
+  else create.mockResolvedValueOnce(broker)
+  await expect(
+    startCoreApi({
+      env,
+      report,
+      uploadDirectory: `${import.meta.filename}/uploads`,
+      connectMongo: async () => ({ db, close }),
+    }),
+  ).rejects.toThrow('API startup failed')
+  expect(shutdown).toHaveBeenCalledOnce()
+  expect(end).toHaveBeenCalledOnce()
+  expect(close).toHaveBeenCalledOnce()
+  expect(report).not.toHaveBeenCalled()
+})
 
 it('imports API entry, app and lookup modules without environment, database connections or listener', () => {
   const run = spawnSync(
