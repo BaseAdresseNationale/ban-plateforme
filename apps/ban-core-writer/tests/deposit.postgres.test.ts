@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createWriterConsumer } from '../src/consumer.js'
 import { withDeposit } from '../src/deposit.js'
+import { relayLookup } from '../src/lookup/outbox.js'
+import { fixtureRow } from '../src/lookup/test-support/fixture.js'
 import { persistBal } from '../src/persistBal.js'
 import { publications } from '../src/publications.js'
 
@@ -38,7 +40,7 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
   afterAll(async () => {
     await pool?.end()
   })
-  const register = (district: typeof complete) =>
+  const register = (district: Pick<typeof complete, 'commune_insee' | 'id_ban_commune'>) =>
     database().query(
       `INSERT INTO ban.district (id,labels,"updateDate",meta) VALUES ($1,'{}',now(),$2)`,
       [district.id_ban_commune, { insee: { cog: district.commune_insee } }],
@@ -162,6 +164,92 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
       ).rows,
     ).toEqual([])
   })
+  it('atomically closes the deposit and relays its original rank independently of Rabbit outages', async () => {
+    const message = { id: 'relay', rows: [fixtureRow()] }
+    await register(message.rows[0])
+    const mongo = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockResolvedValue(undefined)
+    const save = () =>
+      withDeposit(database(), message, (progress) =>
+        persistBal(database(), message, mongo, progress, true),
+      )
+    const pending = async () =>
+      (
+        await database().query(
+          'SELECT rank, attempts, due_at>now() AS delayed FROM ban.writer_lookup_outbox',
+        )
+      ).rows
+    await expect(save()).rejects.toThrow('synthetic failure')
+    expect(await pending()).toEqual([])
+    await save()
+    await save()
+    expect(mongo).toHaveBeenCalledTimes(2)
+    const [{ rank }] = await pending()
+    const report = vi.fn()
+    const broker = {
+      config: {
+        publications: {
+          [publications.lookupAccepted]: {
+            confirm: true,
+            options: { persistent: true, mandatory: true },
+          },
+        },
+      },
+      publish: vi.fn(async () => {
+        const session = Object.assign(new EventEmitter(), { abort() {} })
+        setImmediate(() => session.emit('return'))
+        return session
+      }),
+    }
+    const registerAccepted = vi.fn().mockResolvedValue(undefined)
+    const relay = () => relayLookup(database(), broker, report, registerAccepted)
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      expect(await relay()).toBe(true)
+      expect(await pending()).toEqual([{ rank, attempts: attempt, delayed: true }])
+      expect(await relay()).toBe(false)
+      await database().query('UPDATE ban.writer_lookup_outbox SET due_at=now() WHERE rank=$1', [
+        rank,
+      ])
+    }
+    expect(await relay()).toBe(false)
+    expect(report).toHaveBeenLastCalledWith('lookup-relay-blocked')
+    expect(
+      (
+        await database().query(
+          'SELECT completed, retry_count, disposition FROM ban.writer_deposit WHERE rank=$1',
+          [rank],
+        )
+      ).rows,
+    ).toEqual([{ completed: true, retry_count: 0, disposition: 'ready' }])
+    await database().query(
+      'UPDATE ban.writer_lookup_outbox SET attempts=0 WHERE rank=$1 AND attempts=4',
+      [rank],
+    )
+    broker.publish.mockImplementationOnce(async () => {
+      const session = Object.assign(new EventEmitter(), { abort() {} })
+      setImmediate(() => session.emit('success'))
+      return session
+    })
+    expect((await Promise.all([relay(), relay()])).sort()).toEqual([false, true])
+    expect(broker.publish).toHaveBeenCalledTimes(5)
+    expect(registerAccepted).toHaveBeenCalledTimes(5)
+    expect(registerAccepted).toHaveBeenCalledBefore(broker.publish)
+    expect(registerAccepted.mock.calls[0][0]).toMatchObject({
+      id: message.id,
+      canonicalRank: Number(rank),
+    })
+    expect(broker.publish).toHaveBeenLastCalledWith(
+      publications.lookupAccepted,
+      expect.objectContaining({ id: message.id, canonicalRank: Number(rank) }),
+      expect.anything(),
+    )
+    expect(await pending()).toEqual([])
+    await save()
+    expect(await pending()).toEqual([])
+  })
+
   it('keeps the planned retry budget across connections and consumer restarts', async () => {
     const message = { id: 'durable-budget', rows: [{ ...row, commune_insee: '96994' }] }
     const broker = {

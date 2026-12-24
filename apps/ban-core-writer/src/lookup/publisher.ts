@@ -81,7 +81,7 @@ const newestContext = (source: AdministrativeContext, cached: AdministrativeCont
     throw new InvalidLookupInput('Conflicting administrative revision')
   return cached.revision > source.revision ? cached : source
 }
-const inputHash = (bal: ReadyBal) => {
+export const inputHash = (bal: ReadyBal) => {
   const { orchestratedAt: _, ...meta } = bal.meta
   return hash({ id: bal.id, rows: bal.rows, meta, enrichment: bal.enrichment })
 }

@@ -47,10 +47,16 @@ Le writer utilise en priorité `MONGO_URI` si elle est renseignée, même lorsqu
 est désactivé. À défaut, il construit la connexion à partir de `MONGO_HOST`, du port
 `MONGO_PORT` ou des identifiants configurés pour une connexion SRV. La base sélectionnée
 reste `MONGO_DB`. Vérifiez la destination effective avant tout lancement.
+Pour une URI simple, le writer refuse un hôte ou un port distinct des paramètres
+séparés. Une URI SRV ou multi-hôtes décrit seule les serveurs. Le consommateur
+Lookup autonome suit les mêmes règles et accepte une URI et un nom de base seuls.
 
 Avec Lookup actif, le cache administratif utilise des lectures sur le primaire et
-des écritures confirmées à la majorité. Un démarrage incomplet déclenche la fermeture
-des connexions ouvertes par le writer et l’arrêt du consommateur Lookup s’il a démarré.
+des écritures confirmées à la majorité. Le writer écoute les dépôts sans attendre
+le démarrage du consommateur Lookup. Le relais démarre seulement quand celui-ci
+est prêt. En cas d'échec, trois nouveaux essais sont espacés de trente secondes.
+Après `lookup-startup-blocked`, corriger la configuration puis redémarrer le
+writer. Pendant ce temps, les demandes s'accumulent dans le relais PostgreSQL.
 La file administrative est `ban.writer-administrative-context`, sa reprise a le suffixe `.retry`,
 sa quarantaine `.dead-letter`. Le worker admin doit utiliser le même vhost `/`.
 
@@ -209,6 +215,9 @@ identifiant ne peut ni remplacer son contenu ni lever la quarantaine.
    aucune annulation distribuée ni réconciliation automatique des deux reçus.
 
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
+Avec `LOOKUP_ENABLED=1`, appliquer aussi `0022_writer_lookup_outbox` avant son
+démarrage. La clôture canonique et le [relais durable](src/lookup/publication.md#relais-durable)
+ont des budgets de reprise distincts.
 Le writer n’interroge pas les tables postales pour son journal. Leur migration le
 précède néanmoins dans la chaîne commune. Vérifier le [prérequis PostGIS](../../packages/prisma-client/migration.md)
 avant de migrer, même sans service postal actif.

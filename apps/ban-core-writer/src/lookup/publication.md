@@ -3,14 +3,27 @@
 ## Invariants
 
 Le writer publie d’abord la BAN via le chemin canonique. Avec `LOOKUP_ENABLED=1`,
-il confirme ensuite l’envoi de `bal.lookup.accepted` avec le rang durable de
-ce dépôt. Le worker Lookup reçoit ce message et prépare ses documents par
+il clôture ensuite le dépôt et enregistre la demande de projection en une
+seule instruction PostgreSQL. Un relais indépendant envoie `bal.lookup.accepted`
+avec le rang durable du dépôt. Le worker Lookup prépare ses documents par
 commune. Un import en repli n’alimente pas Lookup V1, qui requiert des Ban-ID.
 Une commune dont il manque le contexte administratif ou dont une ligne a un
 numéro absent, `null`, vide ou composé d’espaces n’alimente pas non plus cette
 projection. Zéro reste un numéro valide. Un type de position inconnu donne
 `autre` aussi bien sur l’adresse que dans la liste de ses positions.
-Le journal `lookupMessages` lie immuablement son identifiant au hash de son contenu complet.
+Avant de publier sur RabbitMQ, le relais réserve dans `lookupMessages` le rang
+et l’empreinte `acceptedHash` du contenu complet qu'il tire de la demande
+PostgreSQL clôturée. Le consommateur vérifie cette réservation sur le primaire
+avant de préparer une commune ou de retirer un alias. Un message sans preuve,
+modifié ou présentant un autre rang part en quarantaine. Le droit d’écriture
+dans ce journal MongoDB doit rester réservé au writer. Restreindre également
+les droits de publication sur la route d’acceptation.
+
+Avant toute mise à niveau depuis un writer sans cette preuve, suspendre les
+dépôts et terminer le relais, les files et les reprises avec leur version
+d’origine. Vérifier les demandes bloquées et les quarantaines avant l’arrêt.
+Ne pas créer de preuve pour un ancien reçu à partir du message reçu. Si une
+nouvelle projection est nécessaire, utiliser un nouveau dépôt validé.
 À sa **première réception durable par le writer**, un rang global monotone lui est attribué.
 Ce rang ordonne les demandes de publication et leurs reprises, pas les révisions métier,
 les requêtes HTTP en amont ni `idRevision`/`dateRevision`. Une BAL multicommunale est partitionnée
@@ -70,13 +83,42 @@ orphelins éventuels ; il ne s’agit pas d’une clôture instantanée des écr
 Les journaux de demandes/ordres restent conservés pour la garantie de rejeu ; leur rétention
 métier n’est pas introduite dans ce lot. Un service arrêté ne réalise pas de nettoyage périodique.
 
-## Files de reprise
+## Relais durable
 
-Avec Lookup actif, le writer marque le dépôt terminé après confirmation du
-relais vers `bal.lookup.accepted`. Si le relais échoue durablement, les données
-canoniques peuvent être visibles alors que le dépôt est en quarantaine.
-Une simple relivraison ne réinitialise pas le budget du dépôt. Vérifier le
-journal et la publication Lookup avant toute décision de reprise.
+Activer Lookup seulement après la migration `0022_writer_lookup_outbox`. Après
+publication canonique MongoDB, les dépôts avec identifiants sont enregistrés
+temporairement dans `ban.writer_lookup_outbox`. Le reçu terminé ne prouve ni la
+livraison au worker Lookup, ni la visibilité dans l’API. Un échec de la clôture
+SQL reste une erreur du writer. Une relivraison d’un dépôt terminé ne recrée pas la demande.
+
+Le relais sélectionne une demande exigible sous verrou avec `SKIP LOCKED`.
+Il supprime son corps après confirmation du routage ou si aucune commune
+n’est éligible. Un arrêt après envoi et avant commit peut redélivrer le même
+contenu au même rang. Les erreurs de préparation ou de publication consomment
+un budget distinct de trois reprises à trente secondes après l’essai initial.
+Le relais signale `lookup-relay-blocked` au quatrième échec. La demande bloquée
+reste stockée, sans modifier la publication ni la quarantaine canoniques.
+Surveiller les corps en attente, en particulier lors d’une panne prolongée.
+
+Dans psql, après vérification de la base et des droits de l’opérateur, relever
+le rang bloqué sans afficher le corps. Après correction de la cause et
+contrôle de la destination, remplacer le rang demandé par le seul rang validé.
+
+```sql
+-- Contrôle des demandes bloquées
+SELECT rank, attempts, due_at FROM ban.writer_lookup_outbox WHERE attempts = 4;
+\prompt 'Rang validé pour le rejeu : ' lookup_rank
+-- Réouverture de la seule demande bloquée sélectionnée
+UPDATE ban.writer_lookup_outbox SET attempts=0, due_at=now()
+WHERE rank=:'lookup_rank'::bigint AND attempts=4 RETURNING rank;
+```
+
+Attendre une ligne modifiée, puis contrôler la disparition de la demande,
+la file de quarantaine Lookup et la version visible de chaque commune éligible.
+Le relais ne reprend pas les dépôts mis en quarantaine par un writer antérieur.
+Ne pas alterner les modes du writer pendant la reprise de dépôts incomplets.
+
+## Files de reprise
 
 La file administrative est partagée par les deux modes du writer. Éviter
 de faire coexister des consommateurs avec et sans Lookup. Lors d’une bascule,

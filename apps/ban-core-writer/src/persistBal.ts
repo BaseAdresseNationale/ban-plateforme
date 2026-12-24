@@ -109,6 +109,7 @@ export async function persistBal(
   message: BalMessage,
   publish: (objects: BanObjects, withIds: boolean) => Promise<void>,
   progress?: DepositProgress,
+  lookupEnabled = false,
 ) {
   if (!message.rows.length) throw new InvalidBalError('BAL vide')
   for (const row of message.rows) {
@@ -231,7 +232,17 @@ export async function persistBal(
     }
     // Un échec Mongo ne supprime pas la preuve durable d'intégration PostgreSQL.
     await publish(objects, withIds)
-    if (progress)
+    if (progress && withIds && lookupEnabled) {
+      // La clôture et la demande de projection sont indivisibles. Aucune préparation
+      // Lookup ni connexion au broker n’intervient dans le budget du dépôt.
+      await client.query(
+        `WITH closed AS (
+           UPDATE ban.writer_deposit SET completed=true WHERE id=$1 AND NOT completed RETURNING rank
+         )
+         INSERT INTO ban.writer_lookup_outbox(rank, payload) SELECT rank, $2 FROM closed`,
+        [message.id, JSON.stringify(message)],
+      )
+    } else if (progress)
       await client.query('UPDATE ban.writer_deposit SET completed=true WHERE id=$1', [message.id])
   } finally {
     try {

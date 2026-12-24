@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 import { MongoClient } from 'mongodb'
@@ -6,35 +7,46 @@ import rascal from 'rascal'
 
 import { pgPool } from '@ban/api'
 import { env } from '@ban/config'
-import { publishConfirmed, rabbitQueues } from '@ban/rabbitmq'
+import { readMongoEnvironment } from '@ban/config/connection'
+import { rabbitQueues } from '@ban/rabbitmq'
 import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
 import { logger } from '@ban/tools'
 
 import { createAdministrativeProjectionConsumer } from './administrative-context.js'
 import { createWriterConsumer } from './consumer.js'
-import { acceptedLookupMessage } from './lookup/accepted.js'
+import { registerAccepted } from './lookup/admission.js'
+import { startLookupRelay } from './lookup/outbox.js'
 import { startLookupWriter } from './lookup/worker.js'
 import { createMongoPublication } from './mongoPublication.js'
 import { persistBal } from './persistBal.js'
-import { publications } from './publications.js'
 import { rabbitmqConfig, subscriptions } from './rabbitmq.config.js'
 
-const mongoUrl =
-  process.env.MONGO_URI ||
-  (env.MONGO.username && env.MONGO.password
-    ? `mongodb+srv://${env.MONGO.username}:${env.MONGO.password}@${env.MONGO.host}?replicaSet=replicaset&tls=true&authSource=admin&readPreference=primary`
-    : `mongodb://${env.MONGO.host}:${env.MONGO.port}`)
-const mongoDbName = env.MONGO.db
-
 export async function startWriter() {
+  const { url: mongoUrl, db: mongoDbName } = readMongoEnvironment({
+    MONGO_HOST: env.MONGO.host,
+    MONGO_PORT: String(env.MONGO.port),
+    MONGO_DB: env.MONGO.db,
+    MONGO_USER: env.MONGO.username,
+    MONGO_PASSWORD: env.MONGO.password,
+    MONGO_URI: process.env.MONGO_URI,
+  })
   const mongoClient = new MongoClient(mongoUrl)
   let stopBroker: (() => Promise<void>) | undefined
   let stopLookup: (() => Promise<void>) | undefined
+  const controller = new AbortController()
+  let starting: Promise<void> | undefined
+  let stopRelay: (() => Promise<void>) | undefined
   let stopping: Promise<void> | undefined
   const stop = () =>
     (stopping ??= (async () => {
       try {
-        await stopBroker?.()
+        try {
+          controller.abort()
+          await starting
+          await stopRelay?.()
+        } finally {
+          await stopBroker?.()
+        }
       } finally {
         try {
           await stopLookup?.()
@@ -54,14 +66,33 @@ export async function startWriter() {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
     stopBroker = () => broker.shutdown()
     const lookupEnabled = process.env.LOOKUP_ENABLED === '1'
-    stopLookup = lookupEnabled
-      ? await startLookupWriter({
-          db: mongoDb,
-          env: { ...process.env, RABBITMQ_VHOST: '/' },
-          administrativeQueue: rabbitQueues.service('writer-administrative-context'),
-        })
-      : undefined
-    if (!lookupEnabled) {
+    const report = (event: string) => logger.error(`[writer] ${event}`)
+    if (lookupEnabled) {
+      // La clôture canonique conserve les demandes tant que Lookup ne peut pas les recevoir.
+      const { signal } = controller
+      starting = (async () => {
+        for (let attempt = 0; !signal.aborted; attempt++) {
+          try {
+            stopLookup = await startLookupWriter({
+              db: mongoDb,
+              env: { ...process.env, RABBITMQ_VHOST: '/' },
+              administrativeQueue: rabbitQueues.service('writer-administrative-context'),
+            })
+          } catch {
+            if (signal.aborted) return
+            if (attempt === 3) return report('lookup-startup-blocked')
+            report('lookup-startup-deferred')
+            await pause(30_000, undefined, { signal }).catch(() => {})
+            continue
+          }
+          if (!signal.aborted)
+            stopRelay = startLookupRelay(pgPool, broker, report, (bal) =>
+              registerAccepted(mongoDb, bal),
+            )
+          return
+        }
+      })()
+    } else {
       const administrativeCollection = mongoDb.collection<{ _id: string }>('administrativeContexts')
       const administrativeConsumer = createAdministrativeProjectionConsumer(
         {
@@ -96,19 +127,16 @@ export async function startWriter() {
           message,
           async (objects, withIds) => {
             await publication.publish(progress.deposit, objects, withIds)
-            if (lookupEnabled && withIds) {
-              const ready = acceptedLookupMessage(message, progress.deposit.rank)
-              if (ready) await publishConfirmed(broker, publications.lookupAccepted, ready)
-            }
           },
           progress,
+          lookupEnabled,
         )
         for (const code of new Set(message.rows.map((row) => row.commune_insee?.trim()))) {
           if (code)
             await publication.cleanup(code).catch(() => logger.error('[writer] cleanup-deferred'))
         }
       },
-      { report: (event) => logger.error(`[writer] ${event}`) },
+      { report },
     )
     subscription.on('message', (message, content, ack) => {
       return consume(content, message.properties.headers?.['writer-attempt'], ack).catch(() =>

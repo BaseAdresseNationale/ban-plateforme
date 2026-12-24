@@ -12,6 +12,7 @@ import {
   subscriptionDefaults,
 } from '@ban/rabbitmq/pipeline'
 
+import { registerAccepted } from './admission.js'
 import { lookupStorageCollections as lookupCollections } from './mongo-store.js'
 import { createLookupRabbitConfig } from './rabbitmq.config.js'
 import { fixtureAdmin, fixtureBal, fixtureIds } from './test-support/fixture.js'
@@ -178,13 +179,16 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
     throw new Error('Lookup worker did not publish the expected complete version')
   }
   it('publishes the three prepared payloads from bal.ready and acknowledges duplicates idempotently', async () => {
-    await publishConfirmed(broker, 'ready', fixtureBal())
+    const message = { ...fixtureBal(), canonicalRank: 1 }
+    await registerAccepted(client.db(dbName), message)
+    await publishConfirmed(broker, 'ready', message)
     await until(
       async () =>
         (await client.db(dbName).collection(lookupCollections.manifests).countDocuments()) === 1,
     )
     expect(await client.db(dbName).collection(lookupCollections.documents).countDocuments()).toBe(3)
-    await publishConfirmed(broker, 'ready', fixtureBal())
+    await registerAccepted(client.db(dbName), message)
+    await publishConfirmed(broker, 'ready', message)
     await delay(100)
     expect(await client.db(dbName).collection(lookupCollections.versions).countDocuments()).toBe(1)
   })
@@ -225,7 +229,8 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
     await expect(publishConfirmed(broker, 'unroutable', { synthetic: true })).rejects.toThrow()
   })
   it('routes a real TTL retry back to the lookup consumer and quarantines invalid inputs without changing the active version', async () => {
-    const bal = fixtureBal(undefined, 'retry-through-real-queue')
+    const bal = { ...fixtureBal(undefined, 'retry-through-real-queue'), canonicalRank: 2 }
+    await registerAccepted(client.db(dbName), bal)
     await publishConfirmed(broker, 'loopbackRetry', bal, { 'lookup-attempts': 1 })
     await until(
       async () =>
@@ -244,5 +249,29 @@ describe.skipIf(!enabled)('real lookup worker with disposable Mongo and RabbitMQ
     expect(await client.db(dbName).collection(lookupCollections.manifests).findOne({})).toEqual(
       before,
     )
+  })
+  it('rejects forged identities, ranks and contents before any reservation or transfer', async () => {
+    const db = client.db(dbName)
+    const before = await db.collection(lookupCollections.manifests).findOne({})
+    const bal = { ...fixtureBal(), canonicalRank: 1 }
+    const changed = fixtureBal(bal.rows.map((row) => ({ ...row, numero: 99 })))
+    const unknown = fixtureBal(undefined, 'never-accepted')
+    const invalid = [
+      { ...unknown, canonicalRank: 3 },
+      { ...bal, canonicalRank: 42 },
+      { ...changed, canonicalRank: 1 },
+      { ...bal, meta: { ...bal.meta, idRevision: 'invented' } },
+      fixtureBal(),
+    ]
+    const prior = quarantined.length
+    for (const payload of invalid) await publishConfirmed(broker, 'ready', payload)
+    await until(async () => quarantined.length === prior + invalid.length)
+    for (const message of quarantined.slice(prior)) {
+      expect(message).toMatchObject({ reason: 'invalid-lookup-input' })
+    }
+    expect(await db.collection(lookupCollections.manifests).findOne({})).toEqual(before)
+    expect(
+      await db.collection<{ _id: string }>(lookupCollections.messages).findOne({ _id: unknown.id }),
+    ).toBeNull()
   })
 })

@@ -9,6 +9,7 @@ import { readMongoEnvironment, readRabbitEnvironment } from '@ban/config/connect
 import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
 
 import { createAdministrativeProjectionConsumer } from '../administrative-context.js'
+import { requireAccepted } from './admission.js'
 import { createLookupConsumer } from './consumer.js'
 import { createMongoLookupStore } from './mongo-store.js'
 import { createLookupPublisher } from './publisher.js'
@@ -53,6 +54,7 @@ export const startLookupWriter = async (
     broker.on('error', () => report('broker-unavailable'))
     const consumer = createLookupConsumer(
       async (content) => {
+        await requireAccepted(db, content)
         const result = await publisher.publishBal(content)
         // Cleanup is maintenance after a coherent publication, never a condition for partial visibility.
         const rows =
