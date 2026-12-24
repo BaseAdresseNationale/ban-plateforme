@@ -5,7 +5,7 @@ export const readCoreApiConfig = (env: NodeJS.ProcessEnv) => {
   if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 0 || port > 65535 || !host.trim())
     throw new Error('Invalid API listener configuration')
   const database = env.MONGO_DB
-  if (!database || !/^[\w.-]+$/.test(database)) throw new Error('Invalid lookup MongoDB database')
+  if (!database || !/^[\w-]+$/.test(database)) throw new Error('Invalid lookup MongoDB database')
   let uri = env.MONGO_URI
   if (!uri) {
     const mongoHost = env.MONGO_HOST

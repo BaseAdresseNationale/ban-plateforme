@@ -12,7 +12,8 @@ Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans
 [openapi.yaml](openapi.yaml), avec un YAML par famille près du code des routes.
 Le README décrit uniquement l’utilisation du service et de ses outils.
 
-Depuis la racine du monorepo, avec Node.js 24 et pnpm 10 :
+Depuis la racine du monorepo, utilisez les versions de Node.js et pnpm indiquées
+dans les champs `engines` et `packageManager` du [manifeste racine](../../package.json).
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts

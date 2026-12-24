@@ -30,6 +30,7 @@ describe('API startup configuration', () => {
     {},
     { ...env, MONGO_URI: 'https://example.invalid' },
     { ...env, MONGO_DB: 'bad/name' },
+    { ...env, MONGO_DB: 'bad.name' },
     { ...env, PORT: '65536' },
     { ...env, PORT: 'NaN' },
     { MONGO_DB: 'fictive', MONGO_HOST: '127.0.0.1', MONGO_PORT: '1', MONGO_USER: 'fictive' },
