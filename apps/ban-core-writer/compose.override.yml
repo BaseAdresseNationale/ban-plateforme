@@ -1,0 +1,4 @@
+services:
+  ban-core-writer:
+    environment:
+      MONGO_DB: "${MONGO_DB:-ban}"
