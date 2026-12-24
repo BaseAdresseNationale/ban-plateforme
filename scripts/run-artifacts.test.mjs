@@ -8,6 +8,21 @@ import { fileURLToPath } from 'node:url'
 
 const scriptDirectory = fileURLToPath(new URL('.', import.meta.url))
 
+test('the API artifact keeps the container listener aligned with the published target', async () => {
+  const override = await readFile(
+    new URL('../apps/ban-core-api/compose.override.yml', import.meta.url),
+    'utf8',
+  )
+  assert.match(override, /"\$\{BAN_CORE_API_PORT:-3001\}:3000"/)
+  assert.ok(override.includes('BAN_CORE_API_PORT: "3000"'))
+  assert.match(override, /MONGO_DB: "\$\{MONGO_DB:-ban\}"/)
+  const writer = await readFile(
+    new URL('../apps/ban-core-writer/compose.override.yml', import.meta.url),
+    'utf8',
+  )
+  assert.match(writer, /ban-core-writer:\s+environment:\s+MONGO_DB: "\$\{MONGO_DB:-ban\}"/)
+})
+
 test('Docker artifacts use the repository Node pin and reject invalid pins before cleanup', async (t) => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ban-artifacts-docker-')))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -44,7 +59,7 @@ test('Docker artifacts use the repository Node pin and reject invalid pins befor
     },
   )
   assert.equal(packed.status, 0, packed.stderr)
-  const run = () =>
+  const run = (extra = {}) =>
     spawnSync(
       'bash',
       [
@@ -62,6 +77,7 @@ test('Docker artifacts use the repository Node pin and reject invalid pins befor
           PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
           TEST_ARCHIVE_DIR: archives,
           TEST_DOCKER_LOG: log,
+          ...extra,
         },
         encoding: 'utf8',
         timeout: 10_000,
@@ -70,6 +86,7 @@ test('Docker artifacts use the repository Node pin and reject invalid pins befor
   const result = run()
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /Lancement BAN demandé/)
   const compose = await readFile(
     path.join(cwd, '.services/docker-compose.ban.generated.yml'),
     'utf8',
@@ -80,6 +97,15 @@ test('Docker artifacts use the repository Node pin and reject invalid pins befor
 
   const preserved = path.join(cwd, '.services/preserved')
   await writeFile(preserved, 'existing artifact')
+  await writeFile(log, '')
+  await writeFile(path.join(cwd, 'fixture.env'), 'MONGO_DB=file_database\n')
+  const conflict = run({ MONGO_DB: 'terminal_database' })
+  assert.equal(conflict.status, 1)
+  assert.match(conflict.stderr, /Conflit.*MONGO_DB/)
+  assert.doesNotMatch(conflict.stderr, /file_database|terminal_database/)
+  assert.equal(await readFile(preserved, 'utf8'), 'existing artifact')
+  assert.doesNotMatch(await readFile(log, 'utf8'), /compose/)
+
   await writeFile(path.join(source, '.nvmrc'), '26\n')
   await writeFile(log, '')
   const rejected = run()
@@ -115,6 +141,7 @@ test('local artifacts launch apps and skip packages and nested dist', async (t) 
 appendFileSync(process.env.TEST_LAUNCH_LOG, JSON.stringify({
   cwd: process.cwd(),
   exports: process.env.env_exports,
+  database: process.env.MONGO_DB,
   env: [process.env.RABBIT_URL, process.env.PG_URI, process.env.MONGO_URI],
 }) + '\\n')
 `
@@ -152,7 +179,7 @@ appendFileSync(process.env.TEST_LAUNCH_LOG, JSON.stringify({
           PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}:/usr/bin:/bin`,
           TEST_ARCHIVE_DIR: archives,
           TEST_LAUNCH_LOG: log,
-          ...(external ? { env_exports: external } : {}),
+          ...(external ? { env_exports: external, MONGO_DB: 'fixture_db' } : {}),
         },
       },
     )
@@ -168,6 +195,7 @@ appendFileSync(process.env.TEST_LAUNCH_LOG, JSON.stringify({
       ['alpha', 'beta service'].map((service) => ({
         cwd: path.join(root, '.services/apps', service),
         exports: external ?? 'dotenv-kept',
+        database: external ? 'fixture_db' : 'ban',
         env: ['fixture-rabbit', 'fixture-postgres', 'fixture-mongo'],
       })),
     )
