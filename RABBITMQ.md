@@ -206,7 +206,24 @@ directement à la procédure suivante. Garder les dépôts suspendus.
 4. Vérifier la disparition de cette destination dans **Exchanges →
    ban.pipeline → Bindings**. Continuer ci-dessous sans redémarrer le relais.
 
-### Passage de trois à cinq enrichisseurs
+### Modifier le nombre d’enrichisseurs
+
+Le `merger` attend une réponse de chaque service prévu. Si l’un des services
+s’arrête, les autres réponses restent en attente. Si un ancien `merger`
+reçoit le dépôt, il risque au contraire de le publier trop tôt.
+
+Pour ajouter ou retirer un service, comparer les listes de contributions
+attendues avant et après le changement. Vérifier les files, les liaisons,
+les reprises et la lecture des reçus déjà enregistrés. Terminer les dépôts
+en cours avec leur version d’origine avant de changer de configuration.
+Ne jamais lancer les deux versions sur les mêmes files ou la même base.
+
+#### Passage de trois à cinq enrichisseurs
+
+Cet exemple ajoute le contrôle administratif et le calcul postal.
+Pour une autre évolution, adapter les noms des services et des files aux
+deux versions concernées. Confirmer le nombre de réponses sur un dépôt
+fictif avant de rouvrir les entrées.
 
 1. Suspendre les dépôts BAL. Laisser le parseur, les trois enrichisseurs et le
    merger terminer avec le writer de la même génération. Geler les mises à jour
@@ -240,9 +257,9 @@ directement à la procédure suivante. Garder les dépôts suspendus.
 
 ### Retour arrière après réception d’une BAL
 
-Ne jamais faire tourner les deux générations du merger sur les mêmes files ou
-la même base. L'ancienne peut terminer dès trois réponses et nettoyer seulement
-trois corps GridFS. Suspendre les dépôts et vider à nouveau toute la chaîne,
+Vérifier la compatibilité des reçus avant tout retour arrière. Dans cet
+exemple, l’ancien `merger` peut terminer dès trois réponses et nettoyer
+seulement trois corps GridFS. Suspendre les dépôts et vider à nouveau toute la chaîne,
 y compris la reprise du writer, avec la version à cinq contributions. Dans
 `mongosh`, connecté à la base dédiée du merger, vérifier les deux compteurs.
 

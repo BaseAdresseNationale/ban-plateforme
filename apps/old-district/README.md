@@ -9,6 +9,23 @@ Gazetteer simultanées. Entre les lots, il rend la main à la boucle événement
 pour que les échanges RabbitMQ puissent avancer, y compris si le Gazetteer
 répond depuis son cache. L’ordre des lignes et `__balRowIndex` sont conservés.
 
+## Rôle dans la BAL
+
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Coordonnées"] --> B["old-district"] --> C["Réponse au merger"]
+  classDef etape fill:#70d7b3,stroke:#287962,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Quand le Gazetteer ne trouve pas d’ancienne commune, le service renvoie quand même la
+ligne. Le `merger` peut ainsi distinguer une recherche sans résultat d’une réponse
+manquante.
+
 Le worker acquitte l’entrée après la confirmation du routage de sa contribution.
 Si la recherche ou sa publication échoue, il conserve l’entrée dans
 `ban.old-district.dead-letter`, avec l’en-tête `old-district-failure` indiquant

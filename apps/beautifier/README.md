@@ -4,6 +4,20 @@ Le service `@ban/beautifier` harmonise les libellés et les suffixes des lignes
 BAL. Il consomme `bal.enriched.ban-district-admin` et transmet sa contribution sur
 `bal.enriched.beautifier`.
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Libellés reçus"] --> B["beautifier"] --> C["Libellés harmonisés"]
+  classDef etape fill:#70d7b3,stroke:#287962,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Par exemple, `RUE DES TILLEULS` donne `Rue des Tilleuls`. Les autres enrichisseurs
+travaillent en parallèle sur les lignes reçues du service administratif.
+
 ## Vérification manuelle du chargement
 
 Terminal du dépôt, à la racine, avec les versions de Node.js et pnpm indiquées

@@ -4,6 +4,20 @@ Ce service consomme les CSV reçus par les entrées BAL de l'API et publie leurs
 lignes normalisées dans `bal.parsed`, sous la forme `{ id, rows }`. La lecture CSV
 et l'adaptation des colonnes sont réalisées ici, avant les enrichissements.
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["CSV reçu"] --> B["bal-parser"] --> C["Lignes numérotées"]
+  classDef etape fill:#a5b2c7,stroke:#64748b,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+En BAL 1.5, `toponyme` alimente `voie_nom`. L’index permet de retrouver la même ligne
+après chaque calcul.
+
 ## Formats acceptés
 
 Les fichiers BAL 1.4 conservent leurs champs `voie_nom` et `voie_nom_<langue>` et

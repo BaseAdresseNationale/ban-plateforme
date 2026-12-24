@@ -38,28 +38,23 @@ HTTP. Le serveur HTTP peut rester éteint.
 Le **merger** est le service distinct qui réunit les réponses des enrichisseurs.
 Le **writer** reçoit ensuite le résultat réuni et prépare les données à enregistrer.
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
 ```mermaid
-flowchart TB
-  subgraph service["postal-code"]
-    http["Consultation HTTP"] --> recherche["Recherche postale"]
-    worker["Worker postal"] --> recherche
-  end
-  recherche --> pg[("PostgreSQL / PostGIS")]
-  mq["RabbitMQ"] -->|BAL à enrichir| worker
-  worker -->|Contribution postale| mq
-  mq -->|bal.enriched.*| merger["merger · Réunit les contributions"]
-  merger -->|BAL enrichie| mq
-  mq -->|Enregistrement| writer["ban-core-writer"]
-  classDef serviceNode fill:#135F82,stroke:#7CCEEF,color:#FFFFFF
-  classDef storage fill:#604898,stroke:#BCABFF,color:#FFFFFF
-  classDef broker fill:#146755,stroke:#70D7B3,color:#FFFFFF
-  classDef downstream fill:#45576D,stroke:#9DB4CF,color:#FFFFFF
-  class http,worker,recherche serviceNode
-  class pg storage
-  class mq broker
-  class merger,writer downstream
-  style service fill:transparent,stroke:#8899AD
+flowchart LR
+  A["Commune et position"] --> B["postal-code"] --> M["Résultat pour le merger"]
+  G[("Zones dans PostGIS")] --> B
+  G --> H["Consultation HTTP"]
+  classDef calcul fill:#70d7b3,stroke:#287962,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  classDef stockage fill:#64c886,stroke:#297a4a,color:#141d2e
+  class B calcul
+  class A,M,H donnee
+  class G stockage
 ```
+
+Pour une commune qui a deux codes postaux, la position de l’adresse peut
+permettre de choisir la bonne zone. Le code INSEE identifie la commune.
 
 Le worker reçoit `bal.enriched.ban-district-admin` et publie `bal.enriched.postal-code`. Le merger attend
 les cinq contributions avant de publier `bal.ready`.

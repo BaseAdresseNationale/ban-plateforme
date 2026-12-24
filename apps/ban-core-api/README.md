@@ -5,6 +5,19 @@ Les entrées BAL sont `/bal/file` et `/bal/text` : elles transmettent le CSV bru
 au service `bal-parser`. Les anciennes routes `/upload-bal` et `/send-bal` ne
 sont plus montées et répondent 404.
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Fichier ou texte"] --> B["ban-core-api"] --> C["CSV en file"]
+  classDef etape fill:#a5b2c7,stroke:#64748b,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Si l’API répond `202`, la lecture et les contrôles du fichier restent à faire.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

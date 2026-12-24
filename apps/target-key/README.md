@@ -1,10 +1,24 @@
 # target-key
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Lignes contrôlées"] --> B["target-key"] --> C["Clés pour le merger"]
+  classDef etape fill:#70d7b3,stroke:#287962,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Une clé permet de retrouver une voie ou une adresse. Si la clé fournie est valide et
+permanente, le service la conserve.
+
+## Clés et registre
+
 Enrichit `bal.enriched.ban-district-admin` avant écriture BAN et publie `bal.enriched.target-key`.
 Les clés de ciblage existantes restent inchangées. Le registre PostgreSQL `target_key`
 conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
-
-## Clés et registre
 
 - `cle_interop` reste la source brute. Une clé BAL prise en charge, conforme et non `x…`
   est redistribuée exactement dans `ban_enrich_retained_cle_interop`.
@@ -124,6 +138,12 @@ obligatoire avant allocation en production. Le service ne les initialise jamais 
 une BAL ; une commune absente/non initialisée bloque seulement son fallback.
 
 ## Reprises et limites
+
+Une BAL arrive en un seul message JSON. Avant de consulter le registre, le
+service vérifie que le message contient au plus **100 000 lignes** et pèse au
+plus **20 000 000 octets** en UTF-8. Les noms de colonnes répétés sur chaque
+ligne comptent aussi. Si une seule des limites est dépassée, le service
+demande la mise en quarantaine du dépôt.
 
 Confirmation persistante et routable avant ACK. Trois reprises via
 `ban.target-key.retry`, puis `ban.target-key.dead-letter`. La file de reprise

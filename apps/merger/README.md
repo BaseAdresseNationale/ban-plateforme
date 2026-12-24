@@ -1,5 +1,21 @@
 # Merger BAL
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Contributions"] --> B["merger"] -->|5 sur 5| C["BAL prête"]
+  B <-->|En attente| G[("MongoDB")]
+  style G fill:#64c886,stroke:#297a4a,color:#141d2e
+  classDef etape fill:#c1a8ec,stroke:#7554ae,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Si la réponse postale arrive en dernier, le service attend en conservant les quatre
+autres dans MongoDB. Un doublon ne remplace jamais la réponse manquante.
+
 Le merger associe les contributions de `beautifier`, `target-key`,
 `old-district`, `postal-code` et `ban-district-admin` au même identifiant de dépôt et aux mêmes index de lignes. Il
 publie `bal.ready` après réception des cinq contributions. En attendant, les
