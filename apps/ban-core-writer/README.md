@@ -7,9 +7,17 @@ conserve le contexte complet dans `administrativeContexts` (`_id = districtId`, 
 Il ne consulte pas directement `district_admin.context` ou une source administrative externe.
 Les mises à jour conditionnelles empêchent une révision ancienne de remplacer une révision
 supérieure. La commune issue de la BAL reprend le contexte seulement si la ligne contient
-`ban_enrich_administrative_context`. Dans le parcours à trois enrichisseurs, le parseur
-publie sur `bal.parsed` et l’enrichisseur administratif écoute la route de test `bal.enrich`.
-Une BAL standard peut donc produire une commune sans ce contexte.
+`ban_enrich_administrative_context`. Le merger attend cinq contributions après
+`bal.parsed`. Sans Ban-ID de commune, le service administratif renvoie la ligne
+sans contexte. Avec un identifiant, il transmet le code de la commune
+active en base. Il omet tout contexte absent ou périmé.
+
+Le writer vérifie sous verrou que la commune existe encore, reste active et
+porte le code utilisé pour les enrichissements. Il effectue aussi ce contrôle
+lors d’une reprise avant publication. Une divergence interrompt le traitement
+avant publication et nécessite un nouveau calcul sur le référentiel à jour.
+La BAL ne crée pas de commune et ne remplace jamais ses métadonnées INSEE.
+Les communes identifiées doivent donc être initialisées avant le premier dépôt.
 En repli Mongo sans cycle de vie, les documents publiés gardent le contexte administratif
 et sa provenance, sans `districtId`, y compris dans les références imbriquées. Le cache source
 reste distinct et conserve son identifiant pour les mises à jour.
@@ -169,6 +177,27 @@ interprétation du même dépôt après le commit PostgreSQL. Le message est tra
 en quarantaine sans modifier le reçu. Après vérification du reçu et des files,
 rejouer la livraison avec le writer compatible et le même numéro de tentative.
 Le nouveau writer reconnaît aussi les anciens doublons terminés sans les republier.
+
+### Changement du référentiel après écriture PostgreSQL
+
+Si le code change ou si la commune devient inactive entre le commit et la
+reprise MongoDB, le writer bloque la publication. Le reçu d'origine reste
+en quarantaine avec `postgres_done=true`, `completed=false`. Réutiliser son
+identifiant ne peut ni remplacer son contenu ni lever la quarantaine.
+
+1. Suspendre les rejeux du dépôt. Dans le journal, contrôler le rang, la
+   disposition et `with_ids` (sans identifiants, aucune écriture métier
+   PostgreSQL). Relever les manifestes déjà actifs pour chaque commune.
+2. Après validation métier du référentiel et des éventuels dépôts plus
+   récents, soumettre la BAL valide sous **un nouvel identifiant** depuis
+   l’entrée habituelle pour recalculer tous les enrichissements. Ne pas
+   réactiver une commune inactive. Ne pas réinjecter l'ancien `bal.ready`.
+3. Confirmer le rang supérieur et `completed=true` du nouveau reçu, puis
+   vérifier chaque version visible et l’ancien code séparément. Si une ancienne
+   publication subsiste, la faire traiter explicitement avant clôture.
+   Consigner le lien entre les deux reçus dans le suivi d'incident. L’original
+   reste une trace d’échec, sans modification manuelle du journal. Il n’existe
+   aucune annulation distribuée ni réconciliation automatique des deux reçus.
 
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
 Le writer n’interroge pas les tables postales pour son journal. Leur migration le

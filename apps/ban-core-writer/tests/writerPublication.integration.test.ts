@@ -69,6 +69,10 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
       id_ban_toponyme: id(2),
       id_ban_adresse: id(3),
     }
+    await pool.query(
+      `INSERT INTO ban.district (id,labels,"updateDate",meta) VALUES ($1,'{}',now(),$2)`,
+      [row.id_ban_commune, { insee: { cog: row.commune_insee } }],
+    )
     const message = (suffix: string, withIds = true): BalMessage => ({
       id: `${prefix}${n}-${suffix}`,
       rows: [
@@ -115,6 +119,36 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
         .rows,
     ).toEqual(before.rows)
     expect((await store.readActive(row.commune_insee))?.addresses[0].number).toBe('0')
+  })
+  it('blocks stale publication after a COG change and accepts a recalculated deposit', async () => {
+    const { db, store, row, message, run } = await setup()
+    const original = message('stale')
+    const fault = vi
+      .spyOn(db.collection(names.documents), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic preparation failure'))
+    await expect(run(original)).rejects.toThrow('preparation failure')
+    fault.mockRestore()
+    const currentCog = '96999'
+    await pool.query('UPDATE ban.district SET meta=$2 WHERE id=$1', [
+      row.id_ban_commune,
+      { insee: { cog: currentCog } },
+    ])
+    await expect(run(original)).rejects.toThrow('code INSEE modifié')
+    const replacement = message('recalculated')
+    replacement.rows[0].commune_insee = currentCog
+    await expect(run({ ...replacement, id: original.id })).rejects.toThrow('contenu différent')
+    await run(replacement)
+    expect(await store.manifest(row.commune_insee)).toBeNull()
+    expect((await store.readActive(currentCog))?.addresses).toHaveLength(1)
+    const receipts = await pool.query(
+      'SELECT postgres_done, completed FROM ban.writer_deposit WHERE id IN ($1,$2) ORDER BY rank',
+      [original.id, replacement.id],
+    )
+    expect(receipts.rows).toEqual([
+      { postgres_done: true, completed: false },
+      { postgres_done: true, completed: true },
+    ])
+    await expect(run(original)).rejects.toThrow('dépassé')
   })
   it('recognizes activation after a crash before final marking and does not republish', async () => {
     const { db, store, row, message, run } = await setup()

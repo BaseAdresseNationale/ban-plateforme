@@ -38,6 +38,11 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
   afterAll(async () => {
     await pool?.end()
   })
+  const register = (district: typeof complete) =>
+    database().query(
+      `INSERT INTO ban.district (id,labels,"updateDate",meta) VALUES ($1,'{}',now(),$2)`,
+      [district.id_ban_commune, { insee: { cog: district.commune_insee } }],
+    )
   const run = (id: string, rows = [row], publish = vi.fn().mockResolvedValue(undefined)) =>
     withDeposit(database(), { id, rows }, (progress) =>
       persistBal(database(), { id, rows }, publish, progress),
@@ -65,6 +70,7 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
   })
 
   it('resumes after commit without rewriting PostgreSQL, including after final marking', async () => {
+    await register(complete)
     const publish = vi
       .fn()
       .mockRejectedValueOnce(new Error('Synthetic Mongo crash'))
@@ -125,7 +131,7 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
       id_ban_toponyme: '00000000-0000-4000-8000-000000099012',
       id_ban_adresse: 'invalid',
     }
-    await expect(run('rollback', [invalid])).rejects.toThrow()
+    await expect(run('rollback', [invalid])).rejects.toThrow('Commune absente')
     expect(
       (
         await database().query('SELECT postgres_done FROM ban.writer_deposit WHERE id=$1', [
@@ -136,6 +142,24 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
     expect(
       (await database().query('SELECT id FROM ban.district WHERE id=$1', [invalid.id_ban_commune]))
         .rows,
+    ).toEqual([])
+    await register(invalid)
+    await expect(run('rollback-registered', [invalid])).rejects.toMatchObject({ code: '22P02' })
+    expect(
+      (
+        await database().query(
+          `SELECT postgres_done, config->>'balLifecycle' AS lifecycle
+       FROM ban.writer_deposit r JOIN ban.district d ON d.id = $1 WHERE r.id = 'rollback-registered'`,
+          [invalid.id_ban_commune],
+        )
+      ).rows,
+    ).toEqual([{ postgres_done: false, lifecycle: null }])
+    expect(
+      (
+        await database().query('SELECT id FROM ban.common_toponym WHERE id=$1', [
+          invalid.id_ban_toponyme,
+        ])
+      ).rows,
     ).toEqual([])
   })
   it('keeps the planned retry budget across connections and consumer restarts', async () => {
@@ -183,6 +207,7 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
       id_ban_toponyme: '00000000-0000-4000-8000-000000099082',
       id_ban_adresse: '00000000-0000-4000-8000-000000099083',
     }
+    await register(upper)
     const old = { id: 'case-old-A', rows: [upper] }
     const newer = {
       id: 'case-new-B',
@@ -197,6 +222,12 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
     await expect(
       run(old, vi.fn().mockRejectedValue(new Error('Synthetic publication outage'))),
     ).rejects.toThrow('publication outage')
+    // Seule l'actualisation du référentiel modifie le code communal.
+    await database().query(`UPDATE ban.district SET meta=$2 WHERE id=$1`, [
+      upper.id_ban_commune,
+      { insee: { cog: '96989' } },
+    ])
+    await expect(run(old)).rejects.toThrow('code INSEE modifié')
     await run(newer)
     const publish = vi.fn().mockResolvedValue(undefined)
     await expect(run(old, publish)).rejects.toThrow('plus récente')

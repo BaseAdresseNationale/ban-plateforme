@@ -112,6 +112,13 @@ describe('BAL persistence policy', () => {
     await expect(run([{ ...row, id_ban_adresse: '' }])).rejects.toThrow('History unavailable')
     expect(publish).not.toHaveBeenCalled()
   })
+  it('rejects a stale district before any write or publication', async () => {
+    query.mockResolvedValue({ rows: [], rowCount: 0 })
+    await expect(run()).rejects.toThrow('code INSEE modifié')
+    expect(query).toHaveBeenCalledWith('ROLLBACK')
+    expect(query.mock.calls.some(([sql]) => /^(UPDATE|INSERT)/.test(sql))).toBe(false)
+    expect(publish).not.toHaveBeenCalled()
+  })
   it('rolls back a partial PostgreSQL failure before publishing', async () => {
     query.mockImplementation(async (sql: string) => {
       if (sql.includes('INSERT INTO ban.common_toponym')) throw new Error('Toponym write failed')
@@ -157,8 +164,13 @@ describe('BAL persistence policy', () => {
 })
 
 describe('durable stage resumption', () => {
+  beforeEach(() => {
+    query.mockReset().mockImplementation(async (sql: string) => ({
+      rows: sql.startsWith('SELECT id FROM ban.district') ? [{ id: row.id_ban_commune }] : [],
+      rowCount: 1,
+    }))
+  })
   it('skips PostgreSQL writes after a committed stage and completes MongoDB', async () => {
-    query.mockReset().mockResolvedValue({ rows: [], rowCount: 1 })
     publish.mockReset().mockResolvedValue(undefined)
     const progress = {
       client: { query, release } as unknown as import('pg').PoolClient,
@@ -207,7 +219,6 @@ describe('durable stage resumption', () => {
     expect(query.mock.calls.some(([sql]) => sql === 'BEGIN')).toBe(false)
   })
   it('keeps the recorded fallback decision and rechecks history before resumed publication', async () => {
-    query.mockReset().mockResolvedValue({ rows: [], rowCount: 1 })
     publish.mockReset().mockResolvedValue(undefined)
     const progress = {
       client: { query, release } as unknown as import('pg').PoolClient,

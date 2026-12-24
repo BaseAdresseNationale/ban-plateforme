@@ -23,7 +23,7 @@ export class BalLifecycleRegressionError extends PermanentWriterError {
 
 async function assertActiveParents(
   client: PoolClient,
-  table: 'district' | 'common_toponym' | 'address',
+  table: 'common_toponym' | 'address',
   ids: string[],
 ) {
   const unique = [...new Set(ids)].sort()
@@ -39,18 +39,15 @@ async function writePostgres(client: PoolClient, objects: BanObjects) {
   const jsonArray = (value: unknown) => (value as unknown[]).map((item) => JSON.stringify(item))
   for (const district of Object.values(objects.districts)) {
     await client.query(
-      `INSERT INTO ban.district AS d (id, labels, "updateDate", meta, config)
-       VALUES ($1, $2::jsonb[], now(), $3, '{"balLifecycle":true}')
-       ON CONFLICT (id) DO UPDATE SET labels = EXCLUDED.labels, "updateDate" = now(),
-         meta = COALESCE(d.meta, '{}') || EXCLUDED.meta,
-         config = COALESCE(d.config, '{}') || EXCLUDED.config
-       WHERE d."isActive" AND (d.labels, d.meta, d.config) IS DISTINCT FROM
-         (EXCLUDED.labels, COALESCE(d.meta, '{}') || EXCLUDED.meta,
-          COALESCE(d.config, '{}') || EXCLUDED.config)`,
+      `UPDATE ban.district AS d SET labels = $2::jsonb[], "updateDate" = now(),
+         meta = d.meta || ($3::jsonb - 'insee'),
+         config = COALESCE(d.config, '{}') || '{"balLifecycle":true}'::jsonb
+       WHERE d.id = $1 AND d."isActive" AND (d.labels, d.meta, d.config) IS DISTINCT FROM
+         ($2::jsonb[], d.meta || ($3::jsonb - 'insee'),
+          COALESCE(d.config, '{}') || '{"balLifecycle":true}'::jsonb)`,
       [district.id, jsonArray(district.labels), district.meta],
     )
   }
-  await assertActiveParents(client, 'district', Object.keys(objects.districts))
   for (const toponym of Object.values(objects.commonToponyms)) {
     await client.query(
       `INSERT INTO ban.common_toponym AS t (id, "districtID", labels, geometry, "updateDate", meta)
@@ -142,13 +139,18 @@ export async function persistBal(
     throw error
   }
   const codes = [...new Set(message.rows.map((row) => row.commune_insee?.trim()))].sort()
-  const districtIds = [
-    ...new Set(
-      message.rows.flatMap((row) =>
-        row.id_ban_commune ? [canonicalBanUuid(row.id_ban_commune)] : [],
-      ),
-    ),
-  ].sort()
+  const districts = new Map<string, string>()
+  let inconsistent = false
+  for (const row of message.rows) {
+    if (!row.id_ban_commune) continue
+    const id = canonicalBanUuid(row.id_ban_commune)
+    const cog = row.commune_insee?.trim() ?? ''
+    if (districts.has(id) && districts.get(id) !== cog) {
+      inconsistent = true
+    }
+    districts.set(id, cog)
+  }
+  const districtIds = [...districts.keys()].sort()
   const lockKeys = [
     ...codes.map((code) => `cog:${code}`),
     ...districtIds.map((id) => `id:${id}`),
@@ -172,11 +174,9 @@ export async function persistBal(
     }
     await client.query('BEGIN')
     try {
-      if (!progress?.deposit.postgres_done || !withIds) {
-        if (withIds) await writePostgres(client, objects)
-        else {
-          const { rows } = await client.query(
-            `WITH districts AS (
+      if (!withIds) {
+        const { rows } = await client.query(
+          `WITH districts AS (
              SELECT id, meta, config FROM ban.district
              UNION ALL SELECT id, meta, config FROM ban.district_h
            )
@@ -187,11 +187,27 @@ export async function persistBal(
              OR EXISTS (SELECT 1 FROM ban.common_toponym_h t WHERE t."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address a WHERE a."districtID" = d.id)
              OR EXISTS (SELECT 1 FROM ban.address_h a WHERE a."districtID" = d.id)) LIMIT 1`,
-            [codes, districtIds, cogPadding],
-          )
-          if (rows.length) throw new BalLifecycleRegressionError()
+          [codes, districtIds, cogPadding],
+        )
+        if (rows.length) throw new BalLifecycleRegressionError()
+      }
+      if (inconsistent)
+        throw new InvalidBalError('Codes INSEE contradictoires pour la même commune')
+      // Le référentiel peut avoir changé depuis les enrichissements ou avant une reprise Mongo.
+      if (districtIds.length) {
+        const { rows } = await client.query(
+          `SELECT id FROM ban.district WHERE "isActive" AND
+           (id, btrim(meta->'insee'->>'cog', $3)) IN (SELECT * FROM unnest($1::uuid[], $2::text[]))
+           ORDER BY id FOR SHARE`,
+          [districtIds, districtIds.map((id) => districts.get(id)), cogPadding],
+        )
+        if (rows.length !== districtIds.length) {
+          throw new PermanentWriterError('Commune absente, inactive ou code INSEE modifié')
         }
-        if (progress && !progress.deposit.postgres_done) {
+      }
+      if (!progress?.deposit.postgres_done) {
+        if (withIds) await writePostgres(client, objects)
+        if (progress) {
           for (const key of lockKeys) {
             await client.query(
               'INSERT INTO ban.writer_partition (key, rank) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET rank=EXCLUDED.rank',
