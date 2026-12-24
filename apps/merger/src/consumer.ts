@@ -1,6 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises'
 
 import { type PublishBroker, publishConfirmed, retryPolicy } from '@ban/rabbitmq'
+import { fitsBalMessage } from '@ban/rabbitmq/pipeline'
 
 import {
   type Contribution,
@@ -11,6 +12,8 @@ import {
   parseContribution,
 } from './contribution.js'
 import { publications } from './rabbitmq.config.js'
+
+class OversizedFusion extends InvalidContribution {}
 
 type Received =
   { status: 'pending'; missing: Enricher[] } | { status: 'ready' } | { status: 'published' }
@@ -67,6 +70,7 @@ export function createMerger(
         if (result.status === 'ready') {
           await store.finalize(contribution.id, async (contributions, renew) => {
             const message = fuseContributions(contributions)
+            if (!fitsBalMessage(message)) throw new OversizedFusion()
             await renew()
             await publishConfirmed(broker, publications.ready, message)
             console.log('[merger] Fusion complète confirmée')
@@ -76,8 +80,18 @@ export function createMerger(
         }
       } catch (error) {
         if (!(error instanceof InvalidContribution)) throw error
-        await publishConfirmed(broker, publications.quarantine, content)
-        console.warn('[merger] Contribution invalide ou incompatible isolée')
+        const oversized = error instanceof OversizedFusion
+        await publishConfirmed(
+          broker,
+          publications.quarantine,
+          content,
+          oversized ? { 'merger-failure': 'ready-too-large' } : {},
+        )
+        console.warn(
+          oversized
+            ? '[merger] bal.ready trop volumineux'
+            : '[merger] Contribution invalide ou incompatible isolée',
+        )
       }
     } catch (error) {
       console.error('[merger] Échec du traitement ou du transfert', { code: diagnosticCode(error) })

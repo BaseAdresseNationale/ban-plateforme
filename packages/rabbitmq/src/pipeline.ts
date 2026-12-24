@@ -19,3 +19,16 @@ export { rabbitQueues } from './queues.js'
 export { routingKeys } from './routing-keys.js'
 export { shutdownFailedBroker } from './shutdown.js'
 export type { RabbitMqBrokerConfig } from './types.js'
+
+// Plafond du corps AMQP du parcours BAL, indépendant de la taille des trames.
+export const maxBalMessageBytes = 128 * 1024 * 1024
+
+export function fitsBalMessage(value: object, maxBytes = maxBalMessageBytes) {
+  try {
+    return Buffer.byteLength(JSON.stringify(value)) <= maxBytes
+  } catch (error) {
+    // L'échappement d'un corps invalide peut dépasser la taille d'une chaîne V8.
+    if (error instanceof RangeError) return false
+    throw error
+  }
+}
