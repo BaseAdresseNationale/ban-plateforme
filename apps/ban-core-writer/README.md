@@ -1,5 +1,22 @@
 # Écriture des BAL
 
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["BAL prête"] --> B["ban-core-writer"]
+  B -->|Avec identifiants| C[("PostgreSQL")] -->|Puis| D[("MongoDB")]
+  B -->|Repli autorisé| D
+  classDef etape fill:#70acec,stroke:#356ba6,color:#141d2e
+  classDef stockage fill:#64c886,stroke:#297a4a,color:#141d2e
+  class B etape
+  class C,D stockage
+  style A fill:#edf0f5,stroke:#798aa1,color:#141d2e
+```
+
+Le writer vérifie les communes avant d’enregistrer le dépôt. Par exemple, `0` reste
+un numéro et `99999` désigne une voie ou un lieu-dit sans créer d’adresse.
+
 ## Contexte administratif
 
 Le writer consomme `district.administrative-context.updated` sur une file durable distincte et

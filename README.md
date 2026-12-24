@@ -683,69 +683,86 @@ les limites de résolution et la conservation des codes ; la
 
 ### Services et échanges RabbitMQ
 
-Les services du pipeline échangent leurs messages via l’exchange **`ban.pipeline`**.
-Chaque consommateur possède sa queue ; le schéma montre les échanges et les
-dépendances de données. Le tableau suivant donne l’ordre du traitement.
+Une **Base Adresse Locale (BAL)** est un fichier CSV qui décrit les voies et les
+adresses d’une ou plusieurs communes. L’API accepte le fichier, puis les services
+se transmettent le travail par **RabbitMQ**, la messagerie de la plateforme.
+Une réponse HTTP `202` signifie que le dépôt est en file d’attente.
 
 ```mermaid
-flowchart LR
-    CLIENT["Client : fichier BAL"] -->|"POST /bal/file ou /bal/text"| API["ban-core-api"]
-
-    subgraph BROKER["RabbitMQ"]
-        PIPELINE["Exchange ban.pipeline"]
-    end
-
-    API -->|"bal.uploaded"| PIPELINE
-    PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
-    PARSER -->|"bal.parsed"| PIPELINE
-
-    PIPELINE -->|"bal.parsed"| ADMIN["ban-district-admin"]
-    PG -. "Code INSEE officiel et contexte" .-> ADMIN
-    ADMIN -->|"bal.enriched.ban-district-admin"| PIPELINE
-    PIPELINE -->|"BAL contrôlée · 4 files"| ENRICH["beautifier<br/>target-key<br/>old-district<br/>postal-code"]
-    ENRICH -->|"bal.enriched.*"| PIPELINE
-    SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
-    ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
-
-    PIPELINE -->|"bal.enriched.* · ban.merger"| MERGER["merger"]
-    MERGER -->|"bal.ready"| PIPELINE
-    PIPELINE -->|"bal.ready · ban.writer"| WRITER["ban-core-writer"]
-    WRITER -->|"Si les identifiants requis sont présents"| PG[("PostgreSQL : BAN et historique")]
-    WRITER -->|"Puis écriture documentaire"| MONGO[("MongoDB : objets BAN")]
+flowchart TD
+  API["ban-core-api<br/>Recevoir le CSV"] --> P["bal-parser<br/>Lire les lignes"]
+  P --> A["ban-district-admin<br/>Vérifier la commune"]
+  A -->|Ban-ID inconnu ou commune inactive| Q["Quarantaine"]
+  A --> B["beautifier<br/>Libellés"]
+  A --> T["target-key<br/>Clés"]
+  A --> O["old-district<br/>Ancienne commune"]
+  A --> C["postal-code<br/>Codes postaux"]
+  A -->|Réponse administrative| M["merger<br/>Réunir les 5 réponses"]
+  B --> M
+  T --> M
+  O --> M
+  C --> M
+  M --> W["ban-core-writer<br/>Contrôler et enregistrer"]
+  W -->|Identifiants complets| PG[("PostgreSQL<br/>Données et historique")]
+  PG -->|Puis| MG[("MongoDB<br/>Publication par commune")]
+  W -->|Repli autorisé| MG
+  classDef entree fill:#a5b2c7,stroke:#64748b,color:#141d2e
+  classDef controle fill:#70acec,stroke:#356ba6,color:#141d2e
+  classDef calcul fill:#70d7b3,stroke:#287962,color:#141d2e
+  classDef fusion fill:#c1a8ec,stroke:#7554ae,color:#141d2e
+  classDef stockage fill:#64c886,stroke:#297a4a,color:#141d2e
+  classDef alerte fill:#f59b98,stroke:#ae454c,color:#141d2e
+  class API,P entree
+  class A,W controle
+  class B,T,O,C calcul
+  class M fusion
+  class PG,MG stockage
+  class Q alerte
 ```
-
-Une flèche pleine représente un transfert HTTP, un message ou une écriture,
-selon son libellé. La flèche pointillée représente une dépendance de lecture.
-Le service administratif intervient en premier. Sa réponse compte pour la
-fusion et déclenche en parallèle les quatre autres services. Chaque service
-dispose de sa propre file. Le code INSEE d’une commune identifiée vient de
-PostgreSQL. La valeur fournie dans la BAL reste indicative.
 
 ### Du dépôt du fichier aux bases de données
 
-| Étape | Service | Transformation et résultat |
-| --- | --- | --- |
-| 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
-| 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
-| 3. Commune | `ban-district-admin` | Contrôle les Ban-ID de commune, applique le code officiel et ajoute le contexte disponible. Sans Ban-ID de commune, le code du CSV sert au repli. |
-| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district`, `postal-code` | Calculent les libellés, les clés, les anciennes communes et les codes postaux à partir des lignes contrôlées. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les cinq contributions concordent. |
-| 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
-| 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
+**Exemple fictif.** Le CSV indique `96002`. Le Ban-ID, l’identifiant stable de
+la commune, désigne une commune active dont le code INSEE en base est `96001`.
+Les quatre services en parallèle reçoivent `96001`. Le fichier reste intact.
+Si le Ban-ID est inconnu, le dépôt est mis de côté pour examen (quarantaine).
+Si le Ban-ID de commune est absent, les calculs utilisent le code du CSV.
 
-Seules `/bal/file` et `/bal/text` reçoivent les BAL. L’API transmet le CSV brut ;
-son analyse reste dans `bal-parser`. Les anciennes routes de démonstration
+| Étape | Service | Que se passe-t-il ? |
+| --- | --- | --- |
+| Réception | [ban-core-api](apps/ban-core-api/README.md) | Accepte un fichier sur `/bal/file` ou du texte sur `/bal/text`. Attribue un identifiant au dépôt et envoie `bal.uploaded`. |
+| Lecture | [bal-parser](apps/bal-parser/README.md) | Numérote les lignes, publie `bal.parsed` et attend la confirmation de RabbitMQ avant de valider la réception du CSV. |
+| Commune | [ban-district-admin](apps/ban-district-admin/README.md) | Vérifie la commune dans PostgreSQL. Sa réponse compte pour la fusion et déclenche les quatre calculs. |
+| Calculs en parallèle | [beautifier](apps/beautifier/README.md), [target-key](apps/target-key/README.md), [old-district](apps/old-district/README.md), [postal-code](apps/postal-code/README.md) | Chaque service ajoute son résultat et publie `bal.enriched.<service>`. Les clés utilisent un registre PostgreSQL, les anciennes communes un fichier SQLite et les codes postaux des zones géographiques. |
+| Fusion | [merger](apps/merger/README.md) | Rassemble les réponses par dépôt et par ligne. Quatre réponses sur cinq ne suffisent pas pour envoyer `bal.ready`. |
+| Écriture | [ban-core-writer](apps/ban-core-writer/README.md) | Construit les communes, les voies ou lieux-dits et les adresses. Avec les identifiants requis, il écrit dans PostgreSQL puis publie dans MongoDB. |
+
+**Si un identifiant requis manque sur une ligne**, le choix du repli concerne
+tout le fichier. Le writer vérifie si une commune du dépôt a déjà intégré une BAL avec suivi
+de l’historique. Si aucune ne l’a fait, il publie dans MongoDB seul, sans Ban-ID.
+Sinon, il refuse le dépôt avant écriture.
+
+Les flèches indiquent l’ordre des traitements. RabbitMQ distribue les messages
+via `ban.pipeline`, avec une file par consommateur. Voir les [liaisons entre
+services](RABBITMQ.md#flux-actuel) et la [modification du nombre
+d’enrichisseurs](RABBITMQ.md#modifier-le-nombre-denrichisseurs).
+
+L’API transmet le CSV brut à `bal-parser`. Les anciennes routes de démonstration
 `/upload-bal` et `/send-bal` ne sont plus montées et répondent 404.
 
 ### Limites actuelles à connaître
 
+- La taille du CSV ne suffit pas pour prévoir celle du message. Les
+  [limites de target-key](apps/target-key/README.md#reprises-et-limites)
+  portent sur les lignes et les octets du message après contrôle communal.
 - Le merger garde les contributions reçues dans MongoDB. Un dépôt reste en
   attente si un enrichisseur est arrêté ou retardé. Le
   [README du merger](apps/merger/README.md) décrit sa configuration MongoDB
   et la reprise de la fusion après redémarrage.
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
-  Une erreur peut survenir entre les deux écritures ; le schéma ne garantit
-  pas leur synchronisation atomique.
+  En cas de panne, le writer reprend la publication sans réécrire les données
+  PostgreSQL. Un [changement de code INSEE pendant la reprise](apps/ban-core-writer/README.md#changement-du-référentiel-après-écriture-postgresql)
+  demande une intervention.
 - Le pipeline BAL ne fournit pas un suivi de complétude par commune
   avec une relance globale garantie. Les reprises et quarantaines doivent être
   décrites service par service ; elles ne sont pas uniformes dans tout le pipeline.

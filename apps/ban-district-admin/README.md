@@ -1,11 +1,34 @@
 # ban-district-admin
 
-Enrichissement administratif d’un district existant : commande de référence et worker RabbitMQ.
-Les données restent dans `district_admin.context`, liées par UUID au district. Le worker diffuse
-le contexte déjà enregistré aux BAL et au cache Mongo du writer ; aucun champ BAN PostgreSQL,
-historique ou export FULL/DIFF n’est modifié. Le traitement annuel du COG reste hors périmètre.
+Ce service vérifie la commune avant les quatre autres calculs. Il lit le code
+INSEE officiel dans PostgreSQL et joint les informations disponibles, comme
+la population ou le département.
+
+[Parcours complet de la BAL](../../README.md#parcours-dun-fichier-bal)
+
+```mermaid
+flowchart LR
+  A["Lignes du CSV"] --> B["ban-district-admin"]
+  B -->|Commune vérifiée| C["4 services et merger"]
+  B -->|Ban-ID inconnu| Q["Quarantaine"]
+  style Q fill:#f59b98,stroke:#ae454c,color:#141d2e
+  classDef etape fill:#70acec,stroke:#356ba6,color:#141d2e
+  classDef donnee fill:#edf0f5,stroke:#798aa1,color:#141d2e
+  class B etape
+  class A,C donnee
+```
+
+Pour un même Ban-ID, le code officiel `96001` remplace `96002` dans le message. Une
+population manquante n’empêche pas l’envoi. Une commune inactive bloque le dépôt.
 
 ## Utiliser
+
+Une commande prépare les données de référence dans `district_admin.context`.
+Le processus qui écoute RabbitMQ les transmet aux BAL et au cache MongoDB
+du writer. Il ne modifie ni les communes dans PostgreSQL, ni leur historique,
+ni les exports FULL/DIFF. La mise à jour annuelle du Code officiel géographique
+(COG) reste distincte.
+
 
 Node.js et pnpm aux versions du manifeste, et `PG_URL` fourni explicitement.
 Les packages Prisma doivent être générés/construits selon la procédure du projet.
