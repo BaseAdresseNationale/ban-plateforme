@@ -11,7 +11,9 @@
     "dev": "tsx watch src/index.ts || true",
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
     "test": "vitest run src",
-    "typecheck": "tsc --noEmit --project tsconfig.json"
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test:lookup:mongo": "RUN_LOOKUP_MONGO_TESTS=1 vitest run src/lookup/mongo-store.test.ts",
+    "test:lookup:worker": "RUN_LOOKUP_WORKER_TESTS=1 vitest run src/lookup/worker.test.ts"
   },
   "dependencies": {
     "@ban/api": "workspace:*",
@@ -21,7 +23,10 @@
     "@ban/tools": "workspace:*",
     "mongodb": "catalog:",
     "pg": "catalog:",
-    "rascal": "catalog:"
+    "rascal": "catalog:",
+    "@etalab/project-legal": "0.6.0",
+    "@mapbox/tilebelt": "1.0.2",
+    "proj4": "2.8.1"
   },
   "devDependencies": {
     "@types/pg": "catalog:"
