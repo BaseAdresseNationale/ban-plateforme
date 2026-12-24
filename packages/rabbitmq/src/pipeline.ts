@@ -17,4 +17,5 @@ export {
 } from './publish-confirmed.js'
 export { rabbitQueues } from './queues.js'
 export { routingKeys } from './routing-keys.js'
+export { shutdownFailedBroker } from './shutdown.js'
 export type { RabbitMqBrokerConfig } from './types.js'

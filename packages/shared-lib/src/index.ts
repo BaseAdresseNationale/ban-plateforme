@@ -7,3 +7,12 @@ export {
   isToponymWithoutAddress,
 } from './bal-identities.js'
 export { canonicalBanUuid } from './ban-uuid.js'
+export {
+  type JsonObject,
+  type JsonValue,
+  type LookupAlias,
+  type LookupDocument,
+  type LookupKind,
+  type LookupManifest,
+  lookupCollections,
+} from './lookup-contract.js'

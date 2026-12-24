@@ -24,8 +24,9 @@ reste distinct et conserve son identifiant pour les mises à jour.
 Les exports FULL/DIFF v0.4 conservent leurs représentations.
 
 Le writer confirme le stockage Mongo avant d’appeler `onContextUpdated`, puis acquitte le
-message. Par défaut ce callback ne fait rien. Un doublon déclenche à nouveau le callback,
-mais seule une publication Lookup raccordée peut alors reconstruire une version de commune.
+message. Avec `LOOKUP_ENABLED=1`, le consommateur Lookup utilise ce callback pour
+reconstruire la publication à partir de la BAL active, y compris au rejeu d’un doublon.
+Sans ce raccordement, le callback par défaut ne modifie aucune publication.
 Après trois reprises différées, les erreurs techniques conduisent en quarantaine.
 Si le transfert échoue, le message original reste réessayable.
 En cas de perte du cache Mongo, suivre la [procédure de rediffusion](../ban-district-admin/README.md#diagnostiquer-une-livraison-en-attente).

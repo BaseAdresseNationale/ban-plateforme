@@ -121,6 +121,7 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
 | `bal.ready` | Les cinq contributions concordent et la BAL fusionnée est prête à être écrite |
+| `bal.lookup.accepted` | Le writer a accepté la BAL et publié les objets BAN avant la projection Lookup V1 |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |

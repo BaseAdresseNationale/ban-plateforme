@@ -5,6 +5,7 @@
     "src/**/*.spec.ts",
     "src/**/*.fixture.ts",
     "src/**/__tests__/**",
-    "src/test/**"
+    "src/test/**",
+    "src/**/test-support/**"
   ]
 }
