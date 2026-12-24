@@ -45,18 +45,21 @@ const toponymWithoutAddress = 99_999
 const maxRoadLabelLength = 512
 const maxInteropKeyLength = 512
 const maxTargetKeyLength = 1_024
+const maxBodyBytes = 128 * 1024 * 1024
+const maxCalculationBytes = 20_000_000
 
 /** NFC, whitespace and case only: accents and punctuation remain significant. */
 export const normalizeRoadLabel = (label: string): string =>
   label.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
 
-const hashInput = (value: unknown): string => {
+const hashInput = (value: unknown) => {
   const hash = createHash('sha256')
   const ancestors = new Set<object>()
+  let rowsBytes = 0
   let bytes = 0
   const emit = (part: string) => {
     bytes += Buffer.byteLength(part)
-    if (bytes > 20_000_000) throw new InvalidTargetKeyInput()
+    if (bytes > maxBodyBytes) throw new InvalidTargetKeyInput('body')
     hash.update(part)
   }
   const visit = (v: unknown, depth = 0) => {
@@ -86,7 +89,9 @@ const hashInput = (value: unknown): string => {
             if (i) emit(',')
             visit(key, depth + 1)
             emit(':')
+            const start = bytes
             visit(v[key], depth + 1)
+            if (depth === 0 && key === 'rows') rowsBytes = bytes - start
           })
         emit('}')
       }
@@ -94,7 +99,8 @@ const hashInput = (value: unknown): string => {
     } else throw new InvalidTargetKeyInput()
   }
   visit(value)
-  return hash.digest('hex')
+  // L'empreinte porte sur le dépôt complet, même les colonnes hors calcul.
+  return { inputHash: hash.digest('hex'), envelopeBytes: bytes - rowsBytes }
 }
 
 /** Syntactic BAL validation; no national COG/reference lookup. */
@@ -134,28 +140,32 @@ export const eligibleProvidedKey = (value: unknown, number?: number): value is s
   )
 }
 
-export const prepareMessage = (content: unknown): PreparedMessage => {
-  let input = content
-  if (typeof input === 'string') {
-    if (Buffer.byteLength(input) > 20_000_000) throw new InvalidTargetKeyInput()
-    try {
-      input = JSON.parse(input)
-    } catch {
-      throw new InvalidTargetKeyInput()
-    }
+export const decodeInput = (content: string | Buffer): unknown => {
+  if (Buffer.byteLength(content) > maxBodyBytes) throw new InvalidTargetKeyInput('body')
+  try {
+    return JSON.parse(content.toString())
+  } catch {
+    throw new InvalidTargetKeyInput()
   }
+}
+
+export const prepareMessage = (content: unknown): PreparedMessage => {
+  const input =
+    typeof content === 'string' || Buffer.isBuffer(content) ? decodeInput(content) : content
   if (
     !record(input) ||
     typeof input.id !== 'string' ||
     /\s/u.test(input.id) ||
     !/^[\w.-]{1,128}$/.test(input.id) ||
     !Array.isArray(input.rows) ||
-    input.rows.length === 0 ||
-    input.rows.length > 100_000
+    input.rows.length === 0
   ) {
     throw new InvalidTargetKeyInput()
   }
-  const inputHash = hashInput(input)
+  if (input.rows.length > 100_000) throw new InvalidTargetKeyInput('rows')
+  const { inputHash, envelopeBytes } = hashInput(input)
+  // Taille de l'enveloppe, des crochets et des virgules entre lignes.
+  let calculationBytes = envelopeBytes + 2 + input.rows.length - 1
   const roads = new Map<string, Road>()
   const rowKeys: string[] = []
   const numbers: (number | undefined)[] = []
@@ -212,6 +222,22 @@ export const prepareMessage = (content: unknown): PreparedMessage => {
         throw new InvalidTargetKeyInput()
       }
     }
+    // Compter les valeurs utiles dans un ordre fixe, sans recopier la BAL.
+    calculationBytes += Buffer.byteLength(
+      JSON.stringify([
+        row.__balRowIndex,
+        row.commune_insee,
+        row.voie_nom,
+        row.numero,
+        row.id_ban_commune,
+        row.id_ban_toponyme,
+        number === toponymWithoutAddress ? undefined : row.id_ban_adresse,
+        row.suffixe,
+        row.cle_interop,
+        hasNumber ? undefined : row.lieudit_complement_nom,
+      ]),
+    )
+    if (calculationBytes > maxCalculationBytes) throw new InvalidTargetKeyInput('calculation')
     const scope = row.commune_insee.toUpperCase()
     const label = normalizeRoadLabel(row.voie_nom)
     const toponymID =
