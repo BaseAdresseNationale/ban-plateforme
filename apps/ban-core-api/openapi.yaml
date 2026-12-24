@@ -4,6 +4,8 @@ info:
   version: 0.1.0
   description: API interne BAN Platform.
 paths:
+  /api/lookup/v1/{id}:
+    $ref: "./docs/lookup/openapi.yaml#/paths/~1api~1lookup~1v1~1{id}"
   /ping:
     $ref: "./src/routes/health/openapi.yaml#/paths/~1ping"
   /health:
@@ -38,3 +40,9 @@ components:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/schemas/AsyncExportStatusResponse"
     ErrorResponse:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/schemas/ErrorResponse"
+    Commune:
+      $ref: "./docs/lookup/openapi.yaml#/components/schemas/Commune"
+    Toponym:
+      $ref: "./docs/lookup/openapi.yaml#/components/schemas/Toponym"
+    Address:
+      $ref: "./docs/lookup/openapi.yaml#/components/schemas/Address"
