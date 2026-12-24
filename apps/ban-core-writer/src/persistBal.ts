@@ -173,6 +173,7 @@ export async function persistBal(
       if (newer.rows.length)
         throw new PermanentWriterError('Dépôt dépassé par une intégration plus récente')
     }
+    const resuming = withIds && districtIds.length > 0 && progress?.deposit.postgres_done
     await client.query('BEGIN')
     try {
       if (!withIds) {
@@ -194,8 +195,37 @@ export async function persistBal(
       }
       if (inconsistent)
         throw new InvalidBalError('Codes INSEE contradictoires pour la même commune')
-      // Le référentiel peut avoir changé depuis les enrichissements ou avant une reprise Mongo.
-      if (districtIds.length) {
+      // Le premier contrôle sous verrou valide le code du message. Le reçu et son
+      // empreinte lient ensuite la reprise Mongo aux données réellement écrites.
+      if (resuming) {
+        const lockedPartitions = await client.query(
+          'SELECT key FROM ban.writer_partition WHERE key = ANY($1::text[]) AND rank = $2::bigint',
+          [lockKeys, progress.deposit.rank],
+        )
+        if (lockedPartitions.rows.length !== lockKeys.length)
+          throw new PermanentWriterError('Rang de publication non confirmé')
+        // FOR SHARE seul ne couvre pas une nouvelle attribution (ligne absente).
+        // En reprise uniquement, protéger le contrôle jusqu'à la bascule Mongo.
+        await client.query('LOCK TABLE ban.district IN SHARE MODE')
+        const { rows } = await client.query(
+          `SELECT id FROM ban.district WHERE id = ANY($1::uuid[]) AND "isActive"
+             AND NULLIF(btrim(meta->'insee'->>'cog', $2), '') IS NOT NULL
+           ORDER BY id FOR SHARE`,
+          [districtIds, cogPadding],
+        )
+        if (rows.length !== districtIds.length)
+          throw new PermanentWriterError('Commune absente, inactive ou sans code INSEE')
+        // Ne pas republier sous un code depuis réattribué à une autre commune.
+        const reassigned = await client.query(
+          `SELECT 1 FROM ban.district d
+           JOIN unnest($1::uuid[], $2::text[]) AS frozen(id, cog)
+             ON btrim(d.meta->'insee'->>'cog', $3) = frozen.cog
+           WHERE d."isActive" AND d.id <> frozen.id LIMIT 1`,
+          [districtIds, districtIds.map((id) => districts.get(id)), cogPadding],
+        )
+        if (reassigned.rows.length)
+          throw new PermanentWriterError('Code INSEE réattribué à une autre commune')
+      } else if (districtIds.length) {
         const { rows } = await client.query(
           `SELECT id FROM ban.district WHERE "isActive" AND
            (id, btrim(meta->'insee'->>'cog', $3)) IN (SELECT * FROM unnest($1::uuid[], $2::text[]))
@@ -221,6 +251,7 @@ export async function persistBal(
           )
         }
       }
+      if (resuming) await publish(objects, withIds)
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')
@@ -231,7 +262,7 @@ export async function persistBal(
       progress.deposit.with_ids = withIds
     }
     // Un échec Mongo ne supprime pas la preuve durable d'intégration PostgreSQL.
-    await publish(objects, withIds)
+    if (!resuming) await publish(objects, withIds)
     if (progress && withIds && lookupEnabled) {
       // La clôture et la demande de projection sont indivisibles. Aucune préparation
       // Lookup ni connexion au broker n’intervient dans le budget du dépôt.

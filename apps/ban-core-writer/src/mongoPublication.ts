@@ -13,6 +13,7 @@ export const publicationCollections = {
 export interface PublicationVersion {
   _id: string
   partition: string
+  owner?: string
   depositId: string
   fingerprint: string
   rank: string
@@ -23,6 +24,8 @@ export interface PublicationVersion {
 }
 export interface PublicationManifest {
   _id: string
+  owner?: string
+  retiredBy?: string
   version: string
   rank: string
   count: number
@@ -42,6 +45,11 @@ export type PublicationReceipt = Pick<
 
 const duplicate = (error: unknown) =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
+// Le rang du retrait ne concerne que la commune partie sous un autre code.
+function blockingRank(current: PublicationManifest, owner?: string) {
+  return BigInt(current.owner === owner ? (current.retiredBy ?? current.rank) : current.rank)
+}
+
 const maxBsonBytes = 16 * 1024 * 1024
 function assertSize(document: Document) {
   if (BSON.calculateObjectSize(document) > maxBsonBytes) {
@@ -68,7 +76,37 @@ export function createMongoPublication(db: Db) {
   const manifests = db.collection<PublicationManifest>(publicationCollections.manifests, options)
   const versions = db.collection<PublicationVersion>(publicationCollections.versions, options)
   const documents = db.collection<PublicationDocument>(publicationCollections.documents, options)
-  const manifest = (partition: string) => manifests.findOne({ _id: partition.trim() })
+  const rawManifest = (partition: string) => manifests.findOne({ _id: partition.trim() })
+  const peers = (owner: string) =>
+    manifests.find({ owner, retiredBy: { $exists: false } }).toArray()
+
+  async function manifest(partition: string) {
+    const current = await rawManifest(partition)
+    if (!current || current.retiredBy) return null
+    // Même si le processus s'arrête juste après la bascule, un seul code est visible.
+    if (
+      current.owner &&
+      (await peers(current.owner)).some((other) => BigInt(other.rank) > BigInt(current.rank))
+    )
+      return null
+    return current
+  }
+
+  async function retirePrevious(next: PublicationManifest) {
+    if (!next.owner) return
+    for (const previous of await peers(next.owner)) {
+      if (BigInt(previous.rank) >= BigInt(next.rank)) continue
+      await manifests.updateOne(
+        {
+          _id: previous._id,
+          version: previous.version,
+          owner: next.owner,
+          retiredBy: { $exists: false },
+        },
+        { $set: { retiredBy: next.rank } },
+      )
+    }
+  }
   const storedDocuments = (version: string) => documents.find({ version }).toArray()
 
   async function prepare(
@@ -84,7 +122,14 @@ export function createMongoPublication(db: Db) {
     }
     if (!/^[1-9]\d*$/.test(receipt.rank)) throw new PermanentWriterError('Rang de dépôt invalide')
     const id = fingerprint({ partition, id: receipt.id, fingerprint: receipt.fingerprint })
+    // Une BAL en repli n'a pas d'identité communale stable.
+    const districts = withIds
+      ? Object.entries(objects.districts).filter(
+          ([, district]) => (district.meta.insee as { cog: string }).cog.trim() === partition,
+        )
+      : []
     const proposed: PublicationVersion = {
+      ...(districts.length === 1 && { owner: fingerprint(districts[0][0]) }),
       _id: id,
       partition,
       depositId: receipt.id,
@@ -173,14 +218,21 @@ export function createMongoPublication(db: Db) {
     const complete = await versions.findOne({ _id: version._id, state: 'prepared' })
     if (!complete || complete.count === undefined || !complete.digest)
       throw new Error('Version MongoDB incomplète')
+    const { owner } = complete
     for (let attempt = 0; attempt < 8; attempt++) {
-      const current = await manifest(complete.partition)
-      if (current?.version === complete._id) return 'duplicate'
-      if (current && BigInt(current.rank) >= BigInt(complete.rank)) {
+      const current = await rawManifest(complete.partition)
+      if (owner && (await peers(owner)).some((other) => BigInt(other.rank) > BigInt(complete.rank)))
+        throw new PermanentWriterError('Publication dépassée par un dépôt plus récent')
+      if (current?.version === complete._id && !current.retiredBy) {
+        await retirePrevious(current)
+        return 'duplicate'
+      }
+      if (current && blockingRank(current, owner) >= BigInt(complete.rank)) {
         throw new PermanentWriterError('Publication dépassée par un dépôt plus récent')
       }
       const next: PublicationManifest = {
         _id: complete.partition,
+        ...(owner && { owner }),
         version: complete._id,
         rank: complete.rank,
         count: complete.count,
@@ -189,17 +241,26 @@ export function createMongoPublication(db: Db) {
       if (!current) {
         try {
           await manifests.insertOne(next)
-          return 'activated'
         } catch (error) {
           if (!duplicate(error)) throw error
+          continue
         }
       } else {
+        // Avant de perdre le lien avec le titulaire sortant, terminer ses retraits
+        // interrompus. Sinon son ancien code pourrait redevenir visible.
+        if (current.owner && current.owner !== owner) await retirePrevious(current)
         const changed = await manifests.replaceOne(
-          { _id: current._id, version: current.version },
+          {
+            _id: current._id,
+            version: current.version,
+            retiredBy: current.retiredBy ?? { $exists: false },
+          },
           next,
         )
-        if (changed.matchedCount === 1) return 'activated'
+        if (changed.matchedCount !== 1) continue
       }
+      await retirePrevious(next)
+      return 'activated'
     }
     throw new Error('Publication MongoDB concurrente')
   }
@@ -228,14 +289,17 @@ export function createMongoPublication(db: Db) {
 
   async function cleanup(codeInsee: string) {
     const partition = codeInsee.trim()
-    const active = await manifest(partition)
+    const active = await rawManifest(partition)
     if (!active) return 0
     const candidates = await versions
       .find({ partition, state: { $in: ['prepared', 'deleting', 'deleted'] } })
       .toArray()
     let removed = 0
     for (const candidate of candidates) {
-      if (candidate._id === active.version || BigInt(candidate.rank) >= BigInt(active.rank))
+      if (
+        (!active.retiredBy && candidate._id === active.version) ||
+        BigInt(candidate.rank) >= blockingRank(active, candidate.owner)
+      )
         continue
       if (candidate.state !== 'deleted') {
         const claimed = await versions.updateOne(
@@ -255,10 +319,12 @@ export function createMongoPublication(db: Db) {
 
   return {
     async initialize() {
+      await manifests.createIndex({ owner: 1 }, { sparse: true })
       await documents.createIndex({ version: 1 })
       await versions.createIndex({ partition: 1, state: 1 })
     },
     manifest,
+    hasManifest: async (code: string) => Boolean(await rawManifest(code)),
     prepare,
     activate,
     readActive,
@@ -273,7 +339,10 @@ export function createMongoPublication(db: Db) {
         const active = await manifest(partition)
         const id = fingerprint({ partition, id: receipt.id, fingerprint: receipt.fingerprint })
         // Reconnaissance d'une bascule déjà réussie, avant tout nouveau document.
-        if (active?.version === id) continue
+        if (active?.version === id) {
+          await retirePrevious(active)
+          continue
+        }
         await activate(await prepare(partition, receipt, objects, withIds))
       }
     },

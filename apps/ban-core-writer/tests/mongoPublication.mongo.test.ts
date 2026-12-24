@@ -151,6 +151,66 @@ describe.skipIf(!enabled)('standalone MongoDB publication versions', () => {
     expect(active?.rank).toBe('2')
     expect(await db.collection(names.manifests).countDocuments()).toBe(1)
   })
+  it('never exposes both codes after a crash during retirement and survives a return to the original code', async () => {
+    const { db, store } = await setup()
+    const previous = await store.prepare('96001', receipt(1), objects(), true)
+    await store.activate(previous)
+    const changed = getBanObjectsFromBalRows([{ ...row, commune_insee: '96002' }], 'fra')
+    const fault = vi
+      .spyOn(db.collection(names.manifests), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic retirement crash'))
+    await expect(store.publish(receipt(2), changed, true)).rejects.toThrow('retirement crash')
+    fault.mockRestore()
+    const fresh = createMongoPublication(db)
+    expect(await fresh.readActive('96001')).toBeNull()
+    expect((await readMongoPublication(db, '96001')).mode).toBe('retired')
+    expect((await fresh.manifest('96002'))?.rank).toBe('2')
+    await fresh.publish(receipt(2), changed, true)
+    await expect(fresh.activate(previous)).rejects.toThrow('dépassée')
+    expect(await fresh.cleanup('96001')).toBe(3)
+    expect((await fresh.readActive('96002'))?.addresses).toHaveLength(1)
+    await fresh.publish(receipt(3), objects('12'), true)
+    expect((await fresh.readActive('96001'))?.addresses[0].number).toBe('12')
+    expect(await fresh.readActive('96002')).toBeNull()
+  })
+  it('finishes interrupted retirements before transferring the replacement code', async () => {
+    const { db, store } = await setup()
+    await store.publish(receipt(1), objects(), true)
+    const moved = { ...row, commune_insee: '96002' }
+    const next = getBanObjectsFromBalRows([moved], 'fra')
+    const replacement = getBanObjectsFromBalRows(
+      [{ ...moved, id_ban_commune: '00000000-0000-4000-8000-000000000004' }],
+      'fra',
+    )
+    const fault = vi
+      .spyOn(db.collection(names.manifests), 'updateOne')
+      .mockRejectedValue(new Error('retirement crash'))
+    await expect(store.publish(receipt(2), next, true)).rejects.toThrow('retirement crash')
+    await expect(store.publish(receipt(3), replacement, true)).rejects.toThrow('retirement crash')
+    fault.mockRestore()
+    expect((await store.manifest('96002'))?.rank).toBe('2')
+    await store.publish(receipt(3), replacement, true)
+    expect((await readMongoPublication(db, '96001')).mode).toBe('retired')
+    expect(await store.cleanup('96001')).toBe(3)
+    await expect(store.publish(receipt(2), next, true)).rejects.toThrow('dépassée')
+    expect(await store.readActive('96001')).toBeNull()
+    expect((await store.manifest('96002'))?.rank).toBe('3')
+  })
+  it('keeps a different owner’s preparation when a later rank retires the old owner', async () => {
+    const { store } = await setup()
+    await store.publish(receipt(1), objects(), true)
+    const incoming = getBanObjectsFromBalRows(
+      [{ ...row, id_ban_commune: '00000000-0000-4000-8000-000000000004' }],
+      'fra',
+    )
+    const prepared = await store.prepare('96001', receipt(2), incoming, true)
+    const next = getBanObjectsFromBalRows([{ ...row, commune_insee: '96002' }], 'fra')
+    await store.publish(receipt(3), next, true)
+    expect(await store.cleanup('96001')).toBe(3)
+    await store.activate(prepared)
+    expect((await store.readActive('96001'))?.manifest.rank).toBe('2')
+    expect((await store.readActive('96002'))?.manifest.rank).toBe('3')
+  })
   it('leaves the old version active when one projected document exceeds the real BSON limit', async () => {
     const { store } = await setup()
     await store.publish(receipt(1), objects(), true)

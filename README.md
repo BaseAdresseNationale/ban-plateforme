@@ -761,8 +761,9 @@ L’API transmet le CSV brut à `bal-parser`. Les anciennes routes de démonstra
   et la reprise de la fusion après redémarrage.
 - PostgreSQL et MongoDB sont écrits successivement, sans transaction commune.
   En cas de panne, le writer reprend la publication sans réécrire les données
-  PostgreSQL. Un [changement de code INSEE pendant la reprise](apps/ban-core-writer/README.md#changement-du-référentiel-après-écriture-postgresql)
-  demande une intervention.
+  PostgreSQL. Si le [code INSEE change après cette écriture](apps/ban-core-writer/README.md#changement-du-référentiel-après-écriture-postgresql),
+  le même dépôt conserve le code validé. Une commune inactive ou un ancien
+  code réattribué demande une intervention.
 - Le pipeline BAL ne fournit pas un suivi de complétude par commune
   avec une relance globale garantie. Les reprises et quarantaines doivent être
   décrites service par service ; elles ne sont pas uniformes dans tout le pipeline.

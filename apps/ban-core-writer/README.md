@@ -29,10 +29,10 @@ supérieure. La commune issue de la BAL reprend le contexte seulement si la lign
 sans contexte. Avec un identifiant, il transmet le code de la commune
 active en base. Il omet tout contexte absent ou périmé.
 
-Le writer vérifie sous verrou que la commune existe encore, reste active et
-porte le code utilisé pour les enrichissements. Il effectue aussi ce contrôle
-lors d’une reprise avant publication. Une divergence interrompt le traitement
-avant publication et nécessite un nouveau calcul sur le référentiel à jour.
+Le writer vérifie sous verrou que la commune existe, reste active et porte
+le code utilisé pour les enrichissements. Cette vérification protège la
+première écriture. Une fois la transaction métier validée, une reprise
+MongoDB réutilise les valeurs du dépôt sans relancer les enrichisseurs.
 La BAL ne crée pas de commune et ne remplace jamais ses métadonnées INSEE.
 Les communes identifiées doivent donc être initialisées avant le premier dépôt.
 En repli Mongo sans cycle de vie, les documents publiés gardent le contexte administratif
@@ -217,24 +217,29 @@ Le nouveau writer reconnaît aussi les anciens doublons terminés sans les repub
 
 ### Changement du référentiel après écriture PostgreSQL
 
-Si le code change ou si la commune devient inactive entre le commit et la
-reprise MongoDB, le writer bloque la publication. Le reçu d'origine reste
-en quarantaine avec `postgres_done=true`, `completed=false`. Réutiliser son
-identifiant ne peut ni remplacer son contenu ni lever la quarantaine.
+Le code est contrôlé au moment de la première écriture. La transaction
+PostgreSQL valide ensemble les données, le rang des communes et la progression
+du dépôt. L’empreinte identifie le message enrichi à reprendre. Le reçu ne
+contient pas une copie de la BAL.
 
-1. Suspendre les rejeux du dépôt. Dans le journal, contrôler le rang, la
-   disposition et `with_ids` (sans identifiants, aucune écriture métier
-   PostgreSQL). Relever les manifestes déjà actifs pour chaque commune.
-2. Après validation métier du référentiel et des éventuels dépôts plus
-   récents, soumettre la BAL valide sous **un nouvel identifiant** depuis
-   l’entrée habituelle pour recalculer tous les enrichissements. Ne pas
-   réactiver une commune inactive. Ne pas réinjecter l'ancien `bal.ready`.
-3. Confirmer le rang supérieur et `completed=true` du nouveau reçu, puis
-   vérifier chaque version visible et l’ancien code séparément. Si une ancienne
-   publication subsiste, la faire traiter explicitement avant clôture.
-   Consigner le lien entre les deux reçus dans le suivi d'incident. L’original
-   reste une trace d’échec, sans modification manuelle du journal. Il n’existe
-   aucune annulation distribuée ni réconciliation automatique des deux reçus.
+**Exemple.** Un dépôt est validé avec le code fictif `96001`. MongoDB tombe
+en panne, puis le référentiel passe à `96002`. Si le Ban-ID est toujours
+actif et que personne n’a repris le code `96001`, le même dépôt termine sous
+`96001`, avec ses clés et ses résultats postaux. Il n’écrase jamais le code
+officiel `96002`. Seul un **nouveau dépôt** utilise les données actualisées.
+
+| Situation | Comportement |
+| --- | --- |
+| Code différent dès le premier contrôle du writer | Refus avant écriture. Soumettre une BAL à jour. |
+| Même dépôt après validation PostgreSQL | Vérifier le contenu, le rang et les communes, puis terminer la publication. |
+| Ancien code réattribué, commune absente, sans code ou inactive | Bloquer la reprise et vérifier le référentiel. |
+| Dépôt plus récent déjà appliqué | Empêcher le retour à l’ancienne version. |
+| Repli sans écriture métier PostgreSQL | Conserver le contrôle du code et de l’historique avant publication. |
+
+Un dépôt déjà placé en quarantaine reste en quarantaine. Contrôler son
+reçu et les versions actives avant toute intervention. Ne jamais modifier
+un reçu pour contourner un refus ni rejouer un contenu différent sous le
+même identifiant. Les deux bases n’ont pas de transaction commune.
 
 La migration additive `0020_writer_deposits` doit être appliquée avant le worker.
 Avec `LOOKUP_ENABLED=1`, appliquer aussi `0022_writer_lookup_outbox` avant son
@@ -318,6 +323,34 @@ sans espaces de début ou de fin. Le contrôle de repli compare aussi les codes
 historiques sous cette forme lors de la lecture PostgreSQL. Les lignes reçues,
 leur empreinte et les enregistrements historiques restent intacts.
 
+Pour une partition qui correspond à un seul Ban-ID de commune, le manifeste
+conserve une empreinte technique de cet identifiant (`owner`). Un index
+clairsemé sur les manifestes qui portent cette information permet de comparer
+les rangs des publications de la même commune. Dès que la nouvelle version
+est active, le lecteur ignore l’ancien code, même si le marquage du retrait
+(`retiredBy`, rang du remplaçant) doit être repris. Ce marquage est rejouable.
+Le nettoyage peut ensuite supprimer les anciens documents sans toucher au
+nouveau code. Si une autre commune reprend le code libéré, le writer termine
+les retraits interrompus avant le transfert. Le rang du retrait ne bloque
+que les dépôts de la commune qui a changé de code.
+
+Lors d'une reprise avec identifiants après validation PostgreSQL, le writer
+verrouille le référentiel communal en lecture partagée jusqu’à la publication
+MongoDB. Les lectures continuent, mais les écritures sur `ban.district`
+attendent. Un échec libère le verrou sans annuler les données déjà validées.
+
+**Retour arrière** — Conserver un lecteur qui comprend les retraits tant que
+les manifestes correspondants existent. Un ancien lecteur pourrait afficher
+une commune retirée ou signaler une incohérence après nettoyage. Vider les
+files ne suffit pas à rendre ces manifestes compatibles.
+
+**Avant bascule**, terminer les traitements en cours avec la même génération
+du writer et mettre à niveau les lecteurs. Les versions antérieures sans
+`owner`, les replis et les partitions ambiguës restent gérés par code.
+Aucune association historique n’est déduite automatiquement. Avant de
+changer leur code, inventorier ces publications et, si nécessaire, republier
+sous contrôle la commune identifiée avec son code encore en vigueur.
+
 La préparation est rejouable : elle n'altère ni l'ancienne version ni le
 manifeste. Le nombre et l'empreinte complète des documents relus sont contrôlés
 avant de déclarer la version prête. Chaque document est mesuré **avec son
@@ -390,7 +423,9 @@ Le nettoyage s'exécute ensuite comme maintenance ; son échec est signalé sans
 annuler une publication déjà complète ni son acquittement.
 
 `readMongoPublication(db, codeInsee)` choisit la publication active et ne diffuse
-pas l'enveloppe des documents versionnés. En l'absence de manifeste, il consulte
+pas l'enveloppe des documents versionnés. Pour un code retiré, il renvoie
+`mode: 'retired'`, `complete: false` et trois listes vides. Les données
+historiques ne réapparaissent pas. En l'absence de manifeste, il consulte
 les anciennes collections `districts`, `commonToponyms`, `addresses` par code INSEE
 et retourne explicitement `mode: 'legacy', complete: false`. Il vérifie une seconde
 fois le manifeste après cette lecture, pour donner priorité à une activation
