@@ -174,7 +174,9 @@ describe('diffusion Lookup après acceptation canonique de la BAL', { skip: !ena
       )
       .findOne({ _id: id })
   const manifests = () =>
-    db.collection<{ _id: string; versionId: string }>(lookupCollections.manifests)
+    db.collection<{ _id: string; versionId: string; generation: number }>(
+      lookupCollections.manifests,
+    )
   const documents = () => db.collection(lookupCollections.documents)
 
   it('acquitte quatre contributions persistées et attend la contribution administrative', async () => {
@@ -236,7 +238,7 @@ describe('diffusion Lookup après acceptation canonique de la BAL', { skip: !ena
     assert.equal(await documents().countDocuments(), 3)
   })
 
-  it('canonicalise après acceptation et conserve les deux positions du même numéro', async () => {
+  it('canonicalise et conserve les deux positions avec un contexte unique ou répété', async () => {
     const district = '000000ab-0000-4000-8000-000000000001'
     const toponym = '000000ab-0000-4000-8000-000000000002'
     const address = '000000ab-0000-4000-8000-000000000003'
@@ -266,26 +268,48 @@ describe('diffusion Lookup après acceptation canonique de la BAL', { skip: !ena
     assert.equal(ready[1].rows[0].id_ban_adresse, address.toUpperCase())
     assert.equal(await manifests().countDocuments({ _id: district }), 0)
 
-    const accepted = acceptedLookupMessage(ready[1], '2')
-    assert.ok(accepted)
-    await registerAccepted(db, accepted)
-    assert.deepEqual(
-      accepted.rows.map((row) => row.id_ban_adresse),
-      [address, address],
-    )
-    await publish('accepted', accepted)
-    await until(
-      'second manifeste Lookup',
-      async () => (await manifests().countDocuments({ _id: district })) === 1,
-    )
-    const manifest = await manifests().findOne({ _id: district })
-    assert.ok(manifest)
-    const projected = await documents().find({ versionId: manifest.versionId }).toArray()
-    assert.equal(projected.length, 3)
-    const numero = projected.find((doc) => doc.kind === 'address')
-    assert.equal(numero?.banId, address)
-    assert.equal(numero?.payload.positions.length, 2)
-    assert.equal(projected.find((doc) => doc.kind === 'district')?.payload.nbNumeros, 1)
+    // Le merger choisit le format. Vérifier aussi l'autre avec un dépôt distinct.
+    const received = ready[1]
+    const alternate = structuredClone(received)
+    alternate.id = 'synthetic-alternate-context'
+    const compact = received.rows[1].ban_enrich_administrative_context === undefined
+    if (compact) alternate.rows[1].ban_enrich_administrative_context = context
+    else delete alternate.rows[1].ban_enrich_administrative_context
+
+    const formats = compact ? [received, alternate] : [alternate, received]
+    for (const [index, message] of formats.entries()) {
+      const expected = [context, index === 0 ? undefined : context]
+      assert.deepEqual(
+        message.rows.map((row) => row.ban_enrich_administrative_context),
+        expected,
+      )
+      const rank = index + 2
+      const accepted = acceptedLookupMessage(message, String(rank))
+      assert.ok(accepted)
+      assert.deepEqual(
+        accepted.rows.map((row) => row.ban_enrich_administrative_context),
+        expected,
+      )
+      await registerAccepted(db, accepted)
+      assert.deepEqual(
+        accepted.rows.map((row) => row.id_ban_adresse),
+        [address, address],
+      )
+      await publish('accepted', accepted)
+      const filter = { _id: district, generation: rank }
+      await until(
+        'manifeste du dépôt accepté',
+        async () => (await manifests().countDocuments(filter)) === 1,
+      )
+      const manifest = await manifests().findOne(filter)
+      assert.ok(manifest)
+      const projected = await documents().find({ versionId: manifest.versionId }).toArray()
+      assert.equal(projected.length, 3)
+      const numero = projected.find((doc) => doc.kind === 'address')
+      assert.equal(numero?.banId, address)
+      assert.equal(numero?.payload.positions.length, 2)
+      assert.equal(projected.find((doc) => doc.kind === 'district')?.payload.nbNumeros, 1)
+    }
     assert.equal(source.rows[0].id_ban_adresse, address.toUpperCase())
   })
 })
