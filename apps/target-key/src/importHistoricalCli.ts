@@ -42,7 +42,7 @@ async function run() {
     for (const plan of plans) {
       if (plan.codeCaseVariants) {
         console.warn(
-          `${plan.cog} — variantes de casse pour ${plan.codeCaseVariants} code(s) de voie. Vérifier les associations avant import.`,
+          `${plan.cog} — variantes de casse pour ${plan.codeCaseVariants} code(s) de voie. La casse est ignorée dans cette commune.`,
         )
       }
       const blocked = Object.keys(plan.issues).length > 0

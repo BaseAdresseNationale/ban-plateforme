@@ -335,6 +335,34 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     expect(await applyCommuneImport(pool, plan)).toBe('already-initialized')
   })
 
+  it('keeps both bindings to one code and refuses two codes for one toponym before writing', async () => {
+    const cog = '96015'
+    const first = '00000000-0000-4000-8000-000000000015'
+    const second = '00000000-0000-4000-8000-000000000016'
+    const plan = (code: string, toponymId: string) => {
+      const published = [
+        { idVoie: `${cog}_AB12`, nomVoie: 'Voie A', toponymId: first },
+        { idVoie: `${cog}_${code}`, nomVoie: 'Voie B', toponymId },
+      ]
+      return prepareHistoricalImport({
+        source: 'archive-fictive',
+        communes: [{ cog, complete: true, pseudoCodes: [], published }],
+      })[0]
+    }
+    expect(await applyCommuneImport(pool, plan('cd34', first))).toBe('blocked')
+    expect(
+      (await pool.query('SELECT cog FROM target_key.commune WHERE cog=$1', [cog])).rowCount,
+    ).toBe(0)
+    expect(await applyCommuneImport(pool, plan('ab12', second))).toBe('initialized')
+    expect(await applyCommuneImport(pool, plan('AB12', second))).toBe('already-initialized')
+    for (const id of [first, second]) {
+      const value = input(`shared-${id}`, cog, `Nouveau nom ${id.slice(-2)}`, {
+        id_ban_toponyme: id,
+      })
+      expect(await resolve(value)).toBe('ab12')
+    }
+  })
+
   it('does not silently replace an allocation with a late historical code', async () => {
     const cog = '96014'
     const nomVoie = 'Voie fictive tardive'

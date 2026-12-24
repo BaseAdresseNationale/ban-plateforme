@@ -14,6 +14,10 @@ flowchart LR
 Une clé permet de retrouver une voie ou une adresse. Si la clé fournie est valide et
 permanente, le service la conserve.
 
+Pour reprendre les codes déjà diffusés, suivre le [tutoriel d’import historique](docs/import-historique.md).
+L’import est une commande locale. Le service traite ensuite les BAL via RabbitMQ.
+La consultation HTTP relève de [Lookup V1](../ban-core-api/docs/lookup/README.md).
+
 ## Clés et registre
 
 Enrichit `bal.enriched.ban-district-admin` avant écriture BAN et publie `bal.enriched.target-key`.
@@ -156,13 +160,30 @@ diffusés. Le champ `source` identifie cet instantané. Pour chaque commune,
 attribution par le producteur historique pour cette commune. Ajouter
 `toponymId` uniquement après avoir confirmé le lien avec un toponyme BAN.
 
-Le registre compare les codes sans tenir compte de la casse. Le compteur
-`codeCaseVariants` indique combien de codes de la commune ont plusieurs
-graphies, toutes sources confondues. Par exemple, `AbC1` et `abc1` comptent
-pour un code à vérifier. Le diagnostic ne change ni l’empreinte ni les règles
-d’import. Il reste visible même si le statut est `ready` et ne bloque pas
-`--apply`. Avant toute application, faire confirmer que chaque groupe
-désigne une seule voie. En cas de doute, laisser la commune incomplète.
+Dans une même commune, **un UUID de toponyme désigne un seul code de voie**.
+Plusieurs toponymes peuvent partager ce code et conservent chacun leur UUID.
+Le registre ignore la casse du code et le conserve en minuscules.
+
+| Associations dans une commune | Résultat |
+|---|---|
+| Toponyme A avec `AB12` et `ab12` | Un code et un lien |
+| Toponyme A avec `AB12`, toponyme B avec `ab12` | Un code et deux liens distincts |
+| Toponyme A avec `ab12` et `cd34` | Initialisation refusée pour cette commune (`ambiguous-toponym`) |
+| Même nom normalisé, deux codes, deux UUID distincts | Deux codes conservés, chacun lié à son toponyme |
+| Même nom normalisé, deux codes, un seul toponyme identifié | Initialisation refusée pour cette commune (`ambiguous-label`) |
+
+Si plusieurs codes partagent un nom, chaque couple nom et code doit être confirmé
+par un Ban-ID de toponyme dans `published`. Un autre nom du même code ne suffit pas.
+
+Lors du traitement d’une BAL, si le registre
+doit fournir un code, il cherche d’abord le Ban-ID du toponyme dans la commune. Si
+aucun lien n’est connu, il essaie le nom. Plusieurs codes possibles à ce stade
+entraînent la mise en quarantaine du dépôt. Deux adresses distinctes peuvent
+partager une clé d’interopérabilité sans perdre leur identité.
+
+Le compteur `codeCaseVariants` recense les codes ayant plusieurs graphies,
+toutes sources confondues. Une différence de casse seule ne modifie pas
+l’empreinte, ne bloque pas `--apply` et ne nécessite aucune validation manuelle.
 
 ### Passage de relais par commune
 
@@ -186,41 +207,10 @@ des affectations. Rejouer l’import ne réconcilie pas les codes déjà attribu
 
 ### Exemple d’instantané et commandes
 
-```json
-{
-  "source": "inventaire-fictif-1",
-  "communes": [
-    {
-      "cog": "96001",
-      "complete": true,
-      "pseudoCodes": [{ "codeVoie": "abc123", "nomVoie": "Ancienne voie fictive" }],
-      "published": [{ "idVoie": "96001_abc123", "nomVoie": "Voie fictive" }]
-    }
-  ]
-}
-```
-
-Depuis la racine du dépôt, après compilation du service, lancer d'abord la
-simulation. Elle lit le fichier seul et rapporte les comptes et motifs de blocage
-par commune. Vérifier la provenance et le périmètre avant de renseigner la
-destination PostgreSQL dédiée et le nom de la base attendue.
-
-```sh
-node apps/target-key/dist/importHistoricalCli.js /chemin/instantane.json
-node apps/target-key/dist/importHistoricalCli.js /chemin/instantane.json --apply NOM_BASE
-```
-
-L'application utilise `PG_URL` et initialise chaque commune dans sa propre
-transaction. Deux voies de même nom peuvent conserver des codes différents si
-chaque couple nom et code est confirmé par un Ban-ID de toponyme distinct.
-Les homonymes non identifiés, les UUID associés à plusieurs codes et les
-préfixes d'une autre commune bloquent la commune concernée. Dans `pseudoCodes`,
-`codeCommune` doit correspondre au `cog` s'il est fourni. Cette vérification ne
-porte pas sur `codeAncienneCommune`, qui peut être différent. Les identifiants
-historiques à préfixe différent demandent un arbitrage hors de l'import. Un
-instantané certifié complet peut être vide pour une commune sans historique.
-Après une interruption, rejouer le même instantané. Une commune initialisée par
-cet instantané est reconnue et un autre instantané est refusé pour cette commune.
+Le [tutoriel de reprise](docs/import-historique.md) détaille l’extraction, la simulation
+sans base, l’application avec `PG_URL` et les vérifications après import.
+Chaque commune est traitée dans sa propre transaction. Après une interruption,
+rejouer le même instantané pour reprendre sans écraser les communes déjà initialisées.
 
 ## Reprises et limites
 

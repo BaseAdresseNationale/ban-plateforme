@@ -40,13 +40,21 @@ d’échec PostgreSQL. Une attribution tardive simulée vérifie qu’un instant
 complété après l’initialisation est refusé sans remplacer le code déjà alloué.
 Le test ne démarre pas le producteur historique.
 
-La simulation de l’outil se vérifie avec l’instantané
-fictif du README et sans `PG_URL` : une commune complète est déclarée
-`ready` avec `codeCaseVariants` à zéro. Dans la copie fictive, remplacer
-`96001_abc123` par `96001_ABC123` puis relancer la simulation. Le compteur
-passe à un, un avertissement apparaît et aucune ligne source n’est affichée.
-Passer `complete` à `false` donne `blocked` et un code de sortie
-non nul. Pour la remise en état, retirer le fichier d’essai.
+Pour la simulation sans `PG_URL`, suivre le [tutoriel](docs/import-historique.md).
+Dans son exemple fictif, deux UUID partagent un code. Attendre `ready`, un code
+et une variante de casse. En remplaçant `96001_AB12` par `96001_ab12`, le compteur
+de variantes revient à zéro. Aucune ligne source ne doit être affichée.
+
+Pour contrôler les homonymes, repartir de l’exemple complet et remplacer dans la
+seconde entrée `Voie B` par `Voie A` et `96001_ab12` par `96001_cd34`. La simulation
+doit accepter les deux codes. Omettre ensuite le second `toponymId` doit donner
+`blocked` et `ambiguous-label`. Avec des noms différents et deux codes, réutiliser
+le premier UUID sur la seconde voie doit donner `blocked` et `ambiguous-toponym`.
+Le tutoriel décrit le refus d’un fichier incomplet et le nettoyage de l’essai.
+
+Sur PostgreSQL jetable, la régression vérifie aussi le rejeu, la résolution de
+chaque homonyme par son UUID et le refus sans UUID ou avec un UUID inconnu.
+
 `service.integration.test.ts` utilise le consommateur réel et vérifie les
 confirmations, la quarantaine et le retour différé. Pour le cas d'indisponibilité,
 la file de destination est absente pendant l'expiration puis créée. Le test

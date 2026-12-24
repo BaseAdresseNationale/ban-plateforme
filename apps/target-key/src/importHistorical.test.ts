@@ -47,6 +47,25 @@ describe('historical target-key import plan', () => {
     expect(normalized.source).toBe(plan.source)
   })
 
+  it('treats case variants as one code without merging distinct toponym IDs', () => {
+    const other = '00000000-0000-4000-8000-000000000002'
+    const published = [
+      { idVoie: '96001_AB12', nomVoie: 'Voie A', toponymId: toponym },
+      { idVoie: '96001_ab12', nomVoie: 'Voie A', toponymId: toponym },
+      { idVoie: '96001_Ab12', nomVoie: 'Voie B', toponymId: other },
+    ]
+    const plan = prepare({ published })
+    expect(plan.issues).toEqual({})
+    expect(plan.codeCaseVariants).toBe(1)
+    expect(plan.codes).toEqual([
+      { code: 'ab12', aliases: ['voie a', 'voie b'], toponyms: [toponym, other] },
+    ])
+    const conflict = prepare({
+      published: [published[0], { ...published[2], idVoie: '96001_cd34', toponymId: toponym }],
+    })
+    expect(conflict.issues).toEqual({ 'ambiguous-toponym': 1 })
+  })
+
   it('checks the current commune on pseudo codes independently of the former commune', () => {
     const road = { codeVoie: 'abc123', nomVoie: 'Rue Haute', codeAncienneCommune: '96002' }
     expect(prepare({ pseudoCodes: [{ ...road, codeCommune: commune.cog }] }).issues).toEqual({})
