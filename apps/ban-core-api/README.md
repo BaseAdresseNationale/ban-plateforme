@@ -45,6 +45,49 @@ la configuration des services du projet (voir [le modèle d’environnement](../
 pnpm --filter @ban/ban-core-api dev
 ```
 
+## Disponibilité partielle
+
+Avec une configuration valide, l’API ouvre son port même si un service est indisponible.
+Le message `[ban-core-api] ready` indique que le serveur HTTP écoute.
+Utilisez `/ping` pour savoir si le processus répond et `/health` pour diagnostiquer
+ses dépendances. Un répartiteur qui retire toutes les instances sur un échec de
+`/health` rendrait aussi indisponibles les routes encore utilisables.
+
+| Dépendance indisponible | Fonctions affectées |
+|---|---|
+| MongoDB | Consultation Lookup |
+| RabbitMQ | Dépôts BAL et demandes d’exports FULL/DIFF |
+| PostgreSQL | Demandes d’exports FULL/DIFF et consultation de leurs rapports |
+
+Un échec de connexion donne une réponse 503 sur les routes concernées. Les requêtes
+valides indépendantes restent utilisables. Le retour des services ne nécessite pas
+de relancer l’API. Une configuration manquante ou syntaxiquement invalide reste à
+corriger avant démarrage. Un lanceur qui attend des services sains **avant** de créer
+le conteneur peut encore retarder le premier démarrage.
+
+MongoDB et PostgreSQL se reconnectent à la prochaine utilisation. Une requête
+`/health` déclenche un ping MongoDB et une requête SQL et consulte l’état de la
+connexion RabbitMQ. Les sondes simultanées partagent les mêmes contrôles. Un état
+sain ne valide ni les droits métier, ni les files destinataires, ni le contenu publié.
+
+Au démarrage, l’API attend au plus une seconde l’initialisation de RabbitMQ. En cas
+d’échec, elle réessaie sans tentative concurrente, après 1, 2, 4, 8, 16 puis 30 secondes
+entre essais. Chaque tentative échouée interrompt aussi sa connexion partielle,
+y compris en cas de déclaration de file incompatible. Après le premier succès,
+Rascal prend en charge les reconnexions.
+L’API exige une confirmation et un routage avant de répondre 202. Une confirmation
+perdue laisse le résultat incertain. Vérifiez le traitement avant tout nouvel envoi
+pour éviter un doublon. Le service ne rejoue pas automatiquement la demande HTTP.
+
+Pour FULL et DIFF, si l’enregistrement a réussi avant la perte de confirmation,
+la réponse 503 contient `response.token`. Consultez `GET /api/reports/exports/{token}`
+avec ce jeton, même si la publication du message n’a pas été confirmée. Une demande
+déjà en traitement conserve son état. Un rapport encore en attente ou marqué en
+erreur de livraison ne prouve pas l'absence de traitement. Avant l'enregistrement
+du suivi, un refus 503 ne fournit pas de jeton.
+
+Pour les vérifications, voir la [recette de disponibilité](docs/lookup/README.md#disponibilité-partielle).
+
 ## Lookup V1
 
 `GET /api/lookup/v1/:id` lit exclusivement les représentations préparées et publiées

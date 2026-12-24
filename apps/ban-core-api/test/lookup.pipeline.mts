@@ -5,14 +5,16 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
 import {
-  createPipelineFixture,
+  type createPipelineFixture,
   fixtureCsv,
   fixtureIds,
   secondaryIds,
+  startTestPipeline,
   waitFor,
 } from './support/pipeline-fixture.mjs'
 
 const enabled = process.env.RUN_LOOKUP_PIPELINE_TESTS === '1'
+let pipeline: ReturnType<typeof startTestPipeline> | undefined
 let fixture: Awaited<ReturnType<typeof createPipelineFixture>> | undefined
 let initialId = '',
   initialVersion = ''
@@ -24,7 +26,8 @@ const requireFixture = () => {
 describe('real enrichment to coherent Mongo lookup HTTP', { skip: !enabled }, () => {
   before(
     async () => {
-      fixture = await createPipelineFixture()
+      pipeline = startTestPipeline()
+      fixture = await pipeline.ready
       initialId = await fixture.submit()
       await waitFor(async () => (await requireFixture().get('96001')).status === 200)
       initialVersion = String((await fixture.manifest())?.versionId)
@@ -33,7 +36,7 @@ describe('real enrichment to coherent Mongo lookup HTTP', { skip: !enabled }, ()
   )
   after(
     async () => {
-      await fixture?.stop()
+      await pipeline?.stop()
     },
     { timeout: 30000 },
   )

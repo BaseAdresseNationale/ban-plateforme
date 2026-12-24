@@ -17,8 +17,14 @@ modules du routeur et de la fabrique n’en chargent aucun à l’import.
 
 Le lookup utilise `MONGO_URI` et la base explicitement sélectionnée par `MONGO_DB`.
 Le nom de base accepte les lettres ASCII, les chiffres, le tiret et le trait de soulignement.
-À défaut d’URI, `MONGO_HOST`, `MONGO_PORT` et les éventuels `MONGO_USER`/`MONGO_PASSWORD`
-construisent une URI MongoDB standard. Fournir l’URI complète pour un replica set ou SRV.
+Configurez une `MONGO_URI` explicite par service vers le même cluster et la même
+base, avec les droits propres à chacun. Pour une URI standard à un seul serveur,
+veillez à la cohérence de `MONGO_HOST` et `MONGO_PORT` avec cette destination.
+Sans URI, l’API construit une URI standard (`mongodb://`) à partir de ces deux
+variables, y compris si `MONGO_USER` et `MONGO_PASSWORD` sont renseignés. Dans ce
+dernier cas, le writer historique utilise une URI SRV (`mongodb+srv://`) et la
+résolution DNS peut donc le diriger vers un autre serveur.
+
 Aucune URI ni erreur brute de connexion n’est journalisée. Un rôle MongoDB de lecture
 sur `lookupAliases`, `lookupManifests` et `lookupDocuments` suffit au lookup ; l’API ne
 crée ni index ni collection, et n’écrit pas ces documents.
@@ -40,8 +46,8 @@ et exige une base explicite dans la configuration de l’API.
 ```sh
 # Installation des dépendances aux versions verrouillées
 pnpm install --frozen-lockfile
-# Génération du client Prisma existant, sans migration ni requête métier
-pnpm db:generate
+# Génération sans connexion avec une URL fictive limitée à cette commande
+PG_URL='postgresql://fixture:fixture@127.0.0.1:1/lookup_fixture' pnpm db:generate
 # Construction des dépendances et de l’API
 pnpm build:packages
 pnpm --filter @ban/ban-core-api build
@@ -49,12 +55,11 @@ pnpm --filter @ban/ban-core-api build
 pnpm --filter @ban/ban-core-api dev
 ```
 
-Le message `[ban-core-api] ready` confirme l’ouverture du port après connexion à
-MongoDB et initialisation du broker RabbitMQ. Si l’un des deux échoue, aucune route
-ne répond, y compris `/health`, les exports, les rapports et les dépôts BAL.
-Après rétablissement, relancez l’instance si son superviseur ne le fait pas.
-Ni ce message ni `/health` ne vérifient la disponibilité de PostgreSQL, sollicité
-à la première requête SQL, ou la présence de données publiées dans MongoDB.
+Le message `[ban-core-api] ready` confirme uniquement l’ouverture du port HTTP.
+Le [mode dégradé](../../README.md#disponibilité-partielle) maintient le lookup
+disponible si PostgreSQL ou RabbitMQ est inaccessible. Seules les demandes de santé
+et les routes d’export sollicitent PostgreSQL. Une réponse saine de `/health`
+ne garantit pas qu’une publication soit visible dans MongoDB.
 L’API ferme ses clients lors de `Ctrl+C`. Aucun worker, référentiel ou pipeline n’est démarré par le lookup.
 La publication de données fictives relève du
 [writer](../../../ban-core-writer/README.md) ; un
@@ -88,10 +93,14 @@ conteneurs dédiés ont été vérifiés.
 
 Dans un terminal à la racine d’un worktree sans `.env` personnel, disposer de Docker local
 et des images locales `postgis/postgis:17-3.4`, `rabbitmq:3.13-management`, `mongo:6`.
-La recette ne télécharge aucune image ni référentiel. Après installation figée, génération
-Prisma et `pnpm build`, lancer :
+La recette ne télécharge aucune image ni référentiel. Préparer les dépendances
+et le client Prisma dans ce terminal avant de lancer la recette.
 
 ```sh
+# Installation et génération Prisma sans connexion à une base existante
+pnpm install --frozen-lockfile
+PG_URL='postgresql://fixture:fixture@127.0.0.1:1/lookup_fixture' pnpm db:generate
+pnpm build
 # Création automatique des ressources fictives et lancement du parcours complet
 pnpm --filter @ban/ban-core-api lookup:recipe
 ```
@@ -142,6 +151,33 @@ trois conteneurs par ID vérifié. Les processus, leurs connexions et le dossier
 de l’API sont également nettoyés. Ne pas lancer un nettoyage global Docker. La lecture
 elle-même ne crée aucune ressource MongoDB.
 
+### Disponibilité partielle
+
+Recette manuelle proposée. Dans un terminal à la racine d’une copie isolée sans
+configuration personnelle, démarrez l’API avec les seuls services jetables de votre
+recette. Pour simuler la coupure de RabbitMQ sans agir sur un service, démarrez
+l’API avec le port réservé à un broker dédié encore arrêté. Vérifiez le nom, le
+label et l’affectation du port loopback avant tout démarrage. Les deux bases
+de recette doivent être disponibles et le port HTTP lié à `127.0.0.1`.
+
+Depuis un second terminal, remplacez `PORT` par le port d’écoute indiqué par l’API.
+
+```sh
+# Contrôle de la vivacité, des dépendances et d’un refus de dépôt
+export BASE='http://127.0.0.1:PORT'
+curl -i "$BASE/ping"
+curl -i "$BASE/health"
+curl -i -H 'Content-Type: text/plain' --data 'commune_insee;numero' "$BASE/bal/text"
+# Consultation de la commune de recette
+curl -i "$BASE/api/lookup/v1/96001"
+```
+
+Attendez `pong`, une santé dégradée signalant `rabbitmq`, un dépôt refusé avec
+503 et une consultation qui répond 200 ou 404 suivant les données publiées.
+Démarrez votre seul broker de recette. Répétez la consultation de `/health`
+jusqu’au retour à 200, sans relancer l’API. Arrêtez l’API avec `Ctrl+C` et
+retirez uniquement les ressources de cet essai après vérification de leur identité.
+
 ## Vérifications automatisées
 
 Les unités et contrats sont homonymes aux modules concernés : validation du payload,
@@ -156,7 +192,22 @@ pnpm --filter @ban/ban-core-api test
 pnpm --filter @ban/ban-core-api test:lookup:http
 # Parcours combiné sur PostGIS/RabbitMQ/Mongo neufs dédiés, avec le CSV fictif
 pnpm --filter @ban/ban-core-api test:lookup:pipeline
+# Coupures et rétablissements sur trois services jetables réservés à l’essai
+pnpm --filter @ban/ban-core-api test:lookup:availability
 ```
+
+Le dernier script définit uniquement pour ce test `RUN_LOOKUP_AVAILABILITY_TESTS=1`.
+Il reprend les prérequis Docker et de compilation de la recette humaine. Les coupures
+TCP concernent exclusivement les liaisons de l’API vers ses trois services. Les
+processus de traitement continuent de fonctionner. L’essai couvre le démarrage sans
+aucune dépendance accessible, les reprises séparées et le refus d’une demande
+d’export sans file destinataire et la lecture du rapport avec le jeton du refus.
+Il ne redémarre ni les bases ni le broker.
+
+Les deux suites avec conteneurs enregistrent le nettoyage avant le démarrage.
+En cas de délai dépassé, de SIGINT ou de SIGTERM, elles demandent l’arrêt de
+l’initialisation et attendent la libération des ressources qui leur appartiennent.
+Un arrêt forcé par SIGKILL reste hors de portée de ce mécanisme.
 
 Le second harnais crée uniquement son port loopback et son dossier temporaire, puis les
 ferme/supprime. Il teste le démarrage effectif de l’API, les trois représentations, les

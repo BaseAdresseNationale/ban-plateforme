@@ -31,6 +31,8 @@ components:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/responses/BadRequest"
     InternalServerError:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/responses/InternalServerError"
+    ExportUnavailable:
+      $ref: "./src/routes/data/exports/openapi.yaml#/components/responses/ExportUnavailable"
   schemas:
     ApiResponseBase:
       $ref: "./src/routes/data/exports/openapi.yaml#/components/schemas/ApiResponseBase"

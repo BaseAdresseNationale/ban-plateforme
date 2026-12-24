@@ -3,9 +3,11 @@ import express from 'express'
 
 import type { LookupReader } from './lookup/repository.js'
 import { createLookupRoutes } from './lookup/routes.js'
+import type { HealthCheck } from './routes/health/index.js'
 import healthRoutes from './routes/health/index.js'
 
 export interface CoreAppOptions {
+  health?: HealthCheck
   lookup: LookupReader
   dataRoutes: Router
   reportRoutes: Router
@@ -15,6 +17,7 @@ export interface CoreAppOptions {
 /** App construction does not load environment files or open database/broker/listener connections. */
 export const createCoreApp = (options: CoreAppOptions) => {
   const app = express()
+  app.locals.health = options.health
   app.use(express.json({ limit: '20mb' }))
 
   app.get('/', (_req, res) => {

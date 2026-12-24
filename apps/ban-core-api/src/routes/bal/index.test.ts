@@ -9,10 +9,14 @@ import express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const publish = vi.hoisted(() => vi.fn())
-vi.mock('../../rabbitmq.broker.js', () => ({ publishRabbitMqMessage: publish }))
+vi.mock('../../rabbitmq.broker.js', async (original) => ({
+  ...(await original<typeof import('../../rabbitmq.broker.js')>()),
+  publishRabbitMqMessage: publish,
+}))
 vi.mock('@ban/tools', () => ({ logger: { info: vi.fn(), error: vi.fn() } }))
 
 const { createBalRouter } = await import('./index.js')
+const { BrokerUnavailable } = await import('../../rabbitmq.broker.js')
 const { publications, rabbitmqConfig } = await import('../../rabbitmq.config.js')
 
 const csv = '\uFEFFvoie_nom;numero\nRue fictive;1\n'
@@ -141,6 +145,18 @@ describe('canonical BAL routes', () => {
   it('refuses a missing multipart file without publication', async () => {
     expect(await request(app, '/bal/file')).toEqual({ status: 400, body: 'No file uploaded' })
     expect(publish).not.toHaveBeenCalled()
+  })
+  it('refuses both BAL inputs without a broker confirmation and removes the upload', async () => {
+    publish.mockRejectedValue(new BrokerUnavailable())
+    const expected = {
+      status: 503,
+      body: JSON.stringify({ error: 'Publication BAL indisponible' }),
+    }
+    expect(await request(app, '/bal/text', Buffer.from(csv))).toEqual(expected)
+    expect(
+      await request(app, '/bal/file', multipart, `multipart/form-data; boundary=${boundary}`),
+    ).toEqual(expected)
+    await vi.waitFor(async () => expect(await readdir(uploads)).toEqual([]))
   })
 
   it.each([false, true])('cleans the upload after publication failure=%s', async (failure) => {
