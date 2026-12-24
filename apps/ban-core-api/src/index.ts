@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url'
 import type { Db } from 'mongodb'
 import { MongoClient } from 'mongodb'
 
+import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
+
 import type { CoreAppOptions } from './app.js'
 import { createCoreApp } from './app.js'
 import { readCoreApiConfig } from './config.js'
@@ -40,14 +42,17 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
     import('rascal'),
     import('@ban/api'),
   ])
+  let acquired: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
   try {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+    acquired = broker
     broker.on('error', () => console.error('[ban-core-api] Broker unavailable'))
+    const balRoutes = createBalRouter(uploadDirectory)
     setRabbitMqBroker(broker)
     return {
       dataRoutes,
       reportRoutes,
-      balRoutes: createBalRouter(uploadDirectory),
+      balRoutes,
       async close() {
         try {
           await broker.shutdown()
@@ -58,15 +63,8 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
     }
   } catch (error) {
     try {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'broker' in error &&
-        typeof error.broker === 'symbol'
-      ) {
-        const partial = (error as Record<symbol, { shutdown(): Promise<void> }>)[error.broker]
-        await partial?.shutdown()
-      }
+      if (acquired) await acquired.shutdown()
+      else await shutdownFailedBroker(error)
     } finally {
       await pgPool.end()
     }
@@ -92,11 +90,11 @@ export async function startCoreApi(runtime: Runtime = {}) {
         })
         try {
           await client.connect()
+          return { db: client.db(database), close: () => client.close() }
         } catch {
           await client.close()
           throw new Error('Mongo unavailable')
         }
-        return { db: client.db(database), close: () => client.close() }
       })
     )(config.mongoUri, config.mongoDatabase)
     legacy = await (runtime.loadLegacy ?? loadLegacyRuntime)(runtime.uploadDirectory)
