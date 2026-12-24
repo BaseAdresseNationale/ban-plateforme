@@ -98,7 +98,8 @@ export async function startWriter() {
         {
           updateOne: (filter, update, options) =>
             administrativeCollection.updateOne(filter, update, options),
-          findOne: (filter) => administrativeCollection.findOne(filter),
+          findOne: (filter) =>
+            administrativeCollection.findOne(filter, { projection: { lookupRefresh: 0 } }),
         },
         broker,
       )

@@ -6,6 +6,7 @@ import type { ConfirmedPublishBroker } from '@ban/rabbitmq/pipeline'
 
 import { administrativeFixture as incoming } from './administrative-context.fixture.js'
 import {
+  AdministrativeCodeChanged,
   administrativePublications,
   createAdministrativeProjectionConsumer,
   storeAdministrativeContext,
@@ -38,7 +39,7 @@ describe('administrative source projection', () => {
     expect(await storeAdministrativeContext(db, incoming)).toEqual(incoming)
     expect(db.updateOne).toHaveBeenCalledWith(
       { _id: incoming.districtId, revision: { $lt: 1 } },
-      { $set: incoming },
+      { $set: { ...incoming, lookupRefresh: { dueAt: expect.any(Date), attempts: 0 } } },
       { upsert: true },
     )
   })
@@ -93,6 +94,23 @@ describe('administrative source projection', () => {
     expect(ack).not.toHaveBeenCalled()
     complete()
     await pending
+    expect(ack).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('requires a new BAL after a COG change without retrying incompatible source rows', async () => {
+    const publication = broker()
+    const ack = vi.fn()
+    const refresh = vi.fn().mockRejectedValue(new AdministrativeCodeChanged())
+    await createAdministrativeProjectionConsumer(collection(), publication, refresh)(
+      incoming,
+      0,
+      ack,
+    )
+    expect(publication.publish).toHaveBeenCalledWith(
+      administrativePublications.failed,
+      { reason: 'new-bal-required', original: incoming },
+      expect.anything(),
+    )
     expect(ack).toHaveBeenCalledExactlyOnceWith()
   })
 

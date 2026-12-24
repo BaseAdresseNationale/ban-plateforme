@@ -42,6 +42,41 @@ type StoredDocument = LookupDocument & { payloadHash: string }
 const duplicate = (error: unknown) => record(error) && error.code === 11000
 const maxBsonBytes = 16 * 1024 * 1024 - 1024
 
+export const readContexts = async (db: Db, districtId: string) => {
+  const primary = { readPreference: 'primary' as const }
+  const projection = await db
+    .collection<{ _id: string; current?: unknown }>('administrativeContexts')
+    .findOne({ _id: districtId }, { ...primary, projection: { lookupRefresh: 0 } })
+  const cached = projection
+    ? parseAdministrativeContextUpdate(record(projection.current) ? projection.current : projection)
+    : null
+  if (cached && cached.districtId !== districtId)
+    throw new InvalidLookupInput('Inconsistent administrative context district')
+  const manifest = await db
+    .collection<Pointer>(lookupStorageCollections.manifests)
+    .findOne({ _id: districtId }, primary)
+  const version = manifest
+    ? await db
+        .collection<Version>(lookupStorageCollections.versions)
+        .findOne({ _id: manifest.versionId }, primary)
+    : null
+  if (manifest && !version) throw new PublicationBusy()
+  const active = version ? parseAdministrativeContextUpdate(version.context) : null
+  if (
+    active &&
+    (active.districtId !== districtId || active.revision !== manifest?.administrativeRevision)
+  )
+    throw new InvalidLookupInput('Inconsistent active administrative context')
+  if (
+    cached &&
+    active &&
+    cached.revision === active.revision &&
+    cached.contentHash !== active.contentHash
+  )
+    throw new InvalidLookupInput('Conflicting administrative revision')
+  return { cached, active, unfinished: version?.status === 'prepared' }
+}
+
 export const createMongoLookupStore = (
   db: Db,
   options: {
@@ -313,25 +348,7 @@ export const createMongoLookupStore = (
     },
     manifest: (districtId) => manifests.findOne({ _id: districtId }),
     async context(districtId) {
-      const projection = await db
-        .collection<{ _id: string; current?: unknown }>('administrativeContexts')
-        .findOne({ _id: districtId })
-      const cached = projection
-        ? parseAdministrativeContextUpdate(
-            record(projection.current) ? projection.current : projection,
-          )
-        : null
-      const manifest = await manifests.findOne({ _id: districtId })
-      const version = manifest ? await versions.findOne({ _id: manifest.versionId }) : null
-      if (manifest && !version) throw new PublicationBusy()
-      const active = version ? parseAdministrativeContextUpdate(version.context) : null
-      if (
-        cached &&
-        active &&
-        cached.revision === active.revision &&
-        cached.contentHash !== active.contentHash
-      )
-        throw new InvalidLookupInput('Conflicting administrative revision')
+      const { cached, active } = await readContexts(db, districtId)
       return !active ? cached : !cached || active.revision > cached.revision ? active : cached
     },
     async saveSource(request, bal) {

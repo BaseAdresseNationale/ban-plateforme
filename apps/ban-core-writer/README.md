@@ -29,6 +29,11 @@ reconstruire la publication à partir de la BAL active, y compris au rejeu d’u
 Sans ce raccordement, le callback par défaut ne modifie aucune publication.
 Après trois reprises différées, les erreurs techniques conduisent en quarantaine.
 Si le transfert échoue, le message original reste réessayable.
+Le [rattrapage administratif](src/lookup/publication.md#rattrapage-administratif)
+reprend automatiquement les révisions restées en attente, même après une période
+sans Lookup. Une commande permet aussi le diagnostic et la reconstruction ciblée.
+Si le code INSEE change, une nouvelle BAL est nécessaire pour recalculer les
+clés et les données postales. La publication précédente reste visible jusque-là.
 En cas de perte du cache Mongo, suivre la [procédure de rediffusion](../ban-district-admin/README.md#diagnostiquer-une-livraison-en-attente).
 
 Depuis la racine du worktree, avec Node.js/pnpm du manifeste, packages construits et infrastructure
