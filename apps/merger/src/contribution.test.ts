@@ -62,15 +62,19 @@ describe('enrichment contributions', () => {
     )
   })
 
-  it('restores a compact context only on rows of the same district, regardless of order', () => {
-    const rows = ['abc', 'def', undefined, 'ABC'].map((id_ban_commune, __balRowIndex) => ({
-      ...base,
-      __balRowIndex,
-      id_ban_commune,
-    }))
+  it('sends one context on the first indexed row per district, regardless of arrival order', () => {
+    const rows = ['abc', 'def', undefined, 'ABC', 'DEF', 'ghi'].map(
+      (id_ban_commune, __balRowIndex) => ({
+        ...base,
+        __balRowIndex,
+        id_ban_commune,
+      }),
+    )
     const other = parseContribution(message(rows))
-    const admin = parseContribution(message(rows))
+    const admin = parseContribution(message([...rows].reverse()))
     admin.rows[3].ban_enrich_administrative_context = { revision: 1 }
+    admin.rows[1].ban_enrich_administrative_context = { revision: 3 }
+    admin.rows[4].ban_enrich_administrative_context = { revision: 3 }
     const inputs = {
       beautifier: other,
       'target-key': other,
@@ -78,9 +82,17 @@ describe('enrichment contributions', () => {
       'postal-code': other,
       'ban-district-admin': admin,
     }
-    expect(
-      fuseContributions(inputs).rows.map((row) => row.ban_enrich_administrative_context),
-    ).toEqual([{ revision: 1 }, undefined, undefined, { revision: 1 }])
+    const before = structuredClone(admin)
+    const result = fuseContributions(inputs)
+    expect(result.rows).toStrictEqual([
+      { ...rows[0], ban_enrich_administrative_context: { revision: 1 } },
+      { ...rows[1], ban_enrich_administrative_context: { revision: 3 } },
+      ...rows.slice(2),
+    ])
+    expect(admin).toEqual(before)
+    expect(JSON.stringify(fuseContributions(inputs))).toBe(JSON.stringify(result))
+    admin.rows[0].ban_enrich_administrative_context = { revision: 1 }
+    expect(fuseContributions(inputs)).toEqual(result)
     admin.rows[0].ban_enrich_administrative_context = { revision: 2 }
     expect(() => fuseContributions(inputs)).toThrow('Conflicting administrative contexts')
   })

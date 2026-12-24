@@ -179,6 +179,7 @@ export const getBanObjectsFromBalRows = (
   const addresses: Record<string, BalEntity> = {}
   const commonToponyms: Record<string, BalEntity> = {}
   const districts: Record<string, BalEntity> = {}
+  const contexts = new Map<string, ReturnType<typeof getAdministrativeContext>>()
 
   rows.forEach((row) => {
     const getterLabels = getLabelsFromRow(row, defaultIsoCode)
@@ -197,12 +198,17 @@ export const getBanObjectsFromBalRows = (
 
     // District // TODO: Ne plus composer les district à partir des données de la BAL, mais directement à partir de celle de la BDD PostgreSQL
     if (rowIds.idDistrict) {
+      // En repli, la clé de projection par code peut réunir plusieurs Ban-ID.
+      // Mémoriser le contexte par commune source pour les lignes alternées A, B, A.
+      const id = row.id_ban_commune && canonicalBanUuid(row.id_ban_commune)
+      if (row.ban_enrich_administrative_context) {
+        const context = getAdministrativeContext(row)
+        contexts.set(canonicalBanUuid(context.districtId), context)
+      }
+      const context = id ? contexts.get(id) : undefined
       districts[rowIds.idDistrict] = {
-        ...(districts?.[rowIds.idDistrict] || {}),
         id: rowIds.idDistrict,
-        ...(row.ban_enrich_administrative_context
-          ? { administrativeContext: getAdministrativeContext(row) }
-          : {}),
+        ...(context && context.sourceCog === cog ? { administrativeContext: context } : {}),
         labels: getterLabels('commune_nom') || [],
         meta: {
           ban: {
