@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   active: vi.fn(),
+  hasManifest: vi.fn().mockResolvedValue(false),
   collection: vi.fn(),
   find: vi.fn(),
   rows: vi.fn(),
 }))
 vi.mock('./mongoPublication.js', () => ({
-  createMongoPublication: () => ({ readActive: mocks.active }),
+  createMongoPublication: () => ({ readActive: mocks.active, hasManifest: mocks.hasManifest }),
 }))
 
 import { readMongoPublication } from './readMongoPublication.js'
@@ -60,6 +61,13 @@ describe('active publication reader adapter', () => {
     expect(mocks.active.mock.calls).toEqual([['96001'], ['96001']])
     expect(mocks.find).toHaveBeenCalledTimes(3)
     expect(mocks.find).toHaveBeenCalledWith({ 'meta.insee.cog': '96001' })
+  })
+  it('does not expose legacy records for a retired code', async () => {
+    mocks.hasManifest.mockResolvedValueOnce(true)
+    const result = await readMongoPublication(db, '96001')
+    expect(result.mode).toBe('retired')
+    expect(result.addresses).toEqual([])
+    expect(mocks.collection).not.toHaveBeenCalled()
   })
   it('does not hide an active-read failure behind inherited data', async () => {
     mocks.active.mockRejectedValueOnce(new Error('Synthetic read failure'))

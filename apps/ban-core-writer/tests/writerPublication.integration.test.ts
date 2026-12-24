@@ -120,7 +120,7 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
     ).toEqual(before.rows)
     expect((await store.readActive(row.commune_insee))?.addresses[0].number).toBe('0')
   })
-  it('blocks stale publication after a COG change and accepts a recalculated deposit', async () => {
+  it('rejects an unverified code and blocks a late retry after a newer deposit', async () => {
     const { db, store, row, message, run } = await setup()
     const original = message('stale')
     const fault = vi
@@ -133,7 +133,8 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
       row.id_ban_commune,
       { insee: { cog: currentCog } },
     ])
-    await expect(run(original)).rejects.toThrow('code INSEE modifié')
+    // Un nouveau dépôt avec l’ancien code reste refusé avant validation.
+    await expect(run(message('unverified'))).rejects.toThrow('code INSEE modifié')
     const replacement = message('recalculated')
     replacement.rows[0].commune_insee = currentCog
     await expect(run({ ...replacement, id: original.id })).rejects.toThrow('contenu différent')
@@ -149,6 +150,129 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
       { postgres_done: true, completed: true },
     ])
     await expect(run(original)).rejects.toThrow('dépassé')
+  })
+  it('finishes the approved snapshot after a code change and retires it only on a new publication', async () => {
+    const { db, store, row, message, run } = await setup()
+    const original = message('approved')
+    original.rows[0] = {
+      ...original.rows[0],
+      ban_enrich_ban_target_keys_address: ['synthetic-original'],
+      ban_enrich_postal: { status: 'matched', codes: ['96001'], labels: { '96001': 'FICTIVE' } },
+    }
+    const fault = vi
+      .spyOn(db.collection(names.documents), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic Mongo crash'))
+    await expect(run(original)).rejects.toThrow('Mongo crash')
+    fault.mockRestore()
+    const receipt = async () =>
+      (
+        await pool.query(
+          'SELECT rank, fingerprint, completed FROM ban.writer_deposit WHERE id=$1',
+          [original.id],
+        )
+      ).rows[0]
+    const before = await receipt()
+    const address = async () =>
+      (
+        await pool.query('SELECT xmin::text AS revision FROM ban.address WHERE id=$1', [
+          row.id_ban_adresse,
+        ])
+      ).rows
+    const saved = await address()
+    const next = message('voluntary')
+    next.rows[0].commune_insee = '96972'
+    await pool.query('UPDATE ban.district SET meta=$2 WHERE id=$1', [
+      row.id_ban_commune,
+      { insee: { cog: next.rows[0].commune_insee } },
+    ])
+    await expect(run({ ...next, id: original.id })).rejects.toThrow('contenu différent')
+    const manifests = db.collection(names.manifests)
+    const insert = manifests.insertOne.bind(manifests)
+    const activation = vi.spyOn(manifests, 'insertOne').mockImplementationOnce(async (...args) => {
+      const other = await pool.connect()
+      try {
+        await other.query('BEGIN')
+        await other.query("SET LOCAL lock_timeout = '250ms'")
+        await expect(
+          other.query(
+            `INSERT INTO ban.district(id,labels,"updateDate",meta) VALUES($1,'{}',now(),$2)`,
+            ['00000000-0000-4000-8000-000000999075', { insee: { cog: row.commune_insee } }],
+          ),
+        ).rejects.toMatchObject({ code: '55P03' })
+      } finally {
+        await other.query('ROLLBACK')
+        other.release()
+      }
+      return insert(...args)
+    })
+    await run(original)
+    expect(activation).toHaveBeenCalledOnce()
+    activation.mockRestore()
+    await run(original)
+    expect(await receipt()).toEqual({ ...before, completed: true })
+    expect(await address()).toEqual(saved)
+    expect(
+      (
+        await pool.query("SELECT meta->'insee'->>'cog' AS cog FROM ban.district WHERE id=$1", [
+          row.id_ban_commune,
+        ])
+      ).rows,
+    ).toEqual([{ cog: '96972' }])
+    expect((await store.readActive(row.commune_insee))?.addresses[0].meta.insee.cog).toBe(
+      row.commune_insee,
+    )
+    expect((await store.readActive(row.commune_insee))?.addresses[0].meta).toMatchObject({
+      ban: { targetKeys: ['synthetic-original'] },
+      laPoste: { codePostal: ['96001'] },
+    })
+    expect(await store.manifest('96972')).toBeNull()
+
+    await db
+      .collection('addresses')
+      .insertOne({ meta: { insee: { cog: row.commune_insee } }, number: 'legacy' })
+    const prepare = vi
+      .spyOn(db.collection(names.documents), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic preparation failure'))
+    await expect(run(next)).rejects.toThrow('preparation failure')
+    prepare.mockRestore()
+    expect((await store.manifest(row.commune_insee))?.rank).toEqual(before.rank)
+    await run(next)
+    expect(await store.manifest(row.commune_insee)).toBeNull()
+    expect((await readMongoPublication(db, row.commune_insee)).addresses).toEqual([])
+    expect((await store.readActive('96972'))?.addresses).toHaveLength(1)
+    await run(original)
+    expect(await store.readActive(row.commune_insee)).toBeNull()
+  })
+  it('refuses to publish a frozen code reassigned to another active district', async () => {
+    const { db, store, row, message, run } = await setup()
+    const original = message('reassigned')
+    const fault = vi
+      .spyOn(db.collection(names.documents), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic Mongo crash'))
+    await expect(run(original)).rejects.toThrow('Mongo crash')
+    fault.mockRestore()
+    await pool.query('UPDATE ban.district SET meta=$2 WHERE id=$1', [
+      row.id_ban_commune,
+      { insee: { cog: '96974' } },
+    ])
+    await pool.query(
+      `INSERT INTO ban.district(id,labels,"updateDate",meta) VALUES($1,'{}',now(),$2)`,
+      ['00000000-0000-4000-8000-000000999074', { insee: { cog: row.commune_insee } }],
+    )
+    await expect(run(original)).rejects.toThrow('réattribué')
+    expect(await store.manifest(row.commune_insee)).toBeNull()
+  })
+  it('keeps blocking an inactive district on a validated retry', async () => {
+    const { db, store, row, message, run } = await setup()
+    const original = message('inactive')
+    const fault = vi
+      .spyOn(db.collection(names.documents), 'updateOne')
+      .mockRejectedValueOnce(new Error('Synthetic Mongo crash'))
+    await expect(run(original)).rejects.toThrow('Mongo crash')
+    fault.mockRestore()
+    await pool.query('UPDATE ban.district SET "isActive"=false WHERE id=$1', [row.id_ban_commune])
+    await expect(run(original)).rejects.toThrow('inactive')
+    expect(await store.manifest(row.commune_insee)).toBeNull()
   })
   it('recognizes activation after a crash before final marking and does not republish', async () => {
     const { db, store, row, message, run } = await setup()
@@ -172,6 +296,10 @@ describe.skipIf(!enabled)('canonical PostgreSQL to standalone MongoDB publicatio
     ).rejects.toThrow('final marking')
     const active = await store.manifest(row.commune_insee)
     expect(active).not.toBeNull()
+    await pool.query('UPDATE ban.district SET meta=$2 WHERE id=$1', [
+      row.id_ban_commune,
+      { insee: { cog: '96973' } },
+    ])
     await run(input)
     expect(await store.manifest(row.commune_insee)).toEqual(active)
     expect(await db.collection(names.versions).countDocuments()).toBe(1)

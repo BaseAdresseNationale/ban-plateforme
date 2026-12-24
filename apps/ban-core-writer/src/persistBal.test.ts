@@ -166,7 +166,11 @@ describe('BAL persistence policy', () => {
 describe('durable stage resumption', () => {
   beforeEach(() => {
     query.mockReset().mockImplementation(async (sql: string) => ({
-      rows: sql.startsWith('SELECT id FROM ban.district') ? [{ id: row.id_ban_commune }] : [],
+      rows: sql.startsWith('SELECT id FROM ban.district')
+        ? [{ id: row.id_ban_commune }]
+        : sql.startsWith('SELECT key FROM ban.writer_partition')
+          ? [{ key: 'cog:96001' }, { key: `id:${row.id_ban_commune}` }]
+          : [],
       rowCount: 1,
     }))
   })
@@ -186,6 +190,15 @@ describe('durable stage resumption', () => {
         due_at: null,
       },
     }
+    await query.withImplementation(
+      async () => ({ rows: [], rowCount: 0 }),
+      async () => {
+        await expect(
+          persistBal(pool, { id: 'resume', rows: [row] }, publish, progress),
+        ).rejects.toThrow('Rang de publication')
+        expect(publish).not.toHaveBeenCalled()
+      },
+    )
     await persistBal(pool, { id: 'resume', rows: [row] }, publish, progress)
     expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban.'))).toBe(false)
     expect(publish).toHaveBeenCalledOnce()

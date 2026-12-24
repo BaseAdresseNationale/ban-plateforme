@@ -315,7 +315,11 @@ describe.skipIf(!enabled)('PostgreSQL durable writer receipts', () => {
       upper.id_ban_commune,
       { insee: { cog: '96989' } },
     ])
-    await expect(run(old)).rejects.toThrow('code INSEE modifié')
+    // Une BAL jamais validée ne bénéficie pas du reçu de l'autre dépôt.
+    await expect(run({ ...old, id: 'case-unverified' })).rejects.toThrow('code INSEE modifié')
+    const retry = vi.fn().mockRejectedValue(new Error('Synthetic second outage'))
+    await expect(run(old, retry)).rejects.toThrow('second outage')
+    expect(retry).toHaveBeenCalledOnce()
     await run(newer)
     const publish = vi.fn().mockResolvedValue(undefined)
     await expect(run(old, publish)).rejects.toThrow('plus récente')
