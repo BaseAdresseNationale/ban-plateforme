@@ -7,6 +7,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { type Socket, createConnection, createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -66,16 +67,92 @@ export const waitFor = async (check: () => boolean | Promise<boolean>, duration 
   }
   throw new Error('Owned lookup pipeline condition timed out')
 }
-const waitReady = async (check: () => Promise<boolean>) =>
-  waitFor(async () => {
-    try {
-      return await check()
-    } catch {
-      return false
+// A loopback-only cut affects the API's own sockets, never a worker's or the broker itself.
+async function apiLink(target: number, stoppers: (() => Promise<unknown>)[], silent = false) {
+  const sockets = new Set<Socket>()
+  let enabled = false
+  const server = createServer((client) => {
+    if (!enabled) {
+      if (!silent) return client.destroy()
+      // Silence during AMQP negotiation rather than an immediate TCP refusal.
+      sockets.add(client)
+      client.on('error', () => client.destroy())
+      client.on('close', () => sockets.delete(client))
+      client.resume()
+      return
     }
-  }, 45000)
+    const service = createConnection(target, '127.0.0.1')
+    for (const socket of [client, service]) {
+      sockets.add(socket)
+      socket.on('error', () => socket.destroy())
+      socket.on('close', () => {
+        sockets.delete(socket)
+        client.destroy()
+        service.destroy()
+      })
+    }
+    service.pipe(client).pipe(service)
+  })
+  const set = (open: boolean) => {
+    enabled = open
+    for (const socket of sockets) socket.destroy()
+  }
+  await new Promise<void>((done, fail) => {
+    server.once('error', fail)
+    server.listen(0, '127.0.0.1', done)
+  })
+  stoppers.push(async () => {
+    set(false)
+    await new Promise<void>((done) => server.close(() => done()))
+  })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object' && address.address === '127.0.0.1')
+  return { port: address.port, set }
+}
 
-export async function createPipelineFixture() {
+/** Le hook de fin reçoit stop avant la première acquisition, même si le démarrage expire. */
+export function startTestPipeline(cutApiLinks = false) {
+  const controller = new AbortController()
+  const ready = Promise.resolve().then(() =>
+    createPipelineFixture({ cutApiLinks, signal: controller.signal }),
+  )
+  const stop = async () => {
+    controller.abort()
+    try {
+      // Si l'initialisation échoue, elle a déjà appelé son propre nettoyage.
+      const fixture = await ready.catch(() => undefined)
+      await fixture?.stop()
+    } finally {
+      process.off('SIGINT', interrupt)
+      process.off('SIGTERM', interrupt)
+    }
+  }
+  const interrupt = () => {
+    process.exitCode = 1
+    void stop().catch(() => console.error('[lookup-pipeline] Cleanup failed'))
+  }
+  process.on('SIGINT', interrupt)
+  process.on('SIGTERM', interrupt)
+  return { ready, stop }
+}
+
+export async function createPipelineFixture({
+  cutApiLinks = false,
+  signal,
+}: {
+  cutApiLinks?: boolean
+  signal?: AbortSignal
+} = {}) {
+  signal?.throwIfAborted()
+  const waitReady = async (check: () => Promise<boolean>) =>
+    waitFor(async () => {
+      signal?.throwIfAborted()
+      try {
+        return await check()
+      } catch {
+        return false
+      }
+    }, 45000)
   for (const name of ['.env', 'packages/prisma-client/.env'])
     assert.equal(existsSync(`${root}/${name}`), false, 'Personal environment must be absent')
   assert.match(
@@ -206,6 +283,7 @@ export async function createPipelineFixture() {
   try {
     for (const resource of resources) docker('image', 'inspect', resource.image)
     for (const resource of resources) {
+      await delay(0, undefined, { signal })
       const extra =
         resource.port === '5432'
           ? [
@@ -268,6 +346,7 @@ export async function createPipelineFixture() {
       return true
     })
     const verifyDatabase = async () => {
+      signal?.throwIfAborted()
       port(resources[0])
       assert.deepEqual(
         (await activePool.query('SELECT current_database() AS db,current_user AS role')).rows[0],
@@ -474,6 +553,7 @@ export async function createPipelineFixture() {
     ])
       Object.assign(vhost.subscriptions, { [`fixture-failed-${name}`]: { queue, prefetch: 1 } })
     try {
+      signal?.throwIfAborted()
       broker = await rascal.BrokerAsPromised.create(config)
     } catch (error) {
       await shutdownFailedBroker(error)
@@ -497,6 +577,7 @@ export async function createPipelineFixture() {
         ack: (error?: Error, recovery?: unknown) => unknown,
       ) => Promise<void> | void,
     ) => {
+      signal?.throwIfAborted()
       const subscription = await activeBroker.subscribe(name)
       subscription.on('error', () => {})
       subscription.on('message', (message, content, ack) => {
@@ -627,6 +708,7 @@ export async function createPipelineFixture() {
       ...rabbitEnv,
     }
     const startService = async (name: string) => {
+      signal?.throwIfAborted()
       const entry = `${root}/apps/${name}/dist/index.js`
       assert.ok(existsSync(entry), `Build ${name} before running the lookup recipe`)
       const child = spawn(process.execPath, [entry], {
@@ -660,6 +742,7 @@ export async function createPipelineFixture() {
       })
       child.stderr?.resume()
       await waitFor(() => {
+        signal?.throwIfAborted()
         assert.equal(spawnFailed, false, `Owned ${name} could not start`)
         assert.equal(child.exitCode, null, `Owned ${name} exited before readiness`)
         assert.equal(child.signalCode, null, `Owned ${name} was interrupted`)
@@ -669,7 +752,19 @@ export async function createPipelineFixture() {
     for (const service of ['ban-core-writer', 'merger', 'beautifier', 'old-district', 'bal-parser'])
       await startService(service)
 
-    const mongoRead = `mongodb://lookup_reader:lookup-test-only@127.0.0.1:${mongoPort}/${namespace}?authSource=${namespace}`
+    signal?.throwIfAborted()
+    const links = cutApiLinks
+      ? {
+          mongodb: await apiLink(mongoPort, stoppers),
+          postgresql: await apiLink(pgPort, stoppers),
+          rabbitmq: await apiLink(rabbitPort, stoppers, true),
+        }
+      : undefined
+    const mongoApiPort = links?.mongodb.port ?? mongoPort
+    const pgApiUrl = new URL(pgUrl)
+    pgApiUrl.port = String(links?.postgresql.port ?? pgPort)
+    pgApiUrl.searchParams.set('application_name', `lookup_api_${suffix}`)
+    const mongoRead = `mongodb://lookup_reader:lookup-test-only@127.0.0.1:${mongoApiPort}/${namespace}?authSource=${namespace}`
     const apiEntry = `${root}/apps/ban-core-api/dist/index.js`
     assert.ok(existsSync(apiEntry), 'Build the API before running the lookup recipe')
     api = spawn(process.execPath, [apiEntry], {
@@ -677,17 +772,18 @@ export async function createPipelineFixture() {
       env: {
         PATH: process.env.PATH,
         NODE_OPTIONS: '',
-        PG_URL: `${pgUrl}&application_name=lookup_api_${suffix}`,
+        PG_URL: pgApiUrl.href,
         PG_HOST: '127.0.0.1',
-        PG_PORT: String(pgPort),
+        PG_PORT: pgApiUrl.port,
         PG_DB: namespace,
         PG_USER: 'lookup_test',
         PG_PASSWORD: 'lookup-test-only',
         MONGO_URI: mongoRead,
         MONGO_HOST: '127.0.0.1',
-        MONGO_PORT: String(mongoPort),
+        MONGO_PORT: String(mongoApiPort),
         MONGO_DB: namespace,
         ...rabbitEnv,
+        RABBITMQ_PORT: String(links?.rabbitmq.port ?? rabbitPort),
         BAN_CORE_API_HOST: '127.0.0.1',
         BAN_CORE_API_PORT: '0',
         EXPORT_STORAGE: 'local',
@@ -695,6 +791,7 @@ export async function createPipelineFixture() {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const activeApi = api
+    activeApi.stderr?.resume()
     const apiOutput = activeApi.stdout
     assert.ok(apiOutput)
     apiExited = new Promise<void>((done) => {
@@ -702,8 +799,17 @@ export async function createPipelineFixture() {
       activeApi.once('error', () => done())
     })
     const base = await new Promise<string>((done, reject) => {
+      signal?.throwIfAborted()
       let output = ''
       const timer = setTimeout(() => reject(new Error('Owned API startup timed out')), 15000)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          reject(new Error('Owned API startup cancelled'))
+        },
+        { once: true },
+      )
       activeApi.once('error', () => {
         clearTimeout(timer)
         reject(new Error('Owned API could not start'))
@@ -713,7 +819,7 @@ export async function createPipelineFixture() {
         reject(new Error('Owned API exited before readiness'))
       })
       apiOutput.on('data', (chunk) => {
-        output += chunk.toString()
+        output = (output + chunk.toString()).slice(-1024)
         const match = /HTTP 127\.0\.0\.1:(\d+)/.exec(output)
         if (match) {
           clearTimeout(timer)
@@ -809,8 +915,10 @@ export async function createPipelineFixture() {
         true,
       )
     }
+    signal?.throwIfAborted()
     return {
       base,
+      links,
       get,
       submit,
       replay,

@@ -1,9 +1,9 @@
 import 'dotenv/config.js' // eslint-disable-line import/no-unassigned-import
 
 import express, { type Request } from 'express'
-import { logger } from '@ban/tools'
 
-import { handleApiResponse, type ApiResponseWriter } from '../../helper/handleApiResponse.js'
+import { type ApiResponseWriter, handleApiResponse } from '../../helper/handleApiResponse.js'
+import { exportFailure } from '../data/exports/failure.js'
 import { getDataExportStatus } from '../data/exports/status.js'
 
 const app = express.Router()
@@ -27,8 +27,7 @@ export const getExportReportRouteHandler = async (
 
     return handleApiResponse(res, 200, 'Export report', exportStatus)
   } catch (error) {
-    logger.error('[ban-core-api] Error retrieving export report', error)
-    return handleApiResponse(res, 500, 'Internal server error', {})
+    return exportFailure(res, error)
   }
 }
 

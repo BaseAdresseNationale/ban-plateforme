@@ -49,6 +49,8 @@ paths:
               example: No file uploaded
         "500":
           $ref: "#/components/responses/BalProcessingError"
+        "503":
+          $ref: "#/components/responses/BalUnavailable"
   /bal/text:
     post:
       summary: Mettre un contenu BAL textuel en file de traitement
@@ -95,8 +97,20 @@ paths:
               example: No BAL data provided
         "500":
           $ref: "#/components/responses/BalProcessingError"
+        "503":
+          $ref: "#/components/responses/BalUnavailable"
 components:
   responses:
+    BalUnavailable:
+      description: RabbitMQ inaccessible ou routage non confirmé. Si la confirmation est perdue, un nouvel envoi peut créer un doublon.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string, const: Publication BAL indisponible }
+          example: { error: Publication BAL indisponible }
     BalProcessingError:
       description: Échec de lecture du CSV ou de publication du message brut vers bal-parser.
       content:

@@ -5,20 +5,25 @@ import { pathToFileURL } from 'node:url'
 import type { Db } from 'mongodb'
 import { MongoClient } from 'mongodb'
 
-import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
-
 import type { CoreAppOptions } from './app.js'
 import { createCoreApp } from './app.js'
 import { readCoreApiConfig } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
+import { brokerAvailable, startBroker } from './rabbitmq.broker.js'
+import { createHealthCheck } from './routes/health/index.js'
 
 type LegacyRuntime = Pick<CoreAppOptions, 'balRoutes' | 'dataRoutes' | 'reportRoutes'> & {
+  probePostgres?(): Promise<unknown>
+  probeRabbit?(): boolean
   close(): Promise<void>
 }
 interface Runtime {
   env?: NodeJS.ProcessEnv
   loadLegacy?: (uploadDirectory?: string) => Promise<LegacyRuntime>
-  connectMongo?: (uri: string, database: string) => Promise<{ db: Db; close(): Promise<void> }>
+  connectMongo?: (
+    uri: string,
+    database: string,
+  ) => Promise<{ db: Db; connect?(): Promise<unknown>; close(): Promise<void> }>
   report?: (event: string) => void
   uploadDirectory?: string
 }
@@ -28,8 +33,7 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
   const [
     { default: dataRoutes },
     { default: reportRoutes },
-    { rabbitmqConfig },
-    { setRabbitMqBroker },
+    { rabbitmqConfigForAttempt },
     { createBalRouter },
     { default: rascal },
     { pgPool },
@@ -37,38 +41,36 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
     import('./routes/data/index.js'),
     import('./routes/reports/index.js'),
     import('./rabbitmq.config.js'),
-    import('./rabbitmq.broker.js'),
     import('./routes/bal/index.js'),
     import('rascal'),
     import('@ban/api'),
   ])
-  let acquired: Awaited<ReturnType<typeof rascal.BrokerAsPromised.create>> | undefined
-  try {
-    const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
-    acquired = broker
-    broker.on('error', () => console.error('[ban-core-api] Broker unavailable'))
-    const balRoutes = createBalRouter(uploadDirectory)
-    setRabbitMqBroker(broker)
-    return {
-      dataRoutes,
-      reportRoutes,
-      balRoutes,
-      async close() {
-        try {
-          await broker.shutdown()
-        } finally {
-          await pgPool.end()
-        }
-      },
-    }
-  } catch (error) {
+  let stopBroker: (() => Promise<void>) | undefined
+  const close = async () => {
     try {
-      if (acquired) await acquired.shutdown()
-      else await shutdownFailedBroker(error)
+      await stopBroker?.()
     } finally {
       await pgPool.end()
     }
-    throw new Error('API broker startup failed')
+  }
+  try {
+    pgPool.options.connectionTimeoutMillis = 3_000
+    pgPool.options.query_timeout = 5_000
+    pgPool.on('error', () => console.error('[ban-core-api] Idle PostgreSQL connection lost'))
+    stopBroker = await startBroker((signal) =>
+      rascal.BrokerAsPromised.create(rabbitmqConfigForAttempt(signal)),
+    )
+    return {
+      dataRoutes,
+      reportRoutes,
+      balRoutes: createBalRouter(uploadDirectory),
+      probePostgres: () => pgPool.query('SELECT 1'),
+      probeRabbit: brokerAvailable,
+      close,
+    }
+  } catch {
+    await close()
+    throw new Error('API routes startup failed')
   }
 }
 
@@ -89,8 +91,11 @@ export async function startCoreApi(runtime: Runtime = {}) {
           readPreference: 'primary',
         })
         try {
-          await client.connect()
-          return { db: client.db(database), close: () => client.close() }
+          return {
+            db: client.db(database),
+            connect: () => client.connect(),
+            close: () => client.close(),
+          }
         } catch {
           await client.close()
           throw new Error('Mongo unavailable')
@@ -98,9 +103,24 @@ export async function startCoreApi(runtime: Runtime = {}) {
       })
     )(config.mongoUri, config.mongoDatabase)
     legacy = await (runtime.loadLegacy ?? loadLegacyRuntime)(runtime.uploadDirectory)
+    // A failed initial auto-connect leaves a closed topology. Explicit connect() shares
+    // the driver's connection lock and is a no-op on an already connected client.
+    const { db, connect } = mongo
+    const read = createLookupReader(createMongoLookupStore(db))
     const app = createCoreApp({
       ...legacy,
-      lookup: createLookupReader(createMongoLookupStore(mongo.db)),
+      lookup: async (id) => {
+        await connect?.()
+        return read(id)
+      },
+      health: createHealthCheck({
+        mongodb: async () => {
+          await connect?.()
+          return db.command({ ping: 1 }, { timeoutMS: 3_000 })
+        },
+        postgresql: legacy.probePostgres,
+        rabbitmq: legacy.probeRabbit,
+      }),
     })
     server = await new Promise<Server>((resolveServer, reject) => {
       const listener = app.listen(config.port, config.host, () => {

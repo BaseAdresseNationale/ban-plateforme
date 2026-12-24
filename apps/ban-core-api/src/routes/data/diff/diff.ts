@@ -1,12 +1,14 @@
 import 'dotenv/config.js' // eslint-disable-line import/no-unassigned-import
 
 import express from 'express'
+
 import { logger } from '@ban/tools'
 
 import { handleApiResponse } from '../../../helper/handleApiResponse.js'
-import { diffRequestConfigs as requestConfig } from './diff-config.js'
 import { enqueueDataExportRequest } from '../exports/enqueue.js'
+import { exportFailure } from '../exports/failure.js'
 import { getDiffExportRequestParams } from '../exports/request.js'
+import { diffRequestConfigs as requestConfig } from './diff-config.js'
 
 const app = express.Router()
 
@@ -20,11 +22,10 @@ app.get('/:dep', async (req, res) => {
   try {
     const exportRequest = await enqueueDataExportRequest('diff', parsedRequest.params)
 
-    logger.info("[ban-core-api] Demande d'export differentiel envoyee", exportRequest)
+    logger.info("[ban-core-api] Demande d'export differentiel envoyee")
     return handleApiResponse(res, 202, 'Export request accepted', exportRequest)
   } catch (error) {
-    logger.error('[ban-core-api] Error enqueueing differential export request', error)
-    return handleApiResponse(res, 500, 'Internal server error', {})
+    return exportFailure(res, error, 'diff')
   }
 })
 
