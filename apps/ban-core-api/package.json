@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit --project tsconfig.json",
     "test:lookup:http": "RUN_LOOKUP_HTTP_TESTS=1 tsx --test test/lookup.http.mts",
     "test:lookup:pipeline": "RUN_LOOKUP_PIPELINE_TESTS=1 tsx --test test/lookup.pipeline.mts",
+    "test:lookup:availability": "RUN_LOOKUP_AVAILABILITY_TESTS=1 tsx --test test/lookup.availability.mts",
     "lookup:recipe": "tsx scripts/lookup-recipe.mts"
   },
   "dependencies": {

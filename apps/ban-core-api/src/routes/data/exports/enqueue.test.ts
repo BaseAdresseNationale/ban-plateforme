@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   pgQuery: vi.fn(),
+  brokerAvailable: vi.fn(() => true),
   publishRabbitMqMessage: vi.fn(),
 }))
 
@@ -21,7 +22,9 @@ vi.mock('../../../rabbitmq.config.js', () => ({
   },
 }))
 
-vi.mock('../../../rabbitmq.broker.js', () => ({
+vi.mock('../../../rabbitmq.broker.js', async (original) => ({
+  ...(await original<typeof import('../../../rabbitmq.broker.js')>()),
+  brokerAvailable: mocks.brokerAvailable,
   publishRabbitMqMessage: mocks.publishRabbitMqMessage,
 }))
 
@@ -105,5 +108,41 @@ describe('enqueueDataExportRequest', () => {
       expect.stringContaining('UPDATE ban.job_status'),
       ['export-token', 'error', 'RabbitMQ unavailable', expect.any(Date)],
     )
+    expect(mocks.pgQuery.mock.calls[1][0]).toContain("WHERE id = $1 AND status = 'pending'")
+  })
+  it('keeps the original failure if recording the delivery error also fails', async () => {
+    const { BrokerUnavailable } = await import('../../../rabbitmq.broker.js')
+    const error = new BrokerUnavailable()
+    mocks.publishRabbitMqMessage.mockRejectedValueOnce(error)
+    mocks.pgQuery.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(new Error('private'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(enqueueDataExportRequest('diff', params)).rejects.toBe(error)
+      expect(error.exportToken).toBe('export-token')
+      expect(log).toHaveBeenCalledExactlyOnceWith('[ban-core-api] Export status update unavailable')
+    } finally {
+      log.mockRestore()
+    }
+  })
+  it.each(['full', 'diff'] as const)(
+    'keeps the %s tracking token when the job has already advanced',
+    async (kind) => {
+      const { BrokerUnavailable } = await import('../../../rabbitmq.broker.js')
+      mocks.publishRabbitMqMessage.mockRejectedValueOnce(new BrokerUnavailable())
+      mocks.pgQuery.mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rowCount: 0 })
+      const { from, to, ...selection } = params
+      const input = kind === 'full' ? { ...selection, at: to } : { ...selection, from, to }
+      await expect(enqueueDataExportRequest(kind, input)).rejects.toMatchObject({
+        exportToken: 'export-token',
+      })
+      expect(mocks.pgQuery.mock.calls[1][0]).toContain("WHERE id = $1 AND status = 'pending'")
+    },
+  )
+
+  it('does not insert a pending job during a known broker outage', async () => {
+    mocks.brokerAvailable.mockReturnValueOnce(false)
+    await expect(enqueueDataExportRequest('diff', params)).rejects.toThrow('RabbitMQ unavailable')
+    expect(mocks.pgQuery).not.toHaveBeenCalled()
+    expect(mocks.publishRabbitMqMessage).not.toHaveBeenCalled()
   })
 })

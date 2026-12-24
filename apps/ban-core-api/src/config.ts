@@ -1,4 +1,23 @@
+import { isIPv6 } from 'node:net'
+
 export const readCoreApiConfig = (env: NodeJS.ProcessEnv) => {
+  if (env.PG_URL !== undefined) {
+    const url = URL.parse(env.PG_URL)
+    if (
+      !url ||
+      !['postgres:', 'postgresql:'].includes(url.protocol) ||
+      !url.hostname ||
+      url.pathname.length < 2
+    )
+      throw new Error('Invalid API PostgreSQL configuration')
+  }
+  if (
+    env.RABBITMQ_PORT !== undefined &&
+    (!/^\d+$/.test(env.RABBITMQ_PORT) ||
+      Number(env.RABBITMQ_PORT) < 1 ||
+      Number(env.RABBITMQ_PORT) > 65535)
+  )
+    throw new Error('Invalid API RabbitMQ configuration')
   const rawPort = env.BAN_CORE_API_PORT || env.PORT || '3000'
   const port = Number(rawPort)
   const host = env.BAN_CORE_API_HOST ?? '0.0.0.0'
@@ -17,7 +36,8 @@ export const readCoreApiConfig = (env: NodeJS.ProcessEnv) => {
     if (Boolean(user) !== Boolean(password))
       throw new Error('Incomplete lookup MongoDB authentication')
     const auth = user ? `${encodeURIComponent(user)}:${encodeURIComponent(password)}@` : ''
-    uri = `mongodb://${auth}${mongoHost}:${mongoPort}`
+    const server = isIPv6(mongoHost) ? `[${mongoHost}]` : mongoHost
+    uri = `mongodb://${auth}${server}:${mongoPort}`
   }
   // The driver validates full MongoDB syntax, including valid multi-host replica-set URIs.
   if (!/^mongodb(?:\+srv)?:\/\/[^/?#]+/.test(uri))

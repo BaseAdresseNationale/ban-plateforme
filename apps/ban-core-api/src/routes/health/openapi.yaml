@@ -20,11 +20,12 @@ paths:
               example: pong
   /health:
     get:
-      summary: Consulter la vivacité du serveur HTTP
+      summary: Vérifier la disponibilité des dépendances de l’API
       description: |
-        Conserve la réponse de santé existante. Le statut ok indique seulement
-        que le serveur HTTP répond ; il ne garantit pas la disponibilité des
-        bases, du broker, des workers ou la réussite des traitements asynchrones.
+        Vérifie une requête PostgreSQL, un ping MongoDB et l’état de la connexion
+        RabbitMQ. Les sondes simultanées partagent leurs vérifications. Le statut
+        ne garantit ni les permissions métier, ni le routage d’une publication,
+        ni la présence de données ou de consommateurs. Utiliser /ping pour la vivacité.
       tags:
         - Santé
       security: []
@@ -44,3 +45,19 @@ paths:
                     const: ok
               example:
                 status: ok
+        "503":
+          description: Les routes indépendantes des services signalés restent disponibles.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, unavailable]
+                properties:
+                  status: { type: string, const: degraded }
+                  unavailable:
+                    type: array
+                    minItems: 1
+                    uniqueItems: true
+                    items: { type: string, enum: [mongodb, postgresql, rabbitmq] }
+              example: { status: degraded, unavailable: [mongodb] }

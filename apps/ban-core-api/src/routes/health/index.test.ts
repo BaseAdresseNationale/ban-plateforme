@@ -4,15 +4,16 @@ import { readFile } from 'node:fs/promises'
 import SwaggerParser from '@apidevtools/swagger-parser'
 import type { Request, Response } from 'express'
 import express from 'express'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { bundleOpenApi } from '../../documentation/openapi.js'
-import healthRoutes from './index.js'
+import healthRoutes, { type HealthCheck, createHealthCheck } from './index.js'
 
 // Requêtes passées au vrai routeur et à la vraie sérialisation Express,
 // sans démarrer index.ts, ouvrir un socket ou charger une configuration métier.
-async function request(url: string, method = 'GET') {
+async function request(url: string, method = 'GET', health?: HealthCheck) {
   const app = express()
+  app.locals.health = health
   app.use('/', healthRoutes)
   return new Promise<{ status: number; body: string; type?: string }>((resolve, reject) => {
     const req = Object.assign(new EventEmitter(), { url, method, headers: {} }) as Request
@@ -38,6 +39,25 @@ async function request(url: string, method = 'GET') {
 }
 
 describe('health router', () => {
+  it('coalesces health checks, shields private errors and recovers without affecting ping', async () => {
+    const mongodb = vi.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValue(true)
+    const rabbitmq = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    const check = createHealthCheck({ mongodb, rabbitmq, postgresql: async () => true })
+    expect((await request('/ping', 'GET', check)).status).toBe(200)
+    expect(mongodb).not.toHaveBeenCalled()
+    const [one, two] = await Promise.all([
+      request('/health', 'GET', check),
+      request('/health', 'GET', check),
+    ])
+    expect(one).toEqual(two)
+    expect(one.status).toBe(503)
+    expect(JSON.parse(one.body)).toEqual({
+      status: 'degraded',
+      unavailable: ['mongodb', 'rabbitmq'],
+    })
+    expect(mongodb).toHaveBeenCalledOnce()
+    expect((await request('/health', 'GET', check)).body).toBe('{"status":"ok"}')
+  })
   it('returns the historical ping status, body and content type without services', async () => {
     expect(await request('/ping')).toEqual({
       status: 200,

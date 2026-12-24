@@ -47,6 +47,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ExportUnavailable"
   /api/data/diff/{dep}:
     get:
       summary: Demander un export differentiel asynchrone
@@ -98,6 +100,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ExportUnavailable"
   /api/reports/exports/{token}:
     get:
       summary: Consulter le rapport d'une demande d'export
@@ -150,6 +154,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          description: PostgreSQL indisponible pour la consultation du rapport.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   parameters:
     DepartmentPath:
@@ -183,6 +193,24 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    ExportUnavailable:
+      description: >-
+        PostgreSQL indisponible ou publication RabbitMQ non confirmée. Si une demande
+        est enregistrée, consulter le rapport avec response.token avant tout nouvel envoi.
+        La perte de confirmation ne garantit pas que le message soit absent.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorResponse"
+              - type: object
+                properties:
+                  response:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        description: Jeton de suivi disponible après enregistrement de la demande.
     InternalServerError:
       description: Erreur interne lors de la creation de la demande d'export.
       content:
