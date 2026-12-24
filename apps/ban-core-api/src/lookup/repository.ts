@@ -63,6 +63,7 @@ export const createLookupReader =
   async (inputId) => {
     const id = canonicalBanUuid(inputId)
     try {
+      let inactive: Map<string, LookupManifest | null> | undefined
       for (let attempt = 0; attempt < 3; attempt++) {
         const candidates = await store.aliases(id)
         if (candidates.length === 0) return null
@@ -85,10 +86,19 @@ export const createLookupReader =
         }
         if (active.size > 1) throw new LookupUnavailable()
         if (active.size === 0) {
-          // Alias scanning may precede a manifest cutover: retry the entire read before 404.
-          if (attempt < 2) continue
+          // A cutover between alias and manifest reads can hide a still active object.
+          if (attempt < 2) {
+            inactive = manifests
+            continue
+          }
+          if (!inactive || inactive.size !== manifests.size) throw new LookupUnavailable()
+          for (const [district, current] of manifests) {
+            if (!inactive.has(district) || inactive.get(district)?.versionId !== current?.versionId)
+              throw new LookupUnavailable()
+          }
           return null
         }
+        inactive = undefined
         const selected = [...active.values()][0]
         const document = await store.document(selected.documentId, selected.versionId)
         if (document === null) {

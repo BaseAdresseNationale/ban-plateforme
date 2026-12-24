@@ -63,7 +63,7 @@ paths:
               schema: { $ref: "#/components/schemas/LookupError" }
               example: { code: 404, message: Objet BAN introuvable }
         "503":
-          description: MongoDB indisponible, données incohérentes, alias actif ambigu ou version nettoyée pendant les lectures bornées.
+          description: MongoDB indisponible, données incohérentes, alias actif ambigu, version nettoyée ou bascules successives empêchant de confirmer une absence en trois lectures.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LookupError" }
