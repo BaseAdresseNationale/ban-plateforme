@@ -150,7 +150,11 @@ fi
 ### === Chargement et résolution de l'environnement ===
 echo "📖 Chargement des variables depuis $ENV_FILE"
 # Charger dotenv sans exécuter son contenu ni écraser l'environnement fourni.
-eval "$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE" || printf '\nexit 1\n')"
+if [ "$START_MODE" = "docker" ]; then
+  eval "$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE" MONGO_DB || printf '\nexit 1\n')"
+else
+  eval "$(node "$SCRIPTPATH/load-env.mjs" "$ENV_FILE" || printf '\nexit 1\n')"
+fi
 
 # Defaults based on mode for hosts
 if [ "$START_MODE" = "docker" ]; then
@@ -166,6 +170,7 @@ fi
 : "${RABBITMQ_PORT:=5672}"; : "${RABBITMQ_USER:=guest}"; : "${RABBITMQ_PASSWORD:=guest}"
 : "${PG_PORT:=5432}"; : "${PG_DB:=ban}"; : "${PG_USER:=ban}"; : "${PG_PASSWORD:=ban}"
 : "${MONGO_PORT:=27017}"; : "${MONGO_DB:=ban}"
+export MONGO_DB
 
 : "${RABBIT_URL:="amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${RABBITMQ_HOST}:${RABBITMQ_PORT}"}"
 : "${PG_URI:="postgres://${PG_USER}:${PG_PASSWORD}@${PG_HOST}:${PG_PORT}/${PG_DB}"}"
@@ -278,4 +283,4 @@ else
 fi
 
 echo "🐇 RabbitMQ UI : http://localhost:15672"
-echo "✅ BAN démarré en mode $([ "$START_MODE" == "docker" ] && echo Docker || echo Local) !"
+echo "✅ Lancement BAN demandé en mode $([ "$START_MODE" == "docker" ] && echo Docker || echo Local) !"

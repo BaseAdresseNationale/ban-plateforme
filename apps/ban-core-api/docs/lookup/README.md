@@ -27,6 +27,16 @@ Le port est `BAN_CORE_API_PORT`, puis `PORT`, puis `3000`. `BAN_CORE_API_HOST` c
 par défaut l’écoute historique sur `0.0.0.0` ; utiliser `127.0.0.1` pour une recette locale.
 Le port `0` réserve automatiquement un port libre dans les harnais explicites.
 
+Avec le lanceur d’artefacts en mode Docker, `BAN_CORE_API_PORT` désigne le port
+hôte (3001 par défaut). Le conteneur écoute toujours sur 3000. En mode local et
+Docker, ce lanceur transmet `MONGO_DB` (par défaut `ban`, même avec une URI).
+Les artefacts Docker de l’API et du writer reçoivent la même base. Le lanceur
+refuse avant démarrage une valeur de `MONGO_DB` du terminal qui contredit
+le fichier choisi. Utilisez des artefacts compatibles et indiquez explicitement
+la base souhaitée. Le lancement ne garantit pas que l’API
+est prête. Le plan de production utilise `PORT` pour les deux côtés du mappage
+et exige une base explicite dans la configuration de l’API.
+
 ```sh
 # Installation des dépendances aux versions verrouillées
 pnpm install --frozen-lockfile
