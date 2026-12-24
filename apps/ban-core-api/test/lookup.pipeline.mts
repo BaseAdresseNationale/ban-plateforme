@@ -80,11 +80,29 @@ describe('real enrichment to coherent Mongo lookup HTTP', { skip: !enabled }, ()
   it('replays the original parsed BAL without a new target-key identity or Mongo version', async () => {
     const test = requireFixture()
     await test.replay(initialId)
-    await waitFor(
-      () =>
-        test.observed.filter((item) => item.id === initialId && item.service === 'target-key')
-          .length >= 2,
+    const contributions = (service: string) =>
+      test.observed.filter((item) => item.id === initialId && item.service === service)
+    const services = [
+      'postal-code',
+      'ban-district-admin',
+      'target-key',
+      'beautifier',
+      'old-district',
+    ]
+    await waitFor(() => services.every((service) => contributions(service).length >= 2))
+    await test.waitForMerger()
+    const [first, replayed] = contributions('target-key')
+    assert.ok(first.identities)
+    assert.ok(first.identities.some((row) => row.ban_enrich_legacy_deprecated_id_address))
+    assert.ok(
+      first.identities.some((row) => {
+        const keys = row.ban_enrich_ban_target_keys_address
+        return Array.isArray(keys) && keys.length > 0
+      }),
     )
+    assert.deepEqual(replayed.identities, first.identities)
+    assert.equal(test.ready.length, 1)
+    assert.equal(test.accepted.filter((item) => item.id === initialId).length, 1)
     assert.equal(String((await test.manifest())?.versionId), initialVersion)
     assert.equal(test.failures.length, 0)
     assert.equal((await test.get(fixtureIds[2])).body.libelleAcheminement, 'COMMUNE FICTIVE')

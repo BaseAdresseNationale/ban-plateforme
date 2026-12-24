@@ -176,6 +176,13 @@ pendant le lookup. Le parseur, le merger, le writer et l’API démarrent depuis
 entrées compilées, comme `beautifier` et `old-district`. Ce test transversal vérifie les
 raccordements entre consommateurs, publication versionnée et réponse HTTP.
 
+Pour le rejeu, le harnais compare les identifiants et les clés de ciblage reçus
+deux fois. Il attend les cinq contributions et les acquittements du merger,
+puis contrôle sa quarantaine, l’unicité de la publication et la version visible.
+La création et le démarrage des conteneurs sont séparés. En cas de perte de la
+réponse de création, le nettoyage recherche le nom et le label uniques de l’essai
+et vérifie à nouveau l’identité du conteneur avant suppression.
+
 Les tests hérités des exports nécessitent les variables fictives de
 [la CI](../../../../.github/workflows/code-quality.yml), sur `127.0.0.1:1` : aucun service
 n’est contacté par les unités. Les intégrations s’activent uniquement par leurs commandes
