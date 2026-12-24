@@ -18,7 +18,8 @@ avec voie et commune. Les sous-objets appartiennent à cette même version.
    Reprendre depuis l’étape 1, avec trois lectures au total avant de répondre 404.
    Si plusieurs objets sont actifs pour le même alias, répondre 503 sans en
    sélectionner un arbitrairement. Lors d’un transfert, l’ambiguïté peut durer
-   jusqu’au renouvellement de la publication de la commune d’origine.
+   entre les deux bascules communales. Après activation de la destination,
+   le writer [republie l’origine sans l’objet transféré](publication.md#transferts-entre-communes).
 4. Lire `lookupDocuments.findOne({_id: documentId, versionId})`. Vérifier version,
    commune, genre, `schemaVersion: 1` et structure complète du payload avant retour.
 5. Si un document a été nettoyé après la lecture du manifeste, reprendre TOUTE la
@@ -33,7 +34,9 @@ ou d’un calcul de statistiques/géographie n’est nécessaire dans l’API.
 
 ## Ordre et reprise
 
-Le rang monotone est `(rang canonique du dépôt, révision administrative)`.
+Le rang monotone est `(rang canonique du dépôt, nombre de retraits, révision administrative)`.
+Le compteur de retraits ne concerne que la source courante et repart avec la BAL suivante.
+La révision administrative ne peut jamais diminuer.
 Le writer transmet le rang durable avec `bal.lookup.accepted`. Une relivraison
 tardive garde ce rang et ne peut pas remplacer une publication de rang supérieur.
 Le même identifiant avec un contenu ou un rang modifié est refusé.
@@ -87,7 +90,9 @@ Le centroid voie utilise les premières positions des adresses uniques.
 Les bbox reproduisent enveloppe, buffer carré/mitre Lambert93 puis WGS84 (adresse
 10 m, voie avec adresses 50 m, toponyme isolé 100 m), arrondies à quatre décimales.
 
-Divergences documentées : la bbox communale utilise les positions disponibles,
+Divergences documentées : la bbox communale couvre la première position de chaque
+adresse et la dernière position explicite de chaque toponyme encore publié.
+Sans position, elle reste absente. Elle ne suit pas la limite communale,
 car les contours officiels ne sont pas téléchargés ; `analyseAdressage` n’est pas
 calculé sans son jeu externe de locaux. Aucun FANTOIR n’est recherché ici. Les
 statuts postaux absents/ambigus sont conservés sans code inventé ; les codes multiples

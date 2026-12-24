@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { parseAdministrativeContextUpdate } from '@ban/rabbitmq/pipeline'
 import type { LookupManifest } from '@ban/shared-lib'
+import { getBalObjectIds } from '@ban/shared-lib'
 
 import type { AdministrativeContext, ReadyBal } from './contracts.js'
 import {
@@ -24,6 +25,8 @@ export interface LookupRequest {
 }
 export interface LookupVersion {
   _id: string
+  canonical?: boolean
+  withdrawnCount?: number
   districtId: string
   sourceId: string
   generation: number
@@ -35,7 +38,10 @@ export interface LookupVersion {
   documentCount?: number
 }
 export type PublishResult = 'published' | 'duplicate' | 'superseded' | 'changed'
+export type Pointer = LookupManifest & { withdrawnCount?: number }
 export interface LookupStore {
+  withdrawn(keys: string[], districtId: string, generation: number): Promise<Set<string>>
+  staleDistricts(keys: string[]): Promise<string[]>
   reserveMessage(
     id: string,
     inputHash: string,
@@ -43,7 +49,7 @@ export interface LookupStore {
     canonicalRank?: number,
   ): Promise<void>
   reserve(districtId: string, balId: string, inputHash: string): Promise<LookupRequest>
-  manifest(districtId: string): Promise<LookupManifest | null>
+  manifest(districtId: string): Promise<Pointer | null>
   context(districtId: string): Promise<AdministrativeContext | null>
   saveSource(request: LookupRequest, bal: ReadyBal): Promise<void>
   loadSource(sourceId: string): Promise<ReadyBal>
@@ -56,9 +62,33 @@ export interface LookupStore {
   cleanup(districtId: string): Promise<number>
 }
 export const compareRank = (
-  a: Pick<LookupManifest, 'generation' | 'administrativeRevision'>,
-  b: Pick<LookupManifest, 'generation' | 'administrativeRevision'>,
-) => a.generation - b.generation || a.administrativeRevision - b.administrativeRevision
+  a: Pick<Pointer, 'generation' | 'administrativeRevision' | 'withdrawnCount'>,
+  b: Pick<Pointer, 'generation' | 'administrativeRevision' | 'withdrawnCount'>,
+) =>
+  a.generation - b.generation ||
+  (a.withdrawnCount ?? 0) - (b.withdrawnCount ?? 0) ||
+  a.administrativeRevision - b.administrativeRevision
+
+// Only canonical publications prove a transfer. Never infer one from a shared
+// legacy identifier, a commune code, or the order of message delivery.
+const objectKeys = (bal: ReadyBal) => {
+  const keys = new Map<string, string>()
+  if (bal.canonicalRank !== undefined) {
+    for (const row of bal.rows) {
+      const { idAddress, idCommonToponym, idDistrict } = getBalObjectIds(row)
+      for (const key of [
+        idAddress && `address:${idAddress}`,
+        idCommonToponym && `toponym:${idCommonToponym}`,
+      ]) {
+        if (!key || !idDistrict) continue
+        if (keys.has(key) && keys.get(key) !== idDistrict)
+          throw new InvalidLookupInput('Ambiguous canonical ownership')
+        keys.set(key, idDistrict)
+      }
+    }
+  }
+  return [...keys.keys()]
+}
 const administrativeContext = (bal: ReadyBal): AdministrativeContext => {
   try {
     const contexts = bal.rows.map((row) =>
@@ -93,7 +123,9 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
     admin: AdministrativeContext,
     expectedVersion?: string,
   ): Promise<PublishResult> => {
+    const withdrawn = await store.withdrawn(objectKeys(bal), request.districtId, request.generation)
     const versionId = hash({
+      ...(withdrawn.size ? { withdrawn: [...withdrawn].sort() } : {}),
       sourceId: request.sourceId,
       generation: request.generation,
       revision: admin.revision,
@@ -101,6 +133,8 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
     })
     const desired: LookupVersion = {
       _id: versionId,
+      canonical: bal.canonicalRank !== undefined,
+      withdrawnCount: withdrawn.size,
       districtId: request.districtId,
       sourceId: request.sourceId,
       generation: request.generation,
@@ -111,6 +145,13 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
       status: 'preparing',
     }
     const current = await store.manifest(request.districtId)
+    if (expectedVersion && current?.versionId !== expectedVersion) return 'changed'
+    if (
+      current?.generation === request.generation &&
+      ((current.withdrawnCount ?? 0) > withdrawn.size ||
+        current.administrativeRevision > admin.revision)
+    )
+      return 'changed'
     if (current?.versionId === versionId) {
       await store.finish(desired, 'published')
       return 'duplicate'
@@ -119,13 +160,12 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
       await store.finish(desired, 'superseded')
       return 'superseded'
     }
-    if (expectedVersion && current?.versionId !== expectedVersion) return 'changed'
     const owner = randomUUID()
     const version = await store.claim(desired, owner)
     if (['superseded', 'deleted', 'deleting'].includes(version.status)) return 'superseded'
     try {
       if (version.status !== 'prepared' && version.status !== 'published') {
-        const documents = prepareLookupDocuments(bal, admin, version.createdAt)
+        const documents = prepareLookupDocuments(bal, admin, version.createdAt, withdrawn)
         await store.write(version, documents, owner)
         await store.prepared(version, owner, documents.length)
         version.documentCount = documents.length
@@ -139,9 +179,39 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
       throw error
     }
   }
+  const rebuild = async (
+    districtId: string,
+    admin?: AdministrativeContext,
+  ): Promise<PublishResult> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const current = await store.manifest(districtId)
+      if (!current) return 'duplicate'
+      const bal = await store.loadSource(current.sourceId)
+      const source = administrativeContext(bal)
+      const selected = newestContext(
+        admin ? newestContext(source, parseAdministrativeContextUpdate(admin)) : source,
+        await store.context(districtId),
+      )
+      const request = await store.reserve(districtId, bal.id, inputHash(bal))
+      if (request.generation !== current.generation)
+        throw new InvalidLookupInput('Inconsistent active BAL source')
+      const result = await prepare(request, bal, selected, current.versionId)
+      if (result !== 'changed') return result
+    }
+    throw new PublicationBusy()
+  }
+  const reconcile = async (keys: string[]) => {
+    // A replay must repair a transfer interrupted after the destination
+    // switched, even if a newer delivery has since superseded that destination.
+    for (const districtId of await store.staleDistricts(keys)) {
+      await rebuild(districtId)
+      await store.cleanup(districtId).catch(() => {})
+    }
+  }
   return {
     async publishBal(input: unknown): Promise<PublishResult> {
       const bal = parseReadyBal(input)
+      const keys = objectKeys(bal)
       const partitions = new Map<string, ReadyBal['rows']>()
       for (const row of bal.rows) {
         if (typeof row.id_ban_commune !== 'string')
@@ -167,12 +237,19 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
         if (source.districtId !== districtId)
           throw new InvalidLookupInput('Inconsistent BAL commune context')
         const request = await store.reserve(districtId, bal.id, inputHash(part))
-        preparedParts.push({ districtId, part, source, request })
+        preparedParts.push({
+          districtId,
+          part,
+          source,
+          request,
+          affectedKeys: partitions.size === 1 ? keys : objectKeys(part),
+        })
       }
       const results: PublishResult[] = []
-      for (const { districtId, part, source, request } of preparedParts) {
+      for (const { districtId, part, source, request, affectedKeys } of preparedParts) {
         const current = await store.manifest(districtId)
         if (current && current.generation > request.generation) {
+          await reconcile(affectedKeys)
           results.push('superseded')
           continue
         }
@@ -188,6 +265,7 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
           }
         }
         if (result === 'changed') throw new PublicationBusy()
+        await reconcile(affectedKeys)
         results.push(result)
       }
       return results.includes('published')
@@ -197,25 +275,7 @@ export const createLookupPublisher = (store: LookupStore, clock: () => Date = ()
           : 'superseded'
     },
     async refreshContext(admin: AdministrativeContext): Promise<PublishResult> {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const current = await store.manifest(admin.districtId)
-        if (!current) return 'duplicate'
-        const bal = await store.loadSource(current.sourceId)
-        const selected = newestContext(
-          newestContext(administrativeContext(bal), parseAdministrativeContextUpdate(admin)),
-          await store.context(admin.districtId),
-        )
-        if (selected.revision <= current.administrativeRevision) {
-          await store.finish({ _id: current.versionId }, 'published')
-          return 'duplicate'
-        }
-        const request = await store.reserve(admin.districtId, bal.id, inputHash(bal))
-        if (request.generation !== current.generation)
-          throw new InvalidLookupInput('Inconsistent active BAL source')
-        const result = await prepare(request, bal, selected, current.versionId)
-        if (result !== 'changed') return result
-      }
-      throw new PublicationBusy()
+      return rebuild(admin.districtId, admin)
     },
     cleanup: (districtId: string) => store.cleanup(districtId),
   }

@@ -28,6 +28,174 @@ describe.skipIf(!enabled)('Mongo lookup publication on a disposable standalone i
     client = await resources.mongo()
   }, 30_000)
   afterAll(() => resources.cleanup(), 30_000)
+  const districtB = '00000000-0000-4000-8000-000000000101'
+  const destination = (extra: Record<string, unknown> = {}) =>
+    fixtureRow({
+      id_ban_commune: districtB,
+      id_ban_toponyme: '00000000-0000-4000-8000-000000000102',
+      commune_insee: '96002',
+      ban_enrich_administrative_context: {
+        ...fixtureAdmin,
+        districtId: districtB,
+        sourceCog: '96002',
+        context: { ...fixtureAdmin.context, code: '96002' },
+      },
+      ban_enrich_legacy_deprecated_id_district: '96002',
+      ban_enrich_legacy_deprecated_id_toponym: '96002_b002',
+      ban_enrich_legacy_deprecated_id_address: '96002_b002_00012',
+      ...extra,
+    })
+  it('repairs a destination-only transfer after a crash and preserves adjacent aliases and aggregates', async () => {
+    const { db, publisher, store } = await setup()
+    const origin = {
+      ...fixtureBal(
+        [
+          fixtureRow(),
+          fixtureRow({
+            __balRowIndex: 1,
+            id_ban_adresse: fixtureIds[3],
+            numero: 13,
+            ban_enrich_legacy_deprecated_id_address: '96001_a001_00013',
+          }),
+          fixtureRow({
+            __balRowIndex: 2,
+            numero: 99999,
+            id_ban_toponyme: fixtureIds[4],
+            ban_enrich_legacy_deprecated_id_toponym: '96001_c003',
+          }),
+        ],
+        'source',
+      ),
+      canonicalRank: 1,
+    }
+    const move = { ...fixtureBal([destination()], 'move'), canonicalRank: 2 }
+    const active = async (districtId: string) => {
+      const current = await store.manifest(districtId)
+      const documents = await db
+        .collection(lookupCollections.documents)
+        .find({ versionId: current?.versionId })
+        .toArray()
+      const aliases = await db
+        .collection(lookupCollections.aliases)
+        .distinct('alias', { versionId: current?.versionId })
+      return { current, documents, aliases }
+    }
+    await publisher.publishBal(origin)
+    const previous = await store.manifest(fixtureIds[0])
+    const finish = store.finish
+    store.finish = async () => {
+      throw new Error('Interruption after destination switch')
+    }
+    await expect(publisher.publishBal(move)).rejects.toThrow(
+      'Interruption after destination switch',
+    )
+    expect(await store.manifest(fixtureIds[0])).toEqual(previous)
+    expect((await active(districtB)).aliases).toContain(fixtureIds[2])
+    store.finish = finish
+    const restarted = createLookupPublisher(createMongoLookupStore(db))
+    expect(await restarted.publishBal(move)).toBe('duplicate')
+    const checkOrigin = async () => {
+      const { aliases, documents, current } = await active(fixtureIds[0])
+      expect(current?.generation).toBe(1)
+      expect(aliases).toEqual(
+        expect.arrayContaining([
+          fixtureIds[1],
+          fixtureIds[3],
+          fixtureIds[4],
+          '96001_a001_00013',
+          '96001_c003',
+        ]),
+      )
+      expect(aliases).not.toContain(fixtureIds[2])
+      expect(aliases).not.toContain('96001_a001_00012')
+      expect(documents.find((d) => d.kind === 'district')?.payload.nbNumeros).toBe(1)
+      expect(documents.find((d) => d.banId === fixtureIds[1])?.payload.numeros).toMatchObject([
+        { banId: fixtureIds[3] },
+      ])
+    }
+    await checkOrigin()
+    await restarted.refreshContext({ ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) })
+    await restarted.publishBal(origin)
+    await restarted.cleanup(fixtureIds[0])
+    await checkOrigin()
+    await restarted.publishBal({ ...fixtureBal(origin.rows, 'return'), canonicalRank: 3 })
+    await restarted.publishBal(move)
+    expect((await active(fixtureIds[0])).aliases).toContain(fixtureIds[2])
+    const former = await active(districtB)
+    expect(former.aliases).not.toContain(fixtureIds[2])
+    expect(former.documents.find((d) => d.kind === 'district')?.payload.nbNumeros).toBe(0)
+    expect(former.documents.find((d) => d.kind === 'toponym')?.payload.numeros).toEqual([])
+  })
+  it('fences a late address and toponym even after the destination is replaced and cleaned', async () => {
+    const { db, store, publisher } = await setup()
+    const moved = destination({ id_ban_toponyme: fixtureIds[1] })
+    await publisher.publishBal({ ...fixtureBal([moved], 'moved'), canonicalRank: 2 })
+    await publisher.publishBal({
+      ...fixtureBal([destination({ id_ban_adresse: fixtureIds[4] })], 'replaced'),
+      canonicalRank: 3,
+    })
+    await publisher.cleanup(districtB)
+    await publisher.publishBal({ ...fixtureBal([fixtureRow()], 'old'), canonicalRank: 1 })
+    const versionId = (await store.manifest(fixtureIds[0]))?.versionId
+    const rows = await db.collection(lookupCollections.documents).find({ versionId }).toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0].payload).toMatchObject({ type: 'commune', nbNumeros: 0, nbVoies: 0, voies: [] })
+  })
+  it('does not infer a transfer from an unranked delivery or a shared legacy alias', async () => {
+    const { db, store, publisher } = await setup()
+    await publisher.publishBal({ ...fixtureBal(), canonicalRank: 1 })
+    const previous = await store.manifest(fixtureIds[0])
+    await publisher.publishBal(fixtureBal([destination()], 'unranked'))
+    expect(await store.manifest(fixtureIds[0])).toEqual(previous)
+    await publisher.publishBal({
+      ...fixtureBal(
+        [
+          destination({
+            id_ban_adresse: fixtureIds[3],
+            ban_enrich_legacy_deprecated_id_address: '96001_a001_00012',
+          }),
+        ],
+        'collision',
+      ),
+      canonicalRank: 2,
+    })
+    expect(await store.manifest(fixtureIds[0])).toEqual(previous)
+    expect(
+      await db.collection(lookupCollections.aliases).countDocuments({ alias: '96001_a001_00012' }),
+    ).toBe(2)
+    await expect(
+      publisher.publishBal({
+        ...fixtureBal([fixtureRow(), destination({ __balRowIndex: 1 })], 'conflict'),
+        canonicalRank: 3,
+      }),
+    ).rejects.toThrow('Ambiguous canonical ownership')
+  })
+  it('prevents a prepared refresh from restoring an address retired while it was waiting', async () => {
+    const { db, store, publisher } = await setup()
+    await publisher.publishBal({ ...fixtureBal(), canonicalRank: 1 })
+    const publish = store.publish
+    let first = true
+    store.publish = async (version, expected) => {
+      if (first && version.administrativeRevision === 2) {
+        first = false
+        await publisher.publishBal({
+          ...fixtureBal([destination()], 'during-refresh'),
+          canonicalRank: 2,
+        })
+      }
+      return publish(version, expected)
+    }
+    const next = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+    await publisher.refreshContext(next)
+    const current = await store.manifest(fixtureIds[0])
+    expect(current).toMatchObject({ generation: 1, administrativeRevision: 2, withdrawnCount: 1 })
+    expect(
+      await db.collection(lookupCollections.aliases).countDocuments({
+        versionId: current?.versionId,
+        alias: fixtureIds[2],
+      }),
+    ).toBe(0)
+  })
   it('keeps canonical order when publications arrive out of order', async () => {
     const { publisher, store } = await setup()
     const newer = { ...fixtureBal([fixtureRow({ numero: 13 })], 'newer'), canonicalRank: 42 }

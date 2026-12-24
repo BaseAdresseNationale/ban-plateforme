@@ -38,13 +38,44 @@ le suivant. Un crash avant la copie dans le journal ne permet donc jamais à une
 de recevoir un rang plus récent. Les trous locaux sont normaux. Réutiliser un identifiant avec
 un contenu différent est refusé avant publication, y compris pour une autre partition.
 
-La paire de publication est `(rang BAL, révision administrative)`. Une nouvelle BAL gagne sur
+L’ordre de publication est `(rang BAL, nombre de retraits, révision administrative)`. Une nouvelle BAL gagne sur
 une ancienne ; le contexte administratif ne peut toutefois jamais régresser. Le contexte retenu
 est le plus récent entre la contribution, le cache validé `administrativeContexts` et la version
 active. Un CAS détectant un contexte plus récent recommence la préparation avec le même rang BAL.
 Un refresh conserve le rang de la BAL active et compare précisément sa version source ; si une
 nouvelle BAL a basculé, il recommence sur cette nouvelle source. Les reprises sont bornées et une
 contention persistante reste une erreur technique réessayable.
+
+## Transferts entre communes
+
+Seul un même Ban-ID du même type (adresse ou toponyme) publié à un rang
+canonique strictement supérieur établit une nouvelle appartenance communale.
+Une collision de codes ou d’identifiants legacy ne suffit jamais. Deux communes
+qui revendiquent le même objet dans un seul dépôt sont refusées avant bascule.
+Les publications sans rang canonique ne sont pas une preuve de transfert.
+
+Après bascule de la destination, le writer enregistre dans `lookupOwners` le
+dernier rang et la commune par type et Ban-ID. Chaque mise à jour est monotone.
+Le writer termine cette étape avant de remplacer un manifeste après un arrêt brutal.
+Il vérifie les alias des objets concernés, puis republie la source active de chaque
+ancienne commune sans les objets transférés, en conservant son rang et ses autres
+objets. Les alias UUID et legacy de l’ancien objet cessent ainsi d’être visibles.
+Les listes et les compteurs sont recalculés, y compris lorsque le dernier numéro
+quitte sa voie. Une adresse peut conserver le libellé de son parent transféré
+sans lui attribuer à nouveau un alias dans la commune d’origine.
+
+Les bascules restent indépendantes. Une lecture ambiguë répond temporairement
+`503`. Après interruption, rejouer la demande de destination, même si sa version
+est déjà active ou dépassée. Le contrôle des anciens alias est inclus dans ce
+rejeu. Le rang maximal des appartenances survit au nettoyage des versions.
+À rang et source inchangés, chaque retrait modifie l’identité de la version et
+augmente son compteur de retraits. Un rafraîchissement concurrent doit repartir
+de la source active si cette dernière a changé.
+
+Avant bascule depuis une projection antérieure sans trace du rang canonique sur
+ses alias, inventorier les communes concernées et organiser leur republication
+contrôlée à partir de BAL validées. Le writer ne déduit aucune appartenance de
+ces anciens alias. Aucune réaffectation automatique des données historiques.
 
 ## Préparation et visibilité
 
