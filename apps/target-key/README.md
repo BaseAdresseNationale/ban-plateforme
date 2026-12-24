@@ -38,7 +38,8 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
 
 Entrée `{id, rows}` : id opaque de 1–128 caractères (format émis par l'API accepté),
-1–100000 lignes, JSON total ≤20 Mo et profondeur ≤12. Le numéro est facultatif.
+1 à 100 000 lignes, profondeur maximale de 12 et 1 000 000 octets UTF-8 par
+chaîne, y compris dans les colonnes annexes. Le numéro est facultatif.
 Les numéros ordinaires vont de 0 à 99998, avec `99999` réservé au toponyme.
 L’index de ligne est distinct. La voie source est limitée à 512 caractères et,
 lorsqu'une allocation est nécessaire, le libellé normalisé doit respecter les
@@ -46,7 +47,7 @@ lorsqu'une allocation est nécessaire, le libellé normalisé doit respecter les
 Les clés d'interopérabilité fournies et calculées respectent la limite de 512
 unités de chaîne du writer, contrôlée après mise en minuscules pour le calcul.
 Les clés de ciblage finales sont limitées à 1024 unités de chaîne. Un dépassement refuse le dépôt sans allocation durable.
-Les objets décodés ont les mêmes limites que les chaînes JSON.
+Voir les [limites de taille du message et du calcul](#reprises-et-limites).
 
 Le writer conserve source/calcul dans `meta.interop`, sélection dans
 `meta.interopSelection` et ciblage dans `meta.ban.targetKeys`. Sélection et ciblage sont
@@ -140,10 +141,30 @@ une BAL ; une commune absente/non initialisée bloque seulement son fallback.
 ## Reprises et limites
 
 Une BAL arrive en un seul message JSON. Avant de consulter le registre, le
-service vérifie que le message contient au plus **100 000 lignes** et pèse au
-plus **20 000 000 octets** en UTF-8. Les noms de colonnes répétés sur chaque
-ligne comptent aussi. Si une seule des limites est dépassée, le service
-demande la mise en quarantaine du dépôt.
+service vérifie trois limites indépendantes.
+
+- **Corps complet** — 134 217 728 octets (128 Mio). Le service vérifie le corps
+  brut avant de décoder le JSON, puis la représentation canonique du dépôt,
+  y compris pour un objet déjà décodé.
+- **Nombre de lignes** — 100 000 au maximum.
+- **Calcul des clés** — 20 000 000 octets UTF-8. Ce budget comprend les
+  métadonnées du message et les valeurs utiles de chaque ligne, comptées
+  comme un tableau JSON sans répéter les noms des colonnes. Il inclut
+  l’index, le code commune, la voie, le numéro, les trois identifiants BAN,
+  le suffixe, la clé fournie et le complément de lieu-dit. Les valeurs
+  absentes ou inutilisées comptent comme `null` (identifiant d’adresse pour
+  `99999`, complément pour une ligne numérotée).
+
+Par exemple, une longue colonne `source` compte dans le corps complet et
+dans l’empreinte de reprise. Elle ne consomme aucun octet du budget de
+calcul. Le service transmet les lignes dans leur ordre initial avec toutes
+leurs colonnes et les enrichissements.
+
+Un dépassement entraîne une demande de quarantaine. Le journal indique
+`limit-body`, `limit-rows` ou `limit-calculation`. Le résultat enrichi et
+l’enveloppe de quarantaine doivent également tenir dans la limite de
+RabbitMQ. Prévoir une marge pour ces ajouts, même si le message reçu tient
+dans les trois limites.
 
 Confirmation persistante et routable avant ACK. Trois reprises via
 `ban.target-key.retry`, puis `ban.target-key.dead-letter`. La file de reprise

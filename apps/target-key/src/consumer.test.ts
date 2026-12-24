@@ -111,6 +111,29 @@ describe('real target-key consumer contract', () => {
     expect(test.ack).toHaveBeenCalledExactlyOnceWith()
   })
 
+  it('reports the exceeded limit and quarantines the complete original before acknowledgement', async () => {
+    const test = fixture()
+    const resolve = vi.spyOn(test.registry, 'resolve')
+    const original = { id: 'too-many', rows: Array(100_001).fill(null) }
+    const task = createConsumer(test.registry, test.broker, test.report)(
+      Buffer.from(JSON.stringify(original)),
+      0,
+      test.ack,
+    )
+    await until(() => test.sessions.length === 1)
+    expect(resolve).not.toHaveBeenCalled()
+    expect(test.broker.publish.mock.calls[0][0]).toBe(publications.failed)
+    expect(test.broker.publish.mock.calls[0][1]).toEqual({
+      reason: 'invalid-or-unavailable-input',
+      original,
+    })
+    expect(test.ack).not.toHaveBeenCalled()
+    test.sessions[0].emit('success')
+    await task
+    expect(test.report.mock.calls).toEqual([['limit-rows'], ['quarantine-confirmed']])
+    expect(test.ack).toHaveBeenCalledExactlyOnceWith()
+  })
+
   it('retains the original for requeue if even the retry publication fails', async () => {
     const test = fixture()
     test.registry.resolve = async () => {

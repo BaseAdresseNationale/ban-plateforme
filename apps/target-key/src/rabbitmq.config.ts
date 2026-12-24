@@ -59,7 +59,12 @@ export const createRabbitConfig = (
           },
         },
         subscriptions: {
-          [subscriptions.balToTargetKey]: { queue, ...subscriptionDefaults },
+          // Mesurer le corps brut avant que Rascal ne décode le JSON.
+          [subscriptions.balToTargetKey]: {
+            queue,
+            ...subscriptionDefaults,
+            contentType: 'application/octet-stream',
+          },
         },
         publications: {
           [publications.withTargetKey]: {
