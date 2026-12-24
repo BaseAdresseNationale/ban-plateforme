@@ -198,6 +198,9 @@ et le broker RabbitMQ d’origine. **Ne pas relancer `run-artifacts.sh`**.
 Son `docker compose down` supprime le conteneur RabbitMQ. La configuration
 fournie ne rattache pas ses anciennes données au nouveau conteneur.
 Les contributions conservées dans MongoDB ne recréent pas les messages perdus.
+Après un échec de préparation, le lanceur crée le dossier vide
+`.services/.old-district-paused` pour bloquer sa relance depuis ce répertoire.
+Cette protection locale ne couvre ni un autre dossier ni les commandes Docker directes.
 
 Vérifier que `old-district` est arrêté et que la file `ban.old-district`
 existe toujours sur ce broker. Rétablir le Gazetteer dans le stockage utilisé
@@ -238,6 +241,15 @@ la file d’échec et la publication finale pour chaque dépôt concerné. Si le
 broker a été recréé, identifier les dépôts incomplets et organiser le redépôt
 de ceux dont les messages ont été perdus.
 
+Après vérification de la publication des dépôts concernés et une fois les
+files vidées, vous pouvez autoriser un prochain lancement complet. Dans un
+terminal à la racine du dépôt, exécuter la commande suivante.
+
+```bash
+# Levée du blocage local sans arrêt des services
+rmdir .services/.old-district-paused
+```
+
 ## Vérification manuelle
 
 Cette recette isolée vérifie la contribution d’`old-district`. Elle ne
@@ -268,11 +280,12 @@ suivant.
 {"id":"recette-fictive","rows":[{"__balRowIndex":0,"long":"2.5","lat":"48.5"},{"__balRowIndex":1}]}
 ```
 
-Dans la file temporaire, vérifier la réception d’une contribution contenant les deux lignes dans le même
-ordre, puis l’acquittement de l’entrée. Pour le cas d’erreur, publier le même
-message avec un nouvel identifiant fictif et remplacer `2.5` par `Infinity`.
-Vérifier l’absence de contribution pour cet identifiant et la présence du
-message dans `ban.old-district.dead-letter`, avec l’en-tête `lookup`.
+Dans la file temporaire, vérifier la réception d’une contribution contenant les
+deux lignes dans le même ordre, puis l’acquittement de l’entrée. Pour le cas
+d’erreur, publier le même message avec un nouvel identifiant fictif et remplacer
+`"2.5"` par `"Infinity"`. Vérifier l’absence de contribution pour cet identifiant
+et la présence du message dans `ban.old-district.dead-letter`. L’en-tête
+`old-district-failure` doit avoir la valeur `lookup`.
 
 Arrêter le worker, puis supprimer le broker et les volumes créés pour la
 recette. La procédure conserve le référentiel public installé en lecture.
