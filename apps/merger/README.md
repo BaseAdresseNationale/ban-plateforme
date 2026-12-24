@@ -31,6 +31,14 @@ index et le résultat est stable quel que soit l'ordre d'arrivée. L'horodatage
 d'orchestration figurant dans certaines anciennes livraisons est ignoré lors
 de la comparaison et de la fusion.
 
+Le champ facultatif `ban_enrich_administrative_context` voyage **une fois
+par Ban-ID de commune** dans `bal.ready`, sur la première ligne par ordre
+d'index. Par exemple, pour trois lignes A, B, A, seules les deux premières
+portent un contexte si les deux communes en ont un. Le writer le conserve
+pour les lignes suivantes. Chaque ligne garde son code INSEE. La casse du
+Ban-ID est sans effet. Une ligne sans Ban-ID ne reçoit pas de copie.
+Deux contextes différents pour un même Ban-ID empêchent la publication.
+
 Un bail MongoDB renouvelable coordonne les instances lors de la publication.
 Après confirmation de `bal.ready`, le merger inscrit l'état publié avant
 d'acquitter la dernière contribution. Si le processus s'arrête entre la
@@ -80,6 +88,26 @@ est lisible dans `balMergerDeposits` via le champ `status` et les clés de
 
 Les versions du merger qui publient encore des résultats partiels doivent
 être arrêtées avant d'introduire la version complète sur la même file.
+
+## Transition du contexte administratif
+
+Passer du contexte répété au contexte unique change l'empreinte du message
+pour une même BAL. Ne pas mélanger ces versions du merger. Avant la bascule
+comme avant un retour arrière :
+
+1. Suspendre les dépôts. Laisser les services en place terminer les traitements.
+   Vérifier dans RabbitMQ que les files du parcours BAL, y compris les reprises
+   du writer et des enrichisseurs, ont zéro message `Ready` et `Unacked`.
+2. Dans la base MongoDB du merger, vérifier que
+   `db.balMergerDeposits.countDocuments({status: 'pending'})` vaut zéro.
+   Traiter les quarantaines avec la version d'origine. Si la vidange est
+   bloquée, maintenir les dépôts suspendus. Ne purger ni files ni reçus.
+3. Arrêter toutes les instances du merger puis démarrer la même version
+   partout. Les liaisons RabbitMQ restent identiques. Vérifier la publication
+   d'un nouveau dépôt fictif avant de rouvrir les entrées.
+
+Une reprise du writer doit conserver son message original. Reconstituer
+un autre format sous le même identifiant provoque un refus.
 
 ## Contrôles automatisés
 
@@ -138,5 +166,11 @@ en indiquant le type `application/json` et la persistance du message.
 4. Republier une contribution du même dépôt avec un libellé source modifié.
    Vérifier un transfert vers `ban.merger.quarantine.v1` et aucune nouvelle
    publication.
-5. Arrêter les processus restants. Supprimer le broker et la base MongoDB
+5. Répéter avec un nouvel identifiant de dépôt. Pour les cinq contributions,
+   donner à la ligne le champ `"id_ban_commune":"abc"` et la dupliquer avec
+   l’index 1. Dans la seule contribution administrative, ajouter à la seconde
+   ligne `"ban_enrich_administrative_context":{"revision":1}`. Dans la file
+   d’observation, vérifier que les deux lignes sont présentes et que seule
+   la première porte le contexte. Ce contexte simplifié sert au merger seul.
+6. Arrêter les processus restants. Supprimer le broker et la base MongoDB
    jetables créés pour cette recette.

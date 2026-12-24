@@ -25,7 +25,7 @@ export const createAdministrativeConsumer =
     let failure: Error | undefined
     try {
       const enriched = await enrichAdministrativeContext(content, repository)
-      // Une seule copie par commune sur le bus. Le merger la répartit après les quatre calculs.
+      // Une seule copie par commune sur le bus, jusque dans bal.ready.
       const sent = new Set<string>()
       for (const row of enriched.rows) {
         if (!row.ban_enrich_administrative_context || typeof row.id_ban_commune !== 'string')

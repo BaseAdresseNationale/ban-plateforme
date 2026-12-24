@@ -147,8 +147,17 @@ export function fuseContributions(contributions: Record<Enricher, Contribution>)
         if (fieldOwner(field) === name) result[field] = value
       }
     }
-    const context = contexts.get(original.id_ban_commune?.toLowerCase() ?? '')
-    if (context !== undefined) result.ban_enrich_administrative_context = context
+    // Le writer conserve ce contexte pour les lignes suivantes de la commune.
+    const id = original.id_ban_commune?.toLowerCase()
+    if (id) {
+      const context = contexts.get(id)
+      if (context !== undefined) {
+        result.ban_enrich_administrative_context = context
+        contexts.delete(id)
+      } else {
+        delete result.ban_enrich_administrative_context
+      }
+    }
     return result
   })
 

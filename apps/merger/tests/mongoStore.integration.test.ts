@@ -164,7 +164,18 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
   })
 
   it('replays the same result after a failure between publication and recording', async () => {
-    const value = await complete('confirm-before-record')
+    const value = parseContribution({
+      id: 'confirm-before-record',
+      rows: [
+        { __balRowIndex: 0, id_ban_commune: 'abc' },
+        {
+          __balRowIndex: 1,
+          id_ban_commune: 'ABC',
+          ban_enrich_administrative_context: { revision: 1 },
+        },
+      ],
+    })
+    for (const enricher of expectedEnrichers) await first.receive(enricher, value)
     const results: string[] = []
     await expect(
       first.finalize(value.id, async (received, renew) => {
@@ -179,6 +190,14 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     })
     expect(results).toHaveLength(2)
     expect(results[0]).toBe(results[1])
+    expect(JSON.parse(results[0]).rows).toEqual([
+      {
+        __balRowIndex: 0,
+        id_ban_commune: 'abc',
+        ban_enrich_administrative_context: { revision: 1 },
+      },
+      { __balRowIndex: 1, id_ban_commune: 'ABC' },
+    ])
     expect(await first.receive('target-key', value)).toEqual({ status: 'published' })
   })
 

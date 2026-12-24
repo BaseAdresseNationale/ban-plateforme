@@ -23,8 +23,16 @@ Le writer consomme `district.administrative-context.updated` sur une file durabl
 conserve le contexte complet dans `administrativeContexts` (`_id = districtId`, `revision`).
 Il ne consulte pas directement `district_admin.context` ou une source administrative externe.
 Les mises à jour conditionnelles empêchent une révision ancienne de remplacer une révision
-supérieure. La commune issue de la BAL reprend le contexte seulement si la ligne contient
-`ban_enrich_administrative_context`. Le merger attend cinq contributions après
+supérieure. Dans `bal.ready`, la première ligne de chaque Ban-ID communal peut
+porter `ban_enrich_administrative_context`. Le writer conserve ce contexte
+pour les lignes suivantes de la commune, y compris les références imbriquées.
+Même en repli, le writer retrouve ce contexte par Ban-ID communal lorsque
+deux communes partagent un code INSEE. Le Ban-ID reste interne au traitement.
+Il lit aussi les messages qui répètent le contexte. Respecter la
+[procédure de bascule du merger](../merger/README.md#transition-du-contexte-administratif)
+pour préserver les empreintes des dépôts en cours.
+
+Le merger attend cinq contributions après
 `bal.parsed`. Sans Ban-ID de commune, le service administratif renvoie la ligne
 sans contexte. Avec un identifiant, il transmet le code de la commune
 active en base. Il omet tout contexte absent ou périmé.
