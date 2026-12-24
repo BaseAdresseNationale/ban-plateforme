@@ -7,9 +7,15 @@ il clôture ensuite le dépôt et enregistre la demande de projection en une
 seule instruction PostgreSQL. Un relais indépendant envoie `bal.lookup.accepted`
 avec le rang durable du dépôt. Le worker Lookup prépare ses documents par
 commune. Un import en repli n’alimente pas Lookup V1, qui requiert des Ban-ID.
-Une commune dont il manque le contexte administratif ou dont une ligne a un
-numéro absent, `null`, vide ou composé d’espaces n’alimente pas non plus cette
-projection. Zéro reste un numéro valide. Un type de position inconnu donne
+Le contexte administratif d’une commune peut figurer sur une seule de ses
+lignes. Le relais conserve cette représentation compacte, y compris pour
+les adresses à plusieurs positions. Les anciens messages qui répètent le
+contexte restent acceptés si toutes les copies sont valides et identiques.
+Le Lookup vérifie cette cohérence à la publication et à chaque reconstruction.
+
+Le relais écarte une commune si aucune de ses lignes ne fournit de contexte ou
+si un seul numéro est absent, `null`, vide ou composé d’espaces. Les autres
+communes restent éligibles. Zéro reste un numéro valide. Un type de position inconnu donne
 `autre` aussi bien sur l’adresse que dans la liste de ses positions.
 Avant de publier sur RabbitMQ, le relais réserve dans `lookupMessages` le rang
 et l’empreinte `acceptedHash` du contenu complet qu'il tire de la demande

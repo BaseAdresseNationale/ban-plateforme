@@ -134,6 +134,44 @@ const fixture = () => {
   }
 }
 describe('lookup publication state machine', () => {
+  it('replays and refreshes a compact source without dropping any position', async () => {
+    const test = fixture()
+    const first = fixtureRow({ ban_enrich_administrative_context: undefined })
+    const bal = fixtureBal([first, fixtureRow({ __balRowIndex: 1, long: 3.1 })])
+    expect(await test.publisher.publishBal(bal)).toBe('published')
+    const previous = present(test.current())
+    expect(await test.publisher.publishBal(bal)).toBe('duplicate')
+    expect(await test.store.loadSource(previous.sourceId)).toEqual(bal)
+    const next = { ...fixtureAdmin, revision: 2, contentHash: 'b'.repeat(64) }
+    expect(await test.publisher.refreshContext(next)).toBe('published')
+    const current = present(test.current())
+    expect(current.generation).toBe(previous.generation)
+    expect(current.administrativeRevision).toBe(2)
+    for (const { versionId } of [previous, current]) {
+      const address = test.docs.get(versionId)?.find((doc) => doc.kind === 'address')
+      expect(address?.payload.positions).toHaveLength(2)
+    }
+  })
+
+  it.each([
+    [undefined, undefined],
+    [fixtureAdmin, null],
+    [fixtureAdmin, { ...fixtureAdmin, revision: 2 }],
+    [undefined, { ...fixtureAdmin, districtId: '00000000-0000-4000-8000-000000000099' }],
+  ])(
+    'rejects missing, invalid, conflicting or foreign contexts before publication %#',
+    async (a, b) => {
+      const test = fixture()
+      const bal = fixtureBal([
+        fixtureRow({ ban_enrich_administrative_context: a }),
+        fixtureRow({ __balRowIndex: 1, ban_enrich_administrative_context: b }),
+      ])
+      await expect(test.publisher.publishBal(bal)).rejects.toBeInstanceOf(InvalidLookupInput)
+      expect(test.current()).toBeNull()
+      expect(test.docs.size).toBe(0)
+    },
+  )
+
   it('reserves one request generation, replays without another generation and rejects changed payload', async () => {
     const test = fixture(),
       bal = fixtureBal()

@@ -92,12 +92,14 @@ const objectKeys = (bal: ReadyBal) => {
 }
 const administrativeContext = (bal: ReadyBal): AdministrativeContext => {
   try {
-    const contexts = bal.rows.map((row) =>
-      parseAdministrativeContextUpdate(row.ban_enrich_administrative_context),
-    )
-    const first = contexts[0]
-    if (!first || contexts.some((context) => hash(context) !== hash(first)))
-      throw new Error('inconsistent')
+    let first: AdministrativeContext | undefined
+    for (const row of bal.rows) {
+      if (row.ban_enrich_administrative_context === undefined) continue
+      const context = parseAdministrativeContextUpdate(row.ban_enrich_administrative_context)
+      if (first && hash(context) !== hash(first)) throw new Error('inconsistent')
+      first ??= context
+    }
+    if (!first) throw new Error('missing')
     return first
   } catch {
     throw new InvalidLookupInput('Missing or inconsistent administrative completion')

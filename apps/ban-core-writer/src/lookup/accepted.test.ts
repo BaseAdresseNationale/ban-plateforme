@@ -19,6 +19,25 @@ describe('lookup after the canonical writer accepts a BAL', () => {
     })
   })
 
+  it('keeps one context anywhere in its commune without copying it to other rows or communes', () => {
+    const first = fixtureRow() as BalRow
+    const second = { ...first, __balRowIndex: 1 }
+    delete first.ban_enrich_administrative_context
+    const other = { ...first, id_ban_commune: fixtureIds[3], __balRowIndex: 2 }
+    const accepted = acceptedLookupMessage({ id: 'compact', rows: [first, other, second] }, '29')
+    expect(parseReadyBal(accepted).rows).toEqual([first, second])
+    expect(acceptedLookupMessage({ id: 'missing', rows: [first, other] }, '30')).toBeUndefined()
+    expect(
+      acceptedLookupMessage(
+        { id: 'legacy', rows: [second, { ...second, __balRowIndex: 2 }] },
+        '31',
+      )?.rows.map((row) => row.ban_enrich_administrative_context),
+    ).toEqual([fixtureAdmin, fixtureAdmin])
+    expect(
+      acceptedLookupMessage({ id: 'incomplete', rows: [second, { ...first, numero: '' }] }, '32'),
+    ).toBeUndefined()
+  })
+
   it.each(['', '  ', undefined, null])(
     'skips the whole incomplete commune for numero %j',
     (numero) => {
