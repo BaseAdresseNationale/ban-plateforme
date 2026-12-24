@@ -36,6 +36,7 @@
     "@apidevtools/swagger-parser": "catalog:",
     "@types/express": "catalog:",
     "@types/multer": "^2.3.0",
+    "@types/pg": "catalog:",
     "swagger-ui-dist": "5.36.0"
   }
 }
