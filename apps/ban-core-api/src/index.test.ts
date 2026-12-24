@@ -10,10 +10,10 @@ const { create, end, shutdown } = vi.hoisted(() => ({
   end: vi.fn(),
   shutdown: vi.fn(),
 }))
-vi.mock('@ban/api', () => ({ pgPool: { end } }))
+vi.mock('@ban/api', () => ({ pgPool: { end, options: {}, on: vi.fn() } }))
 vi.mock('./routes/data/index.js', () => ({ default: vi.fn() }))
 vi.mock('./routes/reports/index.js', () => ({ default: vi.fn() }))
-vi.mock('./rabbitmq.config.js', () => ({ rabbitmqConfig: {}, publications: {} }))
+vi.mock('./rabbitmq.config.js', () => ({ rabbitmqConfigForAttempt: () => ({}), publications: {} }))
 vi.mock('rascal', () => ({ default: { BrokerAsPromised: { create } } }))
 
 const env = { MONGO_URI: 'mongodb://127.0.0.1:1', MONGO_DB: 'isolated_test' }
@@ -22,14 +22,15 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('closes the Mongo client when selecting a database fails after connection', async () => {
-  vi.spyOn(MongoClient.prototype, 'connect').mockReturnThis()
+it('closes the Mongo client when selecting a database fails before connection', async () => {
+  const connect = vi.spyOn(MongoClient.prototype, 'connect').mockReturnThis()
   vi.spyOn(MongoClient.prototype, 'db').mockImplementation(() => {
     throw new Error('synthetic database selection error')
   })
   const close = vi.spyOn(MongoClient.prototype, 'close').mockResolvedValue()
   await expect(startCoreApi({ env })).rejects.toThrow('API startup failed')
   expect(close).toHaveBeenCalledOnce()
+  expect(connect).not.toHaveBeenCalled()
   expect(create).not.toHaveBeenCalled()
 })
 

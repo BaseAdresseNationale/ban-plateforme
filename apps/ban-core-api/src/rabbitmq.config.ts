@@ -22,19 +22,25 @@ export const publications = {
 const balUploadedPublication = {
   exchange: pipelineExchangeName,
   routingKey: routingKeys.balUploaded,
-  options: publishOptions,
+  confirm: true,
+  options: { ...publishOptions, mandatory: true },
 } as const
 
 const exportRequestedPublication = {
   exchange: commandsExchangeName,
   routingKey: routingKeys.exportRequested,
-  options: publishOptions,
+  confirm: true,
+  options: { ...publishOptions, mandatory: true },
 } as const
 
 export const rabbitmqConfig = {
   vhosts: {
     '/': {
-      connection: connectionConfig,
+      connection: {
+        ...connectionConfig,
+        socketOptions: { timeout: 3_000 },
+        options: { heartbeat: 10 },
+      },
       exchanges: {
         [commandsExchangeName]: exchangesConfig.commands,
         [pipelineExchangeName]: exchangesConfig.pipeline,
@@ -60,3 +66,12 @@ export const rabbitmqConfig = {
     },
   },
 } satisfies RabbitMqBrokerConfig
+
+/** amqplib transmet ces options au socket avant que Rascal enregistre le vhost. */
+export function rabbitmqConfigForAttempt(signal: AbortSignal) {
+  const vhost = rabbitmqConfig.vhosts['/']
+  const socketOptions = { ...vhost.connection.socketOptions, signal }
+  return {
+    vhosts: { '/': { ...vhost, connection: { ...vhost.connection, socketOptions } } },
+  } satisfies RabbitMqBrokerConfig
+}

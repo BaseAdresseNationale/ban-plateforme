@@ -1,12 +1,14 @@
 import 'dotenv/config.js' // eslint-disable-line import/no-unassigned-import
 
 import express from 'express'
+
 import { logger } from '@ban/tools'
 
 import { handleApiResponse } from '../../../helper/handleApiResponse.js'
-import { fullRequestConfigs as requestConfig } from './full-config.js'
 import { enqueueDataExportRequest } from '../exports/enqueue.js'
+import { exportFailure } from '../exports/failure.js'
 import { getFullExportRequestParams } from '../exports/request.js'
+import { fullRequestConfigs as requestConfig } from './full-config.js'
 
 const app = express.Router()
 
@@ -20,11 +22,10 @@ app.get('/:dep', async (req, res) => {
   try {
     const exportRequest = await enqueueDataExportRequest('full', parsedRequest.params)
 
-    logger.info("[ban-core-api] Demande d'export FULL envoyee", exportRequest)
+    logger.info("[ban-core-api] Demande d'export FULL envoyee")
     return handleApiResponse(res, 202, 'Export request accepted', exportRequest)
   } catch (error) {
-    logger.error('[ban-core-api] Error enqueueing FULL export request', error)
-    return handleApiResponse(res, 500, 'Internal server error', {})
+    return exportFailure(res, error, 'full')
   }
 })
 

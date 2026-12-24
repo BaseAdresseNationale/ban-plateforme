@@ -1,10 +1,14 @@
 import { nanoid } from 'nanoid'
-import { normalizeExportSelection } from '@ban/tools'
 
 import { pgPool } from '@ban/api'
+import { normalizeExportSelection } from '@ban/tools'
 
+import {
+  BrokerUnavailable,
+  brokerAvailable,
+  publishRabbitMqMessage,
+} from '../../../rabbitmq.broker.js'
 import { publications } from '../../../rabbitmq.config.js'
-import { publishRabbitMqMessage } from '../../../rabbitmq.broker.js'
 
 export type DataExportType = 'full' | 'diff'
 
@@ -55,9 +59,7 @@ const insertPendingExportStatus = async (message: DataExportRequestMessage) => {
   )
 }
 
-const markExportStatusAsError = async (token: string, error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error)
-
+const markExportStatusAsError = async (token: string) => {
   await pgPool.query(
     `
       UPDATE ban.job_status
@@ -65,9 +67,9 @@ const markExportStatusAsError = async (token: string, error: unknown) => {
         status = $2,
         message = $3,
         "updatedAt" = $4
-      WHERE id = $1
+      WHERE id = $1 AND status = 'pending'
     `,
-    [token, 'error', message, new Date()],
+    [token, 'error', 'RabbitMQ unavailable', new Date()],
   )
 }
 
@@ -81,12 +83,19 @@ export const enqueueDataExportRequest = async (
     params: normalizeExportSelection(exportType, params),
   } satisfies DataExportRequestMessage
 
+  if (!brokerAvailable()) throw new BrokerUnavailable()
   await insertPendingExportStatus(message)
 
   try {
     await publishRabbitMqMessage(publications.exportRequested, message)
   } catch (error) {
-    await markExportStatusAsError(message.token, error)
+    if (error instanceof BrokerUnavailable) error.exportToken = message.token
+    // A lost confirmation may race a consumer already processing the request.
+    try {
+      await markExportStatusAsError(message.token)
+    } catch {
+      console.error('[ban-core-api] Export status update unavailable')
+    }
     throw error
   }
 
