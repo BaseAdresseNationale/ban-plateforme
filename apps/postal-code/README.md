@@ -47,7 +47,7 @@ flowchart TB
   recherche --> pg[("PostgreSQL / PostGIS")]
   mq["RabbitMQ"] -->|BAL à enrichir| worker
   worker -->|Contribution postale| mq
-  mq -.->|Après raccordement| merger["merger · Réunit les contributions"]
+  mq -->|bal.enriched.*| merger["merger · Réunit les contributions"]
   merger -->|BAL enrichie| mq
   mq -->|Enregistrement| writer["ban-core-writer"]
   classDef serviceNode fill:#135F82,stroke:#7CCEEF,color:#FFFFFF
@@ -61,9 +61,8 @@ flowchart TB
   style service fill:transparent,stroke:#8899AD
 ```
 
-La liaison en pointillé reste à activer. Le worker écoute `bal.enrich` alors que
-le parser publie `bal.parsed`. Le changement de liaison doit être coordonné avec
-la prise en compte du résultat postal par le merger.
+Le worker reçoit `bal.enriched.ban-district-admin` et publie `bal.enriched.postal-code`. Le merger attend
+les cinq contributions avant de publier `bal.ready`.
 
 Pour lancer le processus sur un environnement dédié, consultez le
 [guide d’enrichissement](ENRICHMENT.md) puis utilisez depuis la racine

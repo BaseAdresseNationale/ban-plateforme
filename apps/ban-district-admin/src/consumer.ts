@@ -25,6 +25,15 @@ export const createAdministrativeConsumer =
     let failure: Error | undefined
     try {
       const enriched = await enrichAdministrativeContext(content, repository)
+      // Une seule copie par commune sur le bus. Le merger la répartit après les quatre calculs.
+      const sent = new Set<string>()
+      for (const row of enriched.rows) {
+        if (!row.ban_enrich_administrative_context || typeof row.id_ban_commune !== 'string')
+          continue
+        const id = row.id_ban_commune.toLowerCase()
+        if (sent.has(id)) delete row.ban_enrich_administrative_context
+        else sent.add(id)
+      }
       await publishConfirmed(broker, publications.enriched, enriched)
     } catch (error) {
       failure = error instanceof Error ? error : new Error('Administrative enrichment failed')
@@ -35,9 +44,9 @@ export const createAdministrativeConsumer =
     }
     const count = Number.isSafeInteger(attempts) && Number(attempts) >= 0 ? Number(attempts) : 0
     const invalid = failure instanceof AdministrativeInputError
-    const unavailable = failure instanceof AdministrativeContextUnavailable
+    const detail = failure instanceof AdministrativeContextUnavailable ? failure.detail : undefined
     try {
-      if (!invalid && !unavailable && count < 3) {
+      if (!invalid && !detail && count < 3) {
         await publishConfirmed(broker, publications.retry, content, {
           'administrative-attempts': count + 1,
         })
@@ -46,9 +55,10 @@ export const createAdministrativeConsumer =
         await publishConfirmed(broker, publications.failed, {
           reason: invalid
             ? 'invalid-input'
-            : unavailable
+            : detail
               ? 'context-missing-or-stale'
               : 'retry-exhausted',
+          ...(detail && { detail }),
           original: content,
         })
         report('quarantine-confirmed')

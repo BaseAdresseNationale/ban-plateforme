@@ -53,15 +53,23 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     const value = contribution('large-restart', { source: 'a'.repeat(17 * 1024 * 1024) })
     expect(await first.receive('target-key', value)).toEqual({
       status: 'pending',
-      missing: ['beautifier', 'old-district'],
+      missing: ['beautifier', 'old-district', 'postal-code', 'ban-district-admin'],
     })
     expect(await first.receive('beautifier', value)).toEqual({
       status: 'pending',
-      missing: ['old-district'],
+      missing: ['old-district', 'postal-code', 'ban-district-admin'],
     })
     const files = db.collection(`${mergerCollections.bucket}.files`)
     expect(await files.countDocuments({ length: { $gt: 16 * 1024 * 1024 } })).toBe(2)
-    expect(await second.receive('old-district', value)).toEqual({ status: 'ready' })
+    expect(await second.receive('old-district', value)).toEqual({
+      status: 'pending',
+      missing: ['postal-code', 'ban-district-admin'],
+    })
+    expect(await second.receive('postal-code', value)).toEqual({
+      status: 'pending',
+      missing: ['ban-district-admin'],
+    })
+    expect(await second.receive('ban-district-admin', value)).toEqual({ status: 'ready' })
     const publish = vi.fn(async (received, renew) => {
       await renew()
       expect(fuseContributions(received).rows[0].source?.length).toBe(17 * 1024 * 1024)
@@ -75,6 +83,22 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     await first.finalize(value.id, unexpected)
     expect(unexpected).not.toHaveBeenCalled()
   }, 45_000)
+
+  it.each(expectedEnrichers)('waits for %s even after a duplicate and a restart', async (last) => {
+    const value = contribution(`waiting-${last}`)
+    const others = expectedEnrichers.filter((name) => name !== last)
+    for (const name of others) await first.receive(name, value)
+    expect(await second.receive(others[0], value)).toEqual({ status: 'pending', missing: [last] })
+
+    const publish = vi.fn()
+    await expect(second.finalize(value.id, publish)).rejects.toThrow('in progress')
+    expect(publish).not.toHaveBeenCalled()
+    expect(await second.receive(last, value)).toEqual({ status: 'ready' })
+    await second.finalize(value.id, publish)
+    await first.finalize(value.id, publish)
+    expect(publish).toHaveBeenCalledOnce()
+    expect(fuseContributions(publish.mock.calls[0][0])).toEqual(value)
+  })
 
   it('does not replace the first accepted body or combine different sources', async () => {
     const value = contribution('conflict')
@@ -97,7 +121,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     ).rejects.toThrow('Contributions disagree on source rows or metadata')
     expect(await second.receive('beautifier', value)).toEqual({
       status: 'pending',
-      missing: ['target-key', 'old-district'],
+      missing: ['target-key', 'old-district', 'postal-code', 'ban-district-admin'],
     })
   })
 
@@ -171,6 +195,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
       data: Buffer.from('fragment fictif'),
     })
     await collection.updateOne({ _id: value.id }, { $unset: { cleaned: '' } })
+    expect(await second.receive('postal-code', value)).toEqual({ status: 'published' })
     expect(await second.receive('beautifier', value)).toEqual({ status: 'published' })
     expect(
       await db.collection(`${mergerCollections.bucket}.chunks`).countDocuments({
@@ -192,12 +217,12 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     const pendingFile = pendingReceipt?.contributions.beautifier.fileId
     const files = db.collection(`${mergerCollections.bucket}.files`)
     const chunks = db.collection(`${mergerCollections.bucket}.chunks`)
-    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(3)
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(5)
 
     expect(await first.receive('beautifier', value)).toEqual({ status: 'published' })
     expect(await second.cleanPublishedBatch()).toMatchObject({ cleaned: 0, failed: 0, overdue: 0 })
     expect(await receipts.findOne({ _id: value.id })).toEqual(retained)
-    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(3)
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(5)
 
     await receipts.updateOne({ _id: value.id }, { $set: { bodyCleanupAt: new Date(0) } })
     expect(await second.cleanPublishedBatch()).toMatchObject({ cleaned: 1, failed: 0, overdue: 0 })
@@ -238,7 +263,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
         overdue: 1,
         oldestOverdueSeconds: expect.any(Number),
       })
-      expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(2)
+      expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(4)
       expect(await second.cleanPublishedBatch()).toMatchObject({
         cleaned: 0,
         failed: 0,
@@ -254,6 +279,30 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     expect(await chunks.countDocuments({ files_id: { $in: fileIds } })).toBe(0)
   })
 
+  it('can clean a historical receipt without contributions from the two new services', async () => {
+    const value = contribution('historic-publication')
+    for (const enricher of ['beautifier', 'target-key', 'old-district'] as const) {
+      await first.receive(enricher, value)
+    }
+    const receipts = db.collection(mergerCollections.deposits)
+    const previous = await receipts.findOne({ _id: value.id })
+    const files = db.collection(`${mergerCollections.bucket}.files`)
+    const fileIds = Object.values(previous?.contributions ?? {}).map(
+      (entry) => (entry as { fileId: ObjectId }).fileId,
+    )
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(3)
+    await receipts.updateOne({ _id: value.id }, { $set: { status: 'published' } })
+    await expect(second.receive('postal-code', value)).rejects.toThrow(
+      'Conflicting enrichment replay',
+    )
+    expect(await second.receive('beautifier', value)).toEqual({ status: 'published' })
+    expect(await files.countDocuments({ _id: { $in: fileIds } })).toBe(0)
+    expect(await receipts.findOne({ _id: value.id })).toMatchObject({
+      status: 'published',
+      cleaned: true,
+    })
+  })
+
   it('lets two sweepers reserve a published receipt only once', async () => {
     const value = await complete('sweep-concurrent')
     await createMongoMergerStore(db, 3_600).finalize(value.id, vi.fn())
@@ -264,7 +313,7 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
       const results = await Promise.all([first.cleanPublishedBatch(), second.cleanPublishedBatch()])
       expect(results.map(({ cleaned }) => cleaned).sort()).toEqual([0, 1])
       expect(results.map(({ failed }) => failed)).toEqual([0, 0])
-      expect(remove).toHaveBeenCalledTimes(3)
+      expect(remove).toHaveBeenCalledTimes(expectedEnrichers.length)
       expect(await receipts.findOne({ _id: value.id })).toMatchObject({ cleaned: true })
     } finally {
       remove.mockRestore()

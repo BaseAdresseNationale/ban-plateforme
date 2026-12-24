@@ -1,7 +1,7 @@
 # Beautifier
 
 Le service `@ban/beautifier` harmonise les libellés et les suffixes des lignes
-BAL. Il consomme `bal.parsed` et transmet sa contribution sur
+BAL. Il consomme `bal.enriched.ban-district-admin` et transmet sa contribution sur
 `bal.enriched.beautifier`.
 
 ## Vérification manuelle du chargement

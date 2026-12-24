@@ -300,13 +300,25 @@ test('livraison administrative réelle sur ressources jetables', {
   assert.equal((await collection.findOne({ _id: districtId }))?.revision, 3)
 
   // Réponse BAL réelle : le stockage dédié est la seule source administrative du worker.
+  const destinations = [
+    'ban.beautifier',
+    'ban.target-key',
+    'ban.old-district',
+    'ban.postal-code',
+    'ban.merger',
+  ]
   const enrichedQueue = 'synthetic-administrative-merger'
   const merger = await rascal.BrokerAsPromised.create({
     vhosts: {
       '/': {
         connection,
         exchanges: { 'ban.pipeline': { type: 'topic', assert: true, options: { durable: true } } },
-        queues: { [enrichedQueue]: { assert: true, options: { durable: true } } },
+        queues: Object.fromEntries(
+          [...destinations, enrichedQueue].map((queue) => [
+            queue,
+            { assert: true, options: { durable: true } },
+          ]),
+        ),
         bindings: {
           enriched: {
             source: 'ban.pipeline',
@@ -314,11 +326,14 @@ test('livraison administrative réelle sur ressources jetables', {
             bindingKey: 'bal.enriched.ban-district-admin',
           },
         },
-        subscriptions: { enriched: { queue: enrichedQueue, prefetch: 1 } },
+        subscriptions: {
+          enriched: { queue: enrichedQueue, prefetch: 1 },
+          ...Object.fromEntries(destinations.map((queue) => [queue, { queue, prefetch: 1 }])),
+        },
         publications: {
           input: {
             exchange: 'ban.pipeline',
-            routingKey: 'bal.enrich',
+            routingKey: 'bal.parsed',
             confirm: true,
             options: { persistent: true, mandatory: true },
           },
@@ -329,6 +344,19 @@ test('livraison administrative réelle sur ressources jetables', {
   brokers.push(merger)
   merger.on('error', () => {})
   let enriched: { rows: Record<string, unknown>[] } | undefined
+  const deliveries = new Map<string, unknown[]>()
+  for (const queue of destinations) {
+    const messages: unknown[] = []
+    deliveries.set(queue, messages)
+    const subscription = await merger.subscribe(queue)
+    subscription.on('error', () => {})
+    subscription.on('message', (message, content, ack) => {
+      assert.equal(message.fields.routingKey, 'bal.enriched.ban-district-admin')
+      assert.equal(message.properties.deliveryMode, 2)
+      messages.push(content)
+      ack()
+    })
+  }
   const output = await merger.subscribe('enriched')
   output.on('error', () => {})
   output.on('message', (_message, content, ack) => {
@@ -356,6 +384,7 @@ test('livraison administrative réelle sur ressources jetables', {
     ...administrativeBal,
     rows: administrativeBal.rows.map((row) => ({
       ...row,
+      commune_insee: '96003',
       id_ban_toponyme: '11111111-1111-4111-8111-111111111104',
       voie_nom: 'VOIE FICTIVE',
       commune_nom: 'COMMUNE FICTIVE',
@@ -365,8 +394,58 @@ test('livraison administrative réelle sur ressources jetables', {
   await waitUntil('enrichment', async () => Boolean(enriched))
   assert.ok(enriched)
   assert.deepEqual(attempts, [undefined, 1])
+  await waitUntil('four downstream services and merger', async () =>
+    [...deliveries.values()].every((messages) => messages.length === 1),
+  )
+  for (const messages of deliveries.values()) assert.deepEqual(messages, [enriched])
+  assert.ok(enriched.rows.every((row) => row.commune_insee === '96001'))
   const documents = getBanObjectsFromBalRows(enriched.rows, 'fra')
   assert.equal(documents.districts[districtId].administrativeContext.context.population, 42)
   assert.equal(documents.districts[districtId].administrativeContext.revision, 3)
+
+  const fallbackRow = {
+    ...administrativeBal.rows[0],
+    id_ban_commune: '',
+    commune_nom: 'COMMUNE FICTIVE',
+    voie_nom: 'VOIE FICTIVE',
+    numero: '1',
+  }
+  enriched = undefined
+  await publishConfirmed(merger, 'input', {
+    id: 'synthetic-administrative-fallback',
+    rows: [{ ...fallbackRow, ban_enrich_administrative_context: administrativeUpdate }],
+  })
+  await waitUntil('administrative fallback', async () => Boolean(enriched))
+  assert.deepEqual(enriched, {
+    id: 'synthetic-administrative-fallback',
+    rows: [fallbackRow],
+  })
+  // Commune active sans contexte : conserver la ligne et ignorer la colonne du CSV.
+  const secondId = '11111111-1111-4111-8111-111111111109'
+  await pool.query(
+    `INSERT INTO ban.district (id,labels,"updateDate",config,meta,range_validity,"isActive")
+     SELECT $1,labels,"updateDate",config,'{"insee":{"cog":"96002"}}',range_validity,true
+     FROM ban.district WHERE id = $2`,
+    [secondId, districtId],
+  )
+  const withoutContext = { ...fallbackRow, id_ban_commune: secondId, commune_insee: '96002' }
+  enriched = undefined
+  await publishConfirmed(merger, 'input', {
+    id: 'synthetic-active-without-context',
+    rows: [
+      {
+        ...withoutContext,
+        commune_insee: '96001',
+        ban_enrich_administrative_context: administrativeUpdate,
+      },
+    ],
+  })
+  await waitUntil(
+    'optional context',
+    async () =>
+      Boolean(enriched) && [...deliveries.values()].every((messages) => messages.length === 3),
+  )
+  for (const messages of deliveries.values()) assert.deepEqual(messages[2], enriched)
+  assert.deepEqual(enriched, { id: 'synthetic-active-without-context', rows: [withoutContext] })
   assert.equal((await pool.query('SELECT 1 FROM district_admin.outbox')).rowCount, 0)
 })

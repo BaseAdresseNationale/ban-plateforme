@@ -6,6 +6,7 @@ export {
   type AdministrativeContextUpdate,
   parseAdministrativeContextUpdate,
 } from './administrative-context.js'
+export { balEnrichers } from './bal-types.js'
 export { exchangesConfig, rabbitExchanges } from './exchanges.js'
 export { publishOptions, queueOptions, subscriptionDefaults } from './policies.js'
 export {
@@ -15,8 +16,5 @@ export {
   publishConfirmed,
 } from './publish-confirmed.js'
 export { rabbitQueues } from './queues.js'
-
-import { routingKeys as pipelineRoutingKeys } from './routing-keys.js'
-
-export const routingKeys = { ...pipelineRoutingKeys, balEnrich: 'bal.enrich' } as const
+export { routingKeys } from './routing-keys.js'
 export type { RabbitMqBrokerConfig } from './types.js'

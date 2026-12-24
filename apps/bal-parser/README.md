@@ -83,12 +83,10 @@ node --test apps/bal-parser/tests/delivery.rabbitmq.test.mjs
 ```
 
 Le test vide une file de relais fictive et retire sa liaison avant de lancer
-le vrai parseur. Il vérifie l’arrivée du même message persistant dans chacune
-des trois files d’enrichissement et l’absence de livraison à l’ancienne file.
-Il retire ensuite les trois liaisons d’enrichissement, contrôle
-que l’original reste non acquitté, rétablit les liaisons et vérifie que RabbitMQ
-relivre le CSV et que les trois files reçoivent le résultat. Les enrichisseurs
-et les bases ne démarrent pas pour ce contrôle.
+le vrai parseur. Il vérifie que seule la file administrative reçoit le message.
+Il retire sa liaison, contrôle que l’original reste non acquitté, rétablit la
+liaison et vérifie la relivraison. Le contrôle administratif et la distribution
+aux quatre autres services sont testés [séparément](../ban-district-admin/README.md).
 
 ### Recette manuelle
 
@@ -101,17 +99,17 @@ parseur avec les paramètres AMQP de cette instance. Sur l’exchange
 {"id":"recette-fictive","payload":"voie_nom;numero\nVoie fictive;0"}
 ```
 
-Ouvrir chaque file `ban.beautifier`, `ban.target-key` et `ban.old-district`.
-Consommer un message de chacune et vérifier que toutes contiennent le même
-`id`, une ligne à l’index 0 et le numéro `"0"`. La file `ban.parser` doit
-revenir à zéro, messages en cours compris.
+Ouvrir `ban.ban-district-admin`. Consommer le message et vérifier son
+`id`, la ligne à l’index 0 et le numéro `"0"`. La file `ban.parser` doit
+revenir à zéro, messages en cours compris. Ce test s’arrête avant le contrôle
+administratif, qui nécessiterait aussi des données communales.
 
-Dans l’interface de gestion, retirer les trois liaisons `bal.parsed`, puis
+Dans l’interface de gestion, retirer la liaison `bal.parsed`, puis
 publier le même message avec l’identifiant `recette-reprise-fictive`. Vérifier
 que le parseur signale un envoi non confirmé et que l’original reste en cours.
-Rétablir les trois liaisons depuis `ban.pipeline` vers les files ci-dessus
+Rétablir la liaison depuis `ban.pipeline` vers `ban.ban-district-admin`
 avec la clé `bal.parsed`. Après la relivraison, vérifier le nouvel identifiant
-dans chaque file et l’acquittement de l’original. Arrêter le parseur et
+dans la file administrative et l’acquittement de l’original. Arrêter le parseur et
 supprimer uniquement le broker dédié et son volume.
 
 Références : [schéma BAL 1.5](https://github.com/aitf-sig-topo/voies-adresses/blob/master/schemas/v1.5/bal_schema_v1.5.json)

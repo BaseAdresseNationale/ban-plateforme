@@ -14,7 +14,21 @@ describe('administrative RabbitMQ topology', () => {
     )
     const vhost = config.vhosts?.['/synthetic']
     expect(vhost?.bindings).toMatchObject({
-      administrativeInput: { bindingKey: routingKeys.balEnrich },
+      administrativeInput: { bindingKey: routingKeys.balParsed },
+    })
+    for (const service of ['beautifier', 'target-key', 'old-district', 'postal-code']) {
+      const queue = `ban.${service}`
+      expect(vhost?.queues?.[queue]).toMatchObject({ assert: true, options: { durable: true } })
+      expect(vhost?.bindings).toMatchObject({
+        [queue]: {
+          destination: queue,
+          bindingKey: 'bal.enriched.ban-district-admin',
+        },
+      })
+    }
+    expect(vhost?.bindings.merger).toMatchObject({
+      destination: 'ban.merger',
+      bindingKey: 'bal.enriched.*',
     })
     expect(vhost?.queues?.['synthetic-admin.retry']).toMatchObject({
       options: {

@@ -113,6 +113,8 @@ it.each(['voie_nom', 'toponyme'])(
       'target-key': target,
       beautifier: source,
       'old-district': source,
+      'postal-code': source,
+      'ban-district-admin': source,
     })
     const objects = getBanObjectsFromBalRows(result.rows, 'fra')
     expect(Object.keys(objects.addresses).sort()).toEqual([supplied, computed])

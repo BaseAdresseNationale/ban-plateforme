@@ -349,6 +349,16 @@ Le lanceur redemande le démarrage de l’infrastructure, puis exécute les scri
 `dev` disponibles dans les applications et packages. Gardez ce terminal ouvert ;
 utilisez un **nouveau terminal à la racine** pour les commandes de contrôle.
 
+Pour traiter une BAL, lancez aussi le consommateur postal. Le script `dev`
+postal démarre uniquement le serveur HTTP. Dans un autre terminal à la racine,
+préparez [le référentiel postal et les variables PostgreSQL et RabbitMQ](apps/postal-code/ENRICHMENT.md)
+pour la même infrastructure, puis gardez le processus ouvert.
+
+```sh
+# Écoute des BAL contrôlées
+pnpm --filter @ban/postal-code worker
+```
+
 L’API utilise généralement `http://localhost:3000`. Un service doit être vérifié
 par ses logs et ses points de contrôle : le lanceur ne garantit pas à lui seul
 la disponibilité de tous les consommateurs ni la réussite d’un import BAL.
@@ -554,7 +564,7 @@ partagés ; un package n’est pas un microservice supplémentaire.
 ban-platform/
 ├── apps/
 │   ├── ban-core-api/          # API HTTP : BAL et exports
-│   ├── ban-district-admin/   # Commande de contexte administratif PostgreSQL
+│   ├── ban-district-admin/   # Contrôle des communes et contexte administratif
 │   ├── bal-parser/            # Lecture du CSV BAL et production des lignes
 │   ├── postal-code/           # Consultation, import et enrichissement postal
 │   ├── beautifier/            # Normalisation des libellés et suffixes
@@ -588,8 +598,8 @@ auprès de son code ; les points d’entrée sont regroupés en fin de ce docume
 `postal-code` propose une consultation HTTP et un processus d’enrichissement des BAL
 qui écoute RabbitMQ. Les deux interrogent directement le même référentiel PostgreSQL/PostGIS.
 Le [worker postal](apps/postal-code/ENRICHMENT.md) calcule la contribution postale.
-Le service `merger` rassemble les contributions. Le worker écoute encore `bal.enrich`,
-distinct de `bal.parsed` publié par le parser. Le raccordement au flux courant reste à activer.
+Le processus postal écoute `bal.enriched.ban-district-admin` et publie `bal.enriched.postal-code`.
+Le service `merger` attend les cinq contributions avant de transmettre la BAL au writer.
 
 La migration `0012_postal_reference` crée les tables du schéma `postal`.
 L’alimentation des références est une opération explicite à partir de fichiers
@@ -629,9 +639,10 @@ Voir le [guide du service](apps/postal-code/README.md), les
 
 ## Contexte administratif
 
-`ban-district-admin` est une commande de consultation et d’enrichissement du
-contexte administratif d’une commune existante. Elle ne démarre pas de serveur
-permanent et ne participe pas aux échanges RabbitMQ du pipeline BAL.
+La commande de `ban-district-admin` consulte et enrichit le contexte d'une
+commune existante. Le même service fournit un consommateur RabbitMQ distinct,
+lancé par `pnpm dev`. Il contrôle la commune avant les quatre autres calculs.
+Sans ce processus, le traitement reste en attente.
 
 Le contexte est conservé dans `district_admin.context`, lié au district BAN.
 La commande ne modifie ni les objets BAN, ni leur historique, ni les exports
@@ -648,7 +659,7 @@ les droits, les statuts retournés et les exemples d’utilisation.
 
 ## Clés de ciblage
 
-`target-key` enrichit les messages `bal.parsed` et publie
+`target-key` enrichit les messages `bal.enriched.ban-district-admin` et publie
 `bal.enriched.target-key`. Il conserve une clé BAL permanente conforme lorsqu’elle
 est fournie ; sinon, son calcul s’appuie sur un registre PostgreSQL de codes de voie.
 Les clés de ciblage ne remplacent pas les UUID BAN.
@@ -688,7 +699,10 @@ flowchart LR
     PIPELINE -->|"bal.uploaded · ban.parser"| PARSER["bal-parser"]
     PARSER -->|"bal.parsed"| PIPELINE
 
-    PIPELINE -->|"bal.parsed · 3 queues distinctes"| ENRICH["beautifier<br/>target-key<br/>old-district"]
+    PIPELINE -->|"bal.parsed"| ADMIN["ban-district-admin"]
+    PG -. "Code INSEE officiel et contexte" .-> ADMIN
+    ADMIN -->|"bal.enriched.ban-district-admin"| PIPELINE
+    PIPELINE -->|"BAL contrôlée · 4 files"| ENRICH["beautifier<br/>target-key<br/>old-district<br/>postal-code"]
     ENRICH -->|"bal.enriched.*"| PIPELINE
     SQLITE[("Gazetteer : SQLite")] -. "Lecture par old-district" .-> ENRICH
     ENRICH <-->|"target-key : accès aux codes de voie"| REGISTRY[("PostgreSQL : registre target_key")]
@@ -702,9 +716,10 @@ flowchart LR
 
 Une flèche pleine représente un transfert HTTP, un message ou une écriture,
 selon son libellé. La flèche pointillée représente une dépendance de lecture.
-Le regroupement des trois enrichisseurs sert à garder le schéma lisible :
-ils sont des processus indépendants, avec les queues `ban.beautifier`,
-`ban.target-key` et `ban.old-district`.
+Le service administratif intervient en premier. Sa réponse compte pour la
+fusion et déclenche en parallèle les quatre autres services. Chaque service
+dispose de sa propre file. Le code INSEE d’une commune identifiée vient de
+PostgreSQL. La valeur fournie dans la BAL reste indicative.
 
 ### Du dépôt du fichier aux bases de données
 
@@ -712,9 +727,9 @@ ils sont des processus indépendants, avec les queues `ban.beautifier`,
 | --- | --- | --- |
 | 1. Réception | `ban-core-api` | Reçoit un fichier multipart sur `/bal/file` ou du CSV texte sur `/bal/text`, attribue un identifiant de traitement et publie `bal.uploaded`. La réponse `202` indique la mise en file, pas une écriture achevée. |
 | 2. Lecture | `bal-parser` | Lit les colonnes CSV, conserve un index de ligne et publie `{ id, rows }` sur `bal.parsed`. Il attend la confirmation de RabbitMQ avant d’acquitter le CSV. |
-| 3. Distribution | RabbitMQ | Route `bal.parsed` vers les trois files d’enrichissement, déclarées au démarrage du parseur. |
-| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district` | Produisent respectivement les libellés/suffixes, les clés et les informations d’ancienne commune. Chacun publie son résultat sur `bal.enriched.<service>`. |
-| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les trois contributions concordent. |
+| 3. Commune | `ban-district-admin` | Contrôle les Ban-ID de commune, applique le code officiel et ajoute le contexte disponible. Sans Ban-ID de commune, le code du CSV sert au repli. |
+| 4. Enrichissements parallèles | `beautifier`, `target-key`, `old-district`, `postal-code` | Calculent les libellés, les clés, les anciennes communes et les codes postaux à partir des lignes contrôlées. Chacun publie son résultat sur `bal.enriched.<service>`. |
+| 5. Fusion | `merger` | Conserve les contributions par identifiant de dépôt et index de ligne, puis publie `bal.ready` lorsque les cinq contributions concordent. |
 | 6. Construction | `ban-core-writer` | Transforme les lignes en communes, toponymes et adresses BAN ; vérifie les identifiants nécessaires à PostgreSQL. |
 | 7. Écriture | `ban-core-writer` | Si ces identifiants sont présents, écrit dans PostgreSQL, puis dans MongoDB. S’ils manquent, saute PostgreSQL et tente l’écriture MongoDB. |
 

@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 const image = 'rabbitmq:3.13-management'
 const label = 'fr.ban-platform.recette-bal-parser'
-const destinations = ['ban.beautifier', 'ban.target-key', 'ban.old-district']
+const downstream = ['ban.beautifier', 'ban.target-key', 'ban.old-district', 'ban.postal-code']
+const destinations = ['ban.ban-district-admin']
 const legacyQueue = 'ban.orchestrator'
 const parsedRoute = 'bal.parsed'
 const vhost = '%2F'
@@ -29,7 +30,7 @@ async function waitFor(check, description, timeoutMs) {
   assert.fail(description)
 }
 
-test('RabbitMQ delivers to all three enrichment queues and retries an unroutable upload', {
+test('RabbitMQ delivers only to district administration and retries an unroutable upload', {
   timeout: 150_000,
 }, async (t) => {
   const parserEntry = new URL('../dist/index.js', import.meta.url)
@@ -139,6 +140,7 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
   }
 
   await request(exchange, 'PUT', { type: 'topic', durable: true })
+  for (const name of downstream) await request(queue(name), 'PUT', { durable: true })
   await request(queue(legacyQueue), 'PUT', { durable: true })
   await request(binding(legacyQueue), 'POST', { routing_key: parsedRoute, arguments: {} })
   await publish(parsedRoute, { id: 'ancien-depot-fictif', rows: [] })
@@ -191,7 +193,7 @@ test('RabbitMQ delivers to all three enrichment queues and retries an unroutable
       'Expected the original BAL upload to be acknowledged',
       10_000,
     )
-    assert.deepEqual(await receive(legacyQueue), [])
+    for (const name of [...downstream, legacyQueue]) assert.deepEqual(await receive(name), [])
   }
 
   await upload('livraison-fictive')

@@ -213,7 +213,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
       fixtureWitness: {
         source: rabbitExchanges.pipeline,
         destination: `${prefix}.witness`,
-        bindingKey: routingKeys.balParsed,
+        bindingKey: routingKeys.balEnrichedAdministrativeContext,
       },
     }
     scope.publications = {
@@ -222,7 +222,7 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
       fixtureInput: {
         ...confirmed,
         exchange: rabbitExchanges.pipeline,
-        routingKey: routingKeys.balParsed,
+        routingKey: routingKeys.balEnrichedAdministrativeContext,
       },
       fixtureMissing: {
         ...confirmed,
