@@ -75,10 +75,12 @@ describe('health router', () => {
         },
       },
     })
-    const index = await readFile(new URL('../../index.ts', import.meta.url), 'utf8')
+    const index = await readFile(new URL('../../app.ts', import.meta.url), 'utf8')
     expect(index).toContain("import healthRoutes from './routes/health/index.js'")
     expect(index).toContain("app.use('/', healthRoutes)")
     expect(index).not.toContain("app.get('/ping'")
+    const entry = await readFile(new URL('../../index.ts', import.meta.url), 'utf8')
+    expect(entry).toContain('const app = createCoreApp(')
   })
 
   it('preserves the existing JSON health response without checking services', async () => {
@@ -114,7 +116,7 @@ describe('health router', () => {
         },
       },
     })
-    const index = await readFile(new URL('../../index.ts', import.meta.url), 'utf8')
+    const index = await readFile(new URL('../../app.ts', import.meta.url), 'utf8')
     expect(index).not.toContain("app.get('/health'")
   })
 })

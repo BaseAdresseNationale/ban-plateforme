@@ -1,37 +1,169 @@
-import express from 'express'
-import rascal from 'rascal'
+import type { Server } from 'node:http'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { logger } from '@ban/tools'
+import type { Db } from 'mongodb'
+import { MongoClient } from 'mongodb'
 
-import { setRabbitMqBroker } from './rabbitmq.broker.js'
-import { rabbitmqConfig } from './rabbitmq.config.js'
-import { createBalRouter } from './routes/bal/index.js'
-import dataRoutes from './routes/data/index.js'
-import healthRoutes from './routes/health/index.js'
-import reportRoutes from './routes/reports/index.js'
+import type { CoreAppOptions } from './app.js'
+import { createCoreApp } from './app.js'
+import { readCoreApiConfig } from './config.js'
+import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
 
-const app = express()
-const port = process.env.PORT || 3000
+type LegacyRuntime = Pick<CoreAppOptions, 'balRoutes' | 'dataRoutes' | 'reportRoutes'> & {
+  close(): Promise<void>
+}
+interface Runtime {
+  env?: NodeJS.ProcessEnv
+  loadLegacy?: (uploadDirectory?: string) => Promise<LegacyRuntime>
+  connectMongo?: (uri: string, database: string) => Promise<{ db: Db; close(): Promise<void> }>
+  report?: (event: string) => void
+  uploadDirectory?: string
+}
 
-app.use(express.json({ limit: '20mb' }))
-
-app.get('/', (_req, res) => {
-  res.send('Welcome to the BAN Core API')
-})
-
-app.use('/', healthRoutes)
-app.use('/api/data', dataRoutes)
-app.use('/api/reports', reportRoutes)
-app.use('/', createBalRouter())
-
-app.listen(port, async () => {
+async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntime> {
+  // Existing export/report routes initialize their PG/RabbitMQ modules only at explicit startup.
+  const [
+    { default: dataRoutes },
+    { default: reportRoutes },
+    { rabbitmqConfig },
+    { setRabbitMqBroker },
+    { createBalRouter },
+    { default: rascal },
+    { pgPool },
+  ] = await Promise.all([
+    import('./routes/data/index.js'),
+    import('./routes/reports/index.js'),
+    import('./rabbitmq.config.js'),
+    import('./rabbitmq.broker.js'),
+    import('./routes/bal/index.js'),
+    import('rascal'),
+    import('@ban/api'),
+  ])
   try {
     const broker = await rascal.BrokerAsPromised.create(rabbitmqConfig)
+    broker.on('error', () => console.error('[ban-core-api] Broker unavailable'))
     setRabbitMqBroker(broker)
-    logger.info(
-      `[ban-core-api] API démarrée sur http://localhost:${port} et broker RabbitMQ connecté`,
-    )
+    return {
+      dataRoutes,
+      reportRoutes,
+      balRoutes: createBalRouter(uploadDirectory),
+      async close() {
+        try {
+          await broker.shutdown()
+        } finally {
+          await pgPool.end()
+        }
+      },
+    }
   } catch (error) {
-    logger.error('[ban-core-api] Erreur de connexion au broker RabbitMQ:', error)
+    try {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'broker' in error &&
+        typeof error.broker === 'symbol'
+      ) {
+        const partial = (error as Record<symbol, { shutdown(): Promise<void> }>)[error.broker]
+        await partial?.shutdown()
+      }
+    } finally {
+      await pgPool.end()
+    }
+    throw new Error('API broker startup failed')
   }
-})
+}
+
+export async function startCoreApi(runtime: Runtime = {}) {
+  // Preserve the usual entry point's existing dotenv loading, only at explicit startup.
+  if (runtime.env === undefined) await import('@ban/config')
+  const config = readCoreApiConfig(runtime.env ?? process.env)
+  const report = runtime.report ?? ((event: string) => console.info(`[ban-core-api] ${event}`))
+  let mongo: Awaited<ReturnType<NonNullable<Runtime['connectMongo']>>> | undefined
+  let legacy: LegacyRuntime | undefined
+  let server: Server | undefined
+  try {
+    mongo = await (
+      runtime.connectMongo ??
+      (async (uri, database) => {
+        const client = new MongoClient(uri, {
+          serverSelectionTimeoutMS: 5_000,
+          readPreference: 'primary',
+        })
+        try {
+          await client.connect()
+        } catch {
+          await client.close()
+          throw new Error('Mongo unavailable')
+        }
+        return { db: client.db(database), close: () => client.close() }
+      })
+    )(config.mongoUri, config.mongoDatabase)
+    legacy = await (runtime.loadLegacy ?? loadLegacyRuntime)(runtime.uploadDirectory)
+    const app = createCoreApp({
+      ...legacy,
+      lookup: createLookupReader(createMongoLookupStore(mongo.db)),
+    })
+    server = await new Promise<Server>((resolveServer, reject) => {
+      const listener = app.listen(config.port, config.host, () => {
+        resolveServer(listener)
+      })
+      listener.once('error', reject)
+    })
+    const activeServer = server,
+      activeMongo = mongo,
+      activeLegacy = legacy
+    let stopping: Promise<void> | undefined
+    report('ready')
+    const address = server.address()
+    if (address && typeof address !== 'string') report(`HTTP ${config.host}:${address.port}`)
+    return {
+      app,
+      server,
+      stop: () =>
+        (stopping ??= (async () => {
+          try {
+            await new Promise<void>((done, failed) => {
+              activeServer.close((error) => (error ? failed(error) : done()))
+              activeServer.closeIdleConnections()
+            })
+          } finally {
+            try {
+              await activeLegacy.close()
+            } finally {
+              await activeMongo.close()
+            }
+          }
+        })()),
+    }
+  } catch {
+    try {
+      server?.close()
+    } finally {
+      try {
+        await legacy?.close()
+      } finally {
+        await mongo?.close()
+      }
+    }
+    throw new Error('API startup failed')
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  startCoreApi()
+    .then(({ stop }) => {
+      const shutdown = () => {
+        void stop().catch(() => {
+          console.error('[ban-core-api] Shutdown failed')
+          process.exitCode = 1
+        })
+      }
+      process.once('SIGINT', shutdown)
+      process.once('SIGTERM', shutdown)
+    })
+    .catch(() => {
+      console.error('[ban-core-api] Startup failed')
+      process.exitCode = 1
+    })
+}

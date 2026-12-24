@@ -10,7 +10,7 @@ import { bundleOpenApi } from '../documentation/openapi.js'
 // Les assertions textuelles historiques sont conservées sur le contenu de famille.
 const rootDir = path.resolve(import.meta.dirname, '../..')
 const openApiPath = path.join(rootDir, 'src/routes/data/exports/openapi.yaml')
-const apiIndexPath = path.join(rootDir, 'src/index.ts')
+const apiIndexPath = path.join(rootDir, 'src/app.ts')
 const exportReportRoutePath = path.join(rootDir, 'src/routes/reports/exports.ts')
 
 const readContractFiles = async () => {
@@ -60,6 +60,17 @@ describe('OpenAPI export contract', () => {
     ]) {
       expect(resolved.paths?.[pathName]).toEqual(expected.paths?.[pathName])
     }
+    const lookup = await SwaggerParser.dereference(path.join(rootDir, 'docs/lookup/openapi.yaml'), {
+      resolve: { http: false },
+    })
+    if (!('components' in lookup) || !('components' in expected))
+      throw new Error('Missing OpenAPI components')
+    for (const name of ['Commune', 'Toponym', 'Address']) {
+      const schema = lookup.components?.schemas?.[name]
+      expect(schema).toBeDefined()
+      expect(expected.components?.schemas).not.toHaveProperty(name)
+      Object.assign(expected.components?.schemas ?? {}, { [name]: schema })
+    }
     expect('components' in resolved ? resolved.components : undefined).toEqual(
       'components' in expected ? expected.components : undefined,
     )
@@ -82,7 +93,7 @@ describe('OpenAPI export contract', () => {
   it('documents the export report route mounted by Express', async () => {
     const { openApi, apiIndex, exportReportRoute } = await readContractFiles()
 
-    expect(apiIndex).toContain("app.use('/api/reports', reportRoutes)")
+    expect(apiIndex).toContain("app.use('/api/reports', options.reportRoutes)")
     expect(exportReportRoute).toContain("app.get('/exports/:token', getExportReportRouteHandler)")
 
     expectPathDocumented(openApi, '/api/reports/exports/{token}')
