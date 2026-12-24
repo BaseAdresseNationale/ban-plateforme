@@ -10,8 +10,5 @@ if [ -f "$SCRIPTPATH/../.env" ]; then
   eval "$(node "$SCRIPTPATH/load-env.mjs" "$SCRIPTPATH/../.env" || printf '\nexit 1\n')"
 fi
 
-# lancement du script dev-infra-up.sh
-bash "$SCRIPTPATH/dev-infra-up.sh"
-
-echo "🚀 - Démarrage des services Node en mode dev…"
-pnpm --recursive --parallel run dev || true
+# Préparation Gazetteer au premier plan, puis lancement de l'infrastructure et des services.
+exec node "$SCRIPTPATH/dev-start.mjs"

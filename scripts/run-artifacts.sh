@@ -186,13 +186,28 @@ echo ""
 
 NODE_IMAGE_VERSION="$(bash "$SCRIPTPATH/node-version.sh")"
 
-### === Nettoyage containers orphelins ===
-echo "🧹 Nettoyage containers orphelins..."
-docker compose -f docker-compose.infra.yml down --remove-orphans || true
-
 ARTIFACT_DIR=".artifacts"
 SERVICE_DIR=".services"
 GEN_COMPOSE="$SERVICE_DIR/docker-compose.ban.generated.yml"
+recovery_marker="$SERVICE_DIR/.old-district-paused"
+
+if [ -e "$recovery_marker" ]; then
+  echo "Relance bloquée pour conserver RabbitMQ et les BAL en attente d’old-district." >&2
+  echo "Voir apps/old-district/README.md, rubrique Reprise des artefacts." >&2
+  exit 1
+fi
+
+warn_missing_gazetteer() {
+  mkdir "$recovery_marker"
+  echo "⚠️ old-district non démarré : Gazetteer indisponible ; le merger attend sa contribution pour publier les BAL."
+  echo "Pour reprendre, redémarrer uniquement old-district. Relance bloquée pour conserver les messages RabbitMQ en attente."
+  echo "Procédure dans apps/old-district/README.md, rubrique Reprise des artefacts."
+}
+
+### === Nettoyage containers orphelins ===
+echo "⚠️ Ce lancement recrée RabbitMQ. Pour reprendre des BAL en attente, démarrer uniquement old-district."
+echo "🧹 Nettoyage containers orphelins..."
+docker compose -f docker-compose.infra.yml down --remove-orphans || true
 
 ### === Téléchargement artifacts ===
 echo "📥 Téléchargement des artifacts du run $RUN_ID..."
@@ -242,6 +257,17 @@ if [ "$START_MODE" == "docker" ]; then
       mongo:
         condition: service_healthy
 EOF
+    if [ "$name" = "old-district" ]; then
+      # Interpolation Compose : l'environnement du lanceur prime sur env_file.
+      cat >> "$GEN_COMPOSE" <<'EOF'
+    environment:
+      GAZETTEER_DB_PATH: "${GAZETTEER_DB_PATH:-}"
+      GAZETTEER_DOWNLOAD_URL: "${GAZETTEER_DOWNLOAD_URL:-}"
+      GAZETTEER_DOWNLOAD_MODE: "${GAZETTEER_DOWNLOAD_MODE:-}"
+      GAZETTEER_DOWNLOAD_TIMEOUT_MS: "${GAZETTEER_DOWNLOAD_TIMEOUT_MS:-}"
+      GAZETTEER_SHA256: "${GAZETTEER_SHA256:-}"
+EOF
+    fi
   done
 
   echo "🚀 Démarrage Docker Compose (infra + services)..."
@@ -253,7 +279,29 @@ EOF
     compose_args+=(-f "$override_file")
   done < <(find "$SERVICE_DIR" -type f -name 'compose.override.yml' -print0)
 
-  docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d
+  # Préparer le volume persistant avant tout lancement des consommateurs.
+  old_district_available=true
+  if [ -f "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js" ]; then
+    declare -a preparation_args
+    preparation_args=(run --rm --no-deps)
+    if [ ! -t 0 ] || [ ! -t 2 ] || { [ -n "${CI:-}" ] && [ "${CI}" != "false" ] && [ "${CI}" != "0" ]; }; then
+      preparation_args+=(-T)
+    fi
+    if ! docker compose --env-file "$ENV_FILE" "${compose_args[@]}" "${preparation_args[@]}" old-district node dist/gazetteer-cli.js; then
+      old_district_available=false
+      warn_missing_gazetteer
+    fi
+  fi
+  if [ "$old_district_available" = true ]; then
+    docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d
+  else
+    declare -a available_services
+    available_services=()
+    while IFS= read -r name; do
+      [ "$name" = "old-district" ] || available_services+=("$name")
+    done < <(docker compose --env-file "$ENV_FILE" "${compose_args[@]}" config --services)
+    docker compose --env-file "$ENV_FILE" "${compose_args[@]}" up -d "${available_services[@]}"
+  fi
 
 
   # echo "⏳ Health-check des services BAN..."
@@ -269,6 +317,16 @@ EOF
   # done
 
 else
+  # Le dossier .services est recréé ; les données doivent rester en dehors.
+  old_district_available=true
+  old_district_db_path="${GAZETTEER_DB_PATH:-$(pwd)/.data/old-district/gazetteer.sqlite}"
+  if [ -f "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js" ]; then
+    if ! GAZETTEER_DB_PATH="$old_district_db_path" node "$SERVICE_DIR/apps/old-district/dist/gazetteer-cli.js"; then
+      old_district_available=false
+      warn_missing_gazetteer
+    fi
+  fi
+
   echo "🚀 Démarrage infra Docker..."
   docker compose --env-file "$ENV_FILE" -f docker-compose.infra.yml up -d
 
@@ -277,6 +335,12 @@ else
   find "$SERVICE_DIR/apps" -mindepth 2 -maxdepth 2 -type d -name dist | while read dist; do
     svc=$(basename "$(dirname "$dist")")
     parent=$(basename "$(dirname "$(dirname "$dist")")")
+    if [ "$svc" = "old-district" ]; then
+      [ "$old_district_available" = true ] || continue
+      echo "▶️ $parent/$svc"
+      (cd "$(dirname "$dist")" && GAZETTEER_DB_PATH="$old_district_db_path" GAZETTEER_DOWNLOAD_MODE=never node dist/index.js &)
+      continue
+    fi
     echo "▶️ $parent/$svc"
     (cd "$(dirname "$dist")" && RABBIT_URL=$RABBIT_URL PG_URI=$PG_URI MONGO_URI=$MONGO_URI node dist/index.js &)
   done
