@@ -25,6 +25,12 @@ const fixture = () => {
   let onPublish: (() => Promise<void>) | undefined
   const global = new Map<string, string>()
   const store: LookupStore = {
+    async withdrawn() {
+      return new Set()
+    },
+    async staleDistricts() {
+      return []
+    },
     async reserveMessage(id, digest) {
       const previous = global.get(id)
       if (previous && previous !== digest) throw new InvalidLookupInput()
@@ -166,6 +172,12 @@ describe('lookup publication state machine', () => {
     expect(await test.publisher.publishBal(old)).toBe('superseded')
     expect(test.current()).toBe(latest)
     expect(test.requests.size).toBe(2)
+  })
+  it('never restores a transferred object through an administrative revision', () => {
+    const before = { generation: 1, administrativeRevision: 2 }
+    const withdrawn = { ...before, withdrawnCount: 1 }
+    expect(compareRank(withdrawn, { ...before, administrativeRevision: 3 })).toBeGreaterThan(0)
+    expect(compareRank({ ...before, generation: 2 }, withdrawn)).toBeGreaterThan(0)
   })
   it('catches up if a context update precedes the very first pointer switch', async () => {
     const test = fixture()

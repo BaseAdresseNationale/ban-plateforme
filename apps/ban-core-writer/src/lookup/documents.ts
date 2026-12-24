@@ -157,6 +157,7 @@ export const prepareLookupDocuments = (
   bal: ReadyBal,
   admin: AdministrativeContext,
   composedAt: Date,
+  withdrawn: ReadonlySet<string> = new Set(),
 ): PreparedLookup[] => {
   if (
     !hasCompleteBanIds(bal.rows) ||
@@ -216,7 +217,7 @@ export const prepareLookupDocuments = (
     const topRows = byToponym.get(ids.idCommonToponym) ?? []
     topRows.push(row)
     byToponym.set(ids.idCommonToponym, topRows)
-    if (ids.idAddress) {
+    if (ids.idAddress && !withdrawn.has(`address:${ids.idAddress}`)) {
       const addressRows = byAddress.get(ids.idAddress) ?? []
       addressRows.push(row)
       byAddress.set(ids.idAddress, addressRows)
@@ -303,6 +304,7 @@ export const prepareLookupDocuments = (
       addressesByComplement.set(address.lieuDitComplementNom, group)
     }
   }
+  const districtPoints = [...firstPositions.values()]
   for (const [id, rows] of byToponym) {
     const own = addressesByToponym.get(id) ?? []
     const samples = own.map(
@@ -313,7 +315,9 @@ export const prepareLookupDocuments = (
     const explicit = rows
       .filter((row) => Number(row.numero) === 99999 && coordinates(row, true) !== undefined)
       .at(-1)
-    const point = explicit ? (coordinates(explicit, true) ?? centroid(samples)) : centroid(samples)
+    const point = explicit ? coordinates(explicit) : centroid(samples)
+    // Les centroïdes restent déjà dans l’emprise des adresses qui les composent.
+    if (explicit && point && !withdrawn.has(`toponym:${id}`)) districtPoints.push(point)
     const name = labels(rows, 'voie_nom'),
       isLieuDit = historicalMeta(rows, true).isLieuDit
     const date = lastDate(rows),
@@ -362,6 +366,11 @@ export const prepareLookupDocuments = (
       legacyDeprecatedId: String(address.id),
       payload: json(payload, composedAt),
     })
+  }
+  // An address may still refer to a transferred parent. Keep its embedded
+  // label, but remove the old direct lookup and the former district listing.
+  for (const id of commonToponyms.keys()) {
+    if (withdrawn.has(`toponym:${id}`)) commonToponyms.delete(id)
   }
   for (const [id, voie] of commonToponyms) {
     const isLieuDit = voie.type === 'lieu-dit'
@@ -434,7 +443,7 @@ export const prepareLookupDocuments = (
     nbVoies: voies.filter((voie) => voie.type === 'voie').length,
     nbLieuxDits: voies.filter((voie) => voie.type === 'lieu-dit').length,
     typeComposition: 'bal',
-    displayBBox: bounds([...firstPositions.values()]),
+    displayBBox: bounds(districtPoints),
     idRevision: bal.meta.idRevision,
     dateRevision: bal.meta.dateRevision,
     composedAt: composedAt.toISOString(),

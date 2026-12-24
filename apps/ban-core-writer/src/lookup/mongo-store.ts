@@ -7,7 +7,7 @@ import { lookupCollections } from '@ban/shared-lib'
 
 import type { ReadyBal } from './contracts.js'
 import { InvalidLookupInput, PublicationBusy, hash, record } from './contracts.js'
-import type { LookupRequest, LookupStore, LookupVersion } from './publisher.js'
+import type { LookupRequest, LookupStore, LookupVersion, Pointer } from './publisher.js'
 import { compareRank } from './publisher.js'
 
 /** Writer-private storage; only the three read collection names are shared with the API. */
@@ -18,10 +18,12 @@ export const lookupStorageCollections = {
   sources: 'lookupSources',
   versions: 'lookupVersions',
   counters: 'lookupCounters',
+  owners: 'lookupOwners',
 } as const
 
 type Request = Omit<LookupRequest, 'generation'> & {
   generation?: number
+  canonicalRank?: number
   meta?: ReadyBal['meta']
   enrichment?: ReadyBal['enrichment']
   chunkCount?: number
@@ -66,10 +68,15 @@ export const createMongoLookupStore = (
     generation: number
   }>(lookupStorageCollections.messages)
   const requests = collection<Request>(lookupStorageCollections.requests)
-  const manifests = collection<LookupManifest>(lookupStorageCollections.manifests)
+  const manifests = collection<Pointer>(lookupStorageCollections.manifests)
+  const ownership = collection<{ _id: string; generation: number; districtId: string }>(
+    lookupStorageCollections.owners,
+  )
   const versions = collection<Version>(lookupStorageCollections.versions)
   const documents = collection<StoredDocument>(lookupStorageCollections.documents)
-  const aliases = collection<LookupAlias>(lookupStorageCollections.aliases)
+  const aliases = collection<LookupAlias & { canonicalRank?: number }>(
+    lookupStorageCollections.aliases,
+  )
   const sources = collection<Source>(lookupStorageCollections.sources)
   const counters = collection<{
     _id: string
@@ -95,7 +102,88 @@ export const createMongoLookupStore = (
     const filter = { _id: document._id, ...(digest ? { payloadHash: digest } : {}) } as Filter<T>
     await collection.updateOne(filter, { $setOnInsert: document }, { upsert: true })
   }
+  // Only a switched manifest can confer ownership. A second publisher must
+  // complete this step before replacing the pointer, even after a crash.
+  const recordOwners = async (versionId: string) => {
+    const active = await versions.findOne({ _id: versionId, canonical: true, status: 'prepared' })
+    if (!active) return
+    const { districtId, generation } = active
+    const objects = await aliases
+      .find(
+        { versionId, kind: { $ne: 'district' }, canonicalRank: generation },
+        { projection: { _id: 0, kind: 1, alias: 1 } },
+      )
+      .toArray()
+    for (let offset = 0; offset < objects.length; offset += 500) {
+      await ownership.bulkWrite(
+        objects.slice(offset, offset + 500).map(({ kind, alias }) => ({
+          updateOne: {
+            filter: { _id: `${kind}:${alias}` },
+            update: [
+              {
+                $set: {
+                  districtId: {
+                    $cond: [
+                      { $gt: [generation, { $ifNull: ['$generation', 0] }] },
+                      districtId,
+                      '$districtId',
+                    ],
+                  },
+                  generation: { $max: [generation, '$generation'] },
+                },
+              },
+            ],
+            upsert: true,
+          },
+        })),
+      )
+    }
+  }
   return {
+    async withdrawn(keys, districtId, generation) {
+      const removed = new Set<string>()
+      for (let i = 0; i < keys.length; i += 500) {
+        const newer = ownership.find({
+          _id: { $in: keys.slice(i, i + 500) },
+          districtId: { $ne: districtId },
+          generation: { $gt: generation },
+        })
+        for await (const entry of newer) removed.add(entry._id)
+      }
+      return removed
+    },
+    async staleDistricts(keys) {
+      const affected = new Set<string>()
+      for (let i = 0; i < keys.length; i += 500) {
+        const batch = keys.slice(i, i + 500)
+        const owners = new Map(
+          (await ownership.find({ _id: { $in: batch } }).toArray()).map((o) => [o._id, o]),
+        )
+        const candidates = aliases.find({
+          alias: { $in: batch.map((key) => key.split(':')[1]) },
+          canonicalRank: { $exists: true },
+        })
+        for await (const candidate of candidates) {
+          const { kind, districtId, alias, canonicalRank, versionId, documentId } = candidate
+          const key = `${kind}:${alias}`
+          const owner = owners.get(key)
+          if (
+            !owner ||
+            !canonicalRank ||
+            documentId !== `${versionId}:${key}` ||
+            owner.districtId === districtId ||
+            owner.generation <= canonicalRank ||
+            affected.has(districtId)
+          )
+            continue
+          // A concurrent administrative refresh may have changed the pointer
+          // while keeping the same BAL. Rebuild from the current source.
+          if (await manifests.findOne({ _id: districtId, generation: canonicalRank }))
+            affected.add(districtId)
+        }
+      }
+      return [...affected]
+    },
     async initialize() {
       await Promise.all([
         requests.createIndex({ sourceId: 1 }, { unique: true }),
@@ -286,6 +374,7 @@ export const createMongoLookupStore = (
         {
           $set: {
             meta: bal.meta,
+            canonicalRank: bal.canonicalRank,
             enrichment: bal.enrichment,
             chunkCount: chunks.length,
             rowCount: bal.rows.length,
@@ -307,7 +396,13 @@ export const createMongoLookupStore = (
         throw new PublicationBusy()
       const rows = chunks.flatMap((chunk) => chunk.rows)
       if (rows.length !== request.rowCount) throw new PublicationBusy()
-      return { id: request.balId, rows, meta: request.meta, enrichment: request.enrichment }
+      return {
+        id: request.balId,
+        rows,
+        meta: request.meta,
+        enrichment: request.enrichment,
+        ...(request.canonicalRank && { canonicalRank: request.canonicalRank }),
+      }
     },
     async claim(version, owner) {
       const leaseUntil = new Date(now().getTime() + leaseMs)
@@ -360,6 +455,8 @@ export const createMongoLookupStore = (
           owners.set(alias, entry._id)
           aliasEntries.push({
             _id: `${version._id}:${hash(alias)}`,
+            ...(version.canonical &&
+              alias === entry.banId && { canonicalRank: version.generation }),
             alias,
             districtId: version.districtId,
             versionId: version._id,
@@ -410,20 +507,28 @@ export const createMongoLookupStore = (
         _id: version._id,
         status: { $in: ['prepared', 'published'] },
       })
-      if (!prepared?.documentCount) throw new PublicationBusy()
       for (let attempt = 0; attempt < 5; attempt++) {
         const current = await manifests.findOne({ _id: version.districtId })
         if (current?.versionId === version._id) return 'duplicate'
         if (expectedVersion && current?.versionId !== expectedVersion) return 'changed'
+        if (
+          current?.generation === version.generation &&
+          (current.withdrawnCount ?? 0) > (version.withdrawnCount ?? 0)
+        )
+          return 'changed'
         if (current && compareRank(current, version) >= 0) return 'superseded'
+        // A winning transfer may already have cleaned this prepared refresh.
+        // Recheck the pointer before treating missing preparation as a failure.
+        if (!prepared?.documentCount) throw new PublicationBusy()
         if (current && current.administrativeRevision > version.administrativeRevision)
           return 'changed'
-        const next: LookupManifest = {
+        const next: Pointer = {
           _id: version.districtId,
           schemaVersion: 1,
           versionId: version._id,
           sourceId: version.sourceId,
           generation: version.generation,
+          withdrawnCount: version.withdrawnCount,
           administrativeRevision: version.administrativeRevision,
           publishedAt: now(),
           documentCount: prepared.documentCount,
@@ -436,6 +541,7 @@ export const createMongoLookupStore = (
             if (!duplicate(error)) throw error
           }
         } else {
+          await recordOwners(current.versionId)
           const result = await manifests.replaceOne(
             { _id: current._id, versionId: current.versionId },
             next,
@@ -446,6 +552,7 @@ export const createMongoLookupStore = (
       throw new PublicationBusy()
     },
     async finish(version, status) {
+      if (status === 'published') await recordOwners(version._id)
       await versions.updateOne(
         { _id: version._id, status: { $in: ['prepared', 'published'] } },
         { $set: { status } },

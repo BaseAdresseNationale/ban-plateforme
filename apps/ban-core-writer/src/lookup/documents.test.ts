@@ -95,6 +95,29 @@ describe('prepared V1 lookup documents', () => {
     expect(docs[0].payload).not.toHaveProperty('x')
     expect(docs[0].payload.position).toEqual({ type: 'Point', coordinates: [0, 0] })
   })
+  it('uses only published geometry for districts without numbered addresses', () => {
+    const isolated = fixtureRow({ numero: 99999, id_ban_adresse: undefined })
+    const geometry = (rows: Record<string, unknown>[], withdrawn = new Set<string>()) =>
+      prepareLookupDocuments(fixtureBal(rows), fixtureAdmin, now, withdrawn).find(
+        (doc) => doc.kind === 'district',
+      )?.payload.displayBBox
+    expect(geometry([isolated])).toEqual([3, 46.5, 3, 46.5])
+    expect(geometry([{ ...isolated, long: undefined, lat: undefined }])).toBeUndefined()
+    expect(geometry([isolated], new Set([`toponym:${fixtureIds[1]}`]))).toBeUndefined()
+    const other = fixtureRow({
+      __balRowIndex: 1,
+      numero: 99999,
+      id_ban_adresse: undefined,
+      id_ban_toponyme: fixtureIds[4],
+      long: 3.2,
+      lat: 46.7,
+      ban_enrich_legacy_deprecated_id_toponym: '96001_b002',
+    })
+    expect(geometry([fixtureRow(), other])).toEqual([3, 46.5, 3.2, 46.7])
+    expect(geometry([fixtureRow(), other], new Set([`toponym:${fixtureIds[4]}`]))).toEqual([
+      3, 46.5, 3, 46.5,
+    ])
+  })
   it('prepares lieu-dit lookup with historical label-based selection of complementary addresses', () => {
     const docs = prepared([
       fixtureRow({ lieudit_complement_nom: 'Lieu fictif' }),
