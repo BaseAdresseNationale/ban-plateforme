@@ -32,6 +32,14 @@ function fixture() {
   }
 }
 type Row = ReturnType<typeof fixture>
+async function registered() {
+  const row = fixture()
+  await pool.query(
+    `INSERT INTO ban.district (id,labels,"updateDate",meta) VALUES ($1,'{}',now(),$2)`,
+    [row.id_ban_commune, { insee: { cog: row.commune_insee, source: 'official' } }],
+  )
+  return row
+}
 const run = (row: Row, publish = vi.fn().mockResolvedValue(undefined)) =>
   persistBal(pool, { id: 'synthetic-bal', rows: [row] }, publish)
 const emptyIds = (row: Row) => ({
@@ -65,7 +73,7 @@ afterAll(() => pool.end())
 
 describe('isolated PostgreSQL BAL rules', () => {
   it('stores NULL separately from zero and preserves both in temporal history', async () => {
-    const row = { ...fixture(), numero: '' }
+    const row = { ...(await registered()), numero: '' }
     await run(row)
     expect(
       (await pool.query('SELECT number FROM ban.address WHERE id=$1', [row.id_ban_adresse])).rows,
@@ -88,7 +96,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     ).toEqual([{ number: null }, { number: 0 }])
   })
   it('does not create new history on an identical delivery', async () => {
-    const row = fixture()
+    const row = await registered()
     await run(row)
     await run(row)
     const { rows } = await pool.query(
@@ -98,7 +106,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     expect(rows[0].count).toBe(0)
   })
   it.each(['', '99999'])('writes C/T without any address for number %s', async (numero) => {
-    const row = { ...fixture(), numero, id_ban_adresse: '' }
+    const row = { ...(await registered()), numero, id_ban_adresse: '' }
     await run(row)
     expect(
       (await pool.query('SELECT id FROM ban.common_toponym WHERE id=$1', [row.id_ban_toponyme]))
@@ -110,7 +118,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     ).toEqual([])
   })
   it('ignores a provided address ID with 99999', async () => {
-    const row = { ...fixture(), numero: '99999' }
+    const row = { ...(await registered()), numero: '99999' }
     await run(row)
     expect(
       (await pool.query('SELECT id FROM ban.address WHERE id=$1', [row.id_ban_adresse])).rows,
@@ -128,7 +136,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     expect(publish.mock.calls[0][1]).toBe(false)
   })
   it('refuses fallback after a successful import without modifying the current data', async () => {
-    const row = fixture()
+    const row = await registered()
     await run(row)
     const publish = vi.fn()
     await expect(run(emptyIds(row), publish)).rejects.toBeInstanceOf(BalLifecycleRegressionError)
@@ -138,7 +146,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     ).toEqual([{ number: 12 }])
   })
   it('also recognizes a registered commune by its supplied ID when the COG differs', async () => {
-    const row = fixture()
+    const row = await registered()
     await run(row)
     await expect(
       run({ ...row, commune_insee: '96990', id_ban_adresse: '' }),
@@ -164,13 +172,13 @@ describe('isolated PostgreSQL BAL rules', () => {
   })
 
   it('detects an older toponym integration even without the new durable flag', async () => {
-    const row = fixture()
+    const row = await registered()
     await run({ ...row, numero: '99999' })
     await pool.query('UPDATE ban.district SET config=NULL WHERE id=$1', [row.id_ban_commune])
     await expect(run(emptyIds(row))).rejects.toBeInstanceOf(BalLifecycleRegressionError)
   })
   it('keeps regression protection after PostgreSQL succeeds and MongoDB fails', async () => {
-    const row = fixture()
+    const row = await registered()
     await expect(
       run(row, vi.fn().mockRejectedValue(new Error('Mongo unavailable'))),
     ).rejects.toThrow('Mongo unavailable')
@@ -178,7 +186,7 @@ describe('isolated PostgreSQL BAL rules', () => {
     await run(row)
   })
   it('rolls back all new objects for an invalid secondary parent', async () => {
-    const row = fixture()
+    const row = await registered()
     await expect(
       persistBal(
         pool,
@@ -187,11 +195,39 @@ describe('isolated PostgreSQL BAL rules', () => {
       ),
     ).rejects.toThrow('Parent BAN absent ou inactif')
     expect(
-      (await pool.query('SELECT id FROM ban.district WHERE id=$1', [row.id_ban_commune])).rows,
+      (await pool.query('SELECT id FROM ban.common_toponym WHERE id=$1', [row.id_ban_toponyme]))
+        .rows,
+    ).toEqual([])
+    expect(
+      (
+        await pool.query(
+          "SELECT id FROM ban.district WHERE id=$1 AND config->>'balLifecycle'='true'",
+          [row.id_ban_commune],
+        )
+      ).rows,
     ).toEqual([])
   })
-  it('does not reactivate an inactive parent', async () => {
+  it('does not create a missing district or rewrite official INSEE data', async () => {
     const row = fixture()
+    const publish = vi.fn()
+    await expect(run(row, publish)).rejects.toThrow('Commune absente')
+    expect(
+      (await pool.query('SELECT id FROM ban.district WHERE id=$1', [row.id_ban_commune])).rows,
+    ).toEqual([])
+    const known = await registered()
+    await run(known)
+    await expect(run({ ...known, commune_insee: '96998' }, publish)).rejects.toThrow('code INSEE')
+    expect(publish).not.toHaveBeenCalled()
+    expect(
+      (
+        await pool.query("SELECT meta->'insee' AS official FROM ban.district WHERE id=$1", [
+          known.id_ban_commune,
+        ])
+      ).rows,
+    ).toEqual([{ official: { cog: known.commune_insee, source: 'official' } }])
+  })
+  it('does not reactivate an inactive parent', async () => {
+    const row = await registered()
     await run(row)
     await pool.query('UPDATE ban.common_toponym SET "isActive"=false WHERE id=$1', [
       row.id_ban_toponyme,
@@ -206,8 +242,8 @@ describe('isolated PostgreSQL BAL rules', () => {
     ).toEqual([{ isActive: false }])
   })
   it('accepts an active secondary parent belonging to another commune', async () => {
-    const first = fixture()
-    const second = fixture()
+    const first = await registered()
+    const second = await registered()
     await run(first)
     await persistBal(
       pool,
@@ -225,7 +261,7 @@ describe('isolated PostgreSQL BAL rules', () => {
   })
 
   it('serializes fallback and complete publication for the same commune', async () => {
-    const row = fixture()
+    const row = await registered()
     let start!: () => void
     let finish!: () => void
     const started = new Promise<void>((resolve) => {
