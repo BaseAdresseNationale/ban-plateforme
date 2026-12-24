@@ -1,7 +1,7 @@
 import type { Recovery } from 'rascal'
 
 import type { PublishBroker } from '@ban/rabbitmq/pipeline'
-import { publishConfirmed } from '@ban/rabbitmq/pipeline'
+import { fitsBalMessage, publishConfirmed } from '@ban/rabbitmq/pipeline'
 
 import type { PreparedMessage } from './keys.js'
 import { InvalidTargetKeyInput, decodeInput, enrichMessage, prepareMessage } from './keys.js'
@@ -25,7 +25,11 @@ export const createConsumer =
     try {
       if (Buffer.isBuffer(content)) original = decodeInput(content)
       const input = prepareMessage(original)
-      const result = await registry.resolve(input, (codes) => enrichMessage(input, codes))
+      const result = await registry.resolve(input, (codes) => {
+        const enriched = enrichMessage(input, codes)
+        if (!fitsBalMessage(enriched)) throw new InvalidTargetKeyInput('output')
+        return enriched
+      })
       await publishConfirmed(broker, publications.withTargetKey, result)
       succeeded = true
     } catch (error) {
@@ -47,10 +51,20 @@ export const createConsumer =
         if (failure instanceof InvalidTargetKeyInput && failure.limit) {
           report(`limit-${failure.limit}`)
         }
-        await publishConfirmed(broker, publications.failed, {
-          reason: fatal ? 'invalid-or-unavailable-input' : 'retry-exhausted',
+        const reason = fatal ? 'invalid-or-unavailable-input' : 'retry-exhausted'
+        const envelope = {
+          reason,
           original: Buffer.isBuffer(original) ? original.toString() : original,
-        })
+        }
+        if (fitsBalMessage(envelope)) {
+          await publishConfirmed(broker, publications.failed, envelope)
+        } else {
+          // Réutiliser les octets déjà admis par le broker, sans enveloppe ni troncature.
+          const raw = Buffer.isBuffer(content)
+            ? content
+            : Buffer.from(typeof content === 'string' ? content : JSON.stringify(content))
+          await publishConfirmed(broker, publications.failed, raw, { 'target-key-failure': reason })
+        }
         report('quarantine-confirmed')
       }
     } catch {

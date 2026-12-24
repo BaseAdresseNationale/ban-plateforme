@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { normalize } from '@nivalis/normadresse'
 
+import { maxBalMessageBytes } from '@ban/rabbitmq/pipeline'
 import { hasCompleteBanIds } from '@ban/shared-lib'
 
 import { InvalidTargetKeyInput } from './errors.js'
@@ -45,7 +46,6 @@ const toponymWithoutAddress = 99_999
 const maxRoadLabelLength = 512
 const maxInteropKeyLength = 512
 const maxTargetKeyLength = 1_024
-const maxBodyBytes = 128 * 1024 * 1024
 const maxCalculationBytes = 20_000_000
 
 /** NFC, whitespace and case only: accents and punctuation remain significant. */
@@ -59,7 +59,7 @@ const hashInput = (value: unknown) => {
   let bytes = 0
   const emit = (part: string) => {
     bytes += Buffer.byteLength(part)
-    if (bytes > maxBodyBytes) throw new InvalidTargetKeyInput('body')
+    if (bytes > maxBalMessageBytes) throw new InvalidTargetKeyInput('body')
     hash.update(part)
   }
   const visit = (v: unknown, depth = 0) => {
@@ -141,7 +141,7 @@ export const eligibleProvidedKey = (value: unknown, number?: number): value is s
 }
 
 export const decodeInput = (content: string | Buffer): unknown => {
-  if (Buffer.byteLength(content) > maxBodyBytes) throw new InvalidTargetKeyInput('body')
+  if (Buffer.byteLength(content) > maxBalMessageBytes) throw new InvalidTargetKeyInput('body')
   try {
     return JSON.parse(content.toString())
   } catch {

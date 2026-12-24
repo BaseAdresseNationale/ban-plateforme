@@ -6,6 +6,12 @@ import { type MergerStore, createMerger } from './consumer.js'
 import { expectedEnrichers, parseContribution } from './contribution.js'
 import { publications, rabbitmqConfig } from './rabbitmq.config.js'
 
+// Seuil réduit uniquement dans ce test pour exercer les frontières sans allouer 128 Mio.
+vi.mock('@ban/rabbitmq/pipeline', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ban/rabbitmq/pipeline')>()
+  return { ...actual, fitsBalMessage: (value: object) => actual.fitsBalMessage(value, 1024) }
+})
+
 const input = { id: 'synthetic-bal', rows: [{ __balRowIndex: 0, voie_nom: 'Voie fictive' }] }
 
 function setup() {
@@ -86,6 +92,60 @@ describe('merger consumption', () => {
     await processing
     expect(ack.mock.calls).toEqual([[]])
   })
+
+  it.each(['success', 'return'])(
+    'quarantines an oversized fusion and handles %s',
+    async (event) => {
+      const { ack, broker, session, finalize, consume, wait } = setup()
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const enriched = (field: string) =>
+        parseContribution({
+          id: input.id,
+          rows: [{ ...input.rows[0], [field]: 'é'.repeat(280) }],
+        })
+      const trigger = enriched('ban_enrich_beautified_name')
+      const keys = enriched('ban_enrich_ban_target_keys_toponym')
+      const source = parseContribution(input)
+      const published = vi.fn()
+      finalize.mockImplementation(async (_id, publish) => {
+        await publish(
+          {
+            beautifier: trigger,
+            'target-key': keys,
+            'postal-code': source,
+            'old-district': source,
+            'ban-district-admin': source,
+          },
+          async () => {},
+        )
+        published()
+      })
+      for (const contribution of [trigger, keys]) {
+        expect(Buffer.byteLength(JSON.stringify(contribution))).toBeLessThan(1024)
+      }
+      const processing = consume('bal.enriched.beautifier', trigger, ack)
+      await vi.waitFor(() => expect(broker.publish).toHaveBeenCalledOnce())
+      expect(broker.publish.mock.calls[0][0]).toBe(publications.quarantine)
+      expect(broker.publish).toHaveBeenCalledWith(publications.quarantine, trigger, {
+        options: { headers: { 'merger-failure': 'ready-too-large' } },
+      })
+      expect(ack).not.toHaveBeenCalled()
+      session.emit(event)
+      await processing
+      expect(published).not.toHaveBeenCalled()
+      if (event === 'success') {
+        expect(ack).toHaveBeenCalledExactlyOnceWith()
+        expect(wait).not.toHaveBeenCalled()
+      } else {
+        expect(ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+          strategy: 'nack',
+          requeue: true,
+        })
+        expect(wait).toHaveBeenCalledExactlyOnceWith(30_000)
+      }
+    },
+  )
 
   it.each([
     ['ECONNRESET', 'ECONNRESET'],
