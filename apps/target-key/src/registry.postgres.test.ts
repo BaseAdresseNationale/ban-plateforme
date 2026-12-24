@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { applyCommuneImport, prepareHistoricalImport } from './importHistorical.js'
 import { enrichMessage, prepareMessage } from './keys.js'
 import { RegistryUnavailable, createRegistry } from './registry.js'
 
@@ -271,5 +272,149 @@ describe.skipIf(!enabled)('isolated PostgreSQL target-key registry', () => {
     await expect(resolve(input('stable-request', '96001', 'Autre contenu'))).rejects.toBeInstanceOf(
       RegistryUnavailable,
     )
+  })
+  it('resolves imported homonyms by UUID and never guesses a code from their name', async () => {
+    const cog = '96017'
+    const nomVoie = 'Voie commune'
+    const first = '00000000-0000-4000-8000-000000000017'
+    const second = '00000000-0000-4000-8000-000000000018'
+    const unknown = '00000000-0000-4000-8000-000000000019'
+    const published = [
+      { idVoie: '96017_ab12', nomVoie, toponymId: first },
+      { idVoie: '96017_cd34', nomVoie, toponymId: second },
+    ]
+    const [plan] = prepareHistoricalImport({
+      source: 'archive-fictive',
+      communes: [{ cog, complete: true, pseudoCodes: [], published }],
+    })
+    expect(await applyCommuneImport(pool, plan)).toBe('initialized')
+    expect(await applyCommuneImport(pool, plan)).toBe('already-initialized')
+    const road = (id: string, uuid?: string) =>
+      input(id, cog, nomVoie, uuid ? { id_ban_toponyme: uuid } : {})
+    expect(await resolve(road('first-homonym', first))).toBe('ab12')
+    expect(await resolve(road('second-homonym', second))).toBe('cd34')
+    await expect(resolve(road('missing-id'))).rejects.toMatchObject({ reason: 'ambiguous' })
+    await expect(resolve(road('unknown-id', unknown))).rejects.toMatchObject({
+      reason: 'ambiguous',
+    })
+    const { rows } = await pool.query(
+      'SELECT toponym_id FROM target_key.binding WHERE cog=$1 ORDER BY toponym_id',
+      [cog],
+    )
+    expect(rows).toEqual([{ toponym_id: first }, { toponym_id: second }])
+  })
+
+  it('initializes a commune once and reuses the historical code after a rename', async () => {
+    const cog = '96010'
+    const uuid = '00000000-0000-4000-8000-000000000010'
+    const value = input('historic-road', cog, 'Rue renommée', { id_ban_toponyme: uuid })
+    await expect(resolve(value)).rejects.toBeInstanceOf(RegistryUnavailable)
+    const snapshot = {
+      source: 'archive-fictive',
+      communes: [
+        {
+          cog,
+          complete: true,
+          pseudoCodes: [{ codeVoie: 'abc123', nomVoie: 'Ancien nom' }],
+          published: [{ idVoie: '96010_abc123', nomVoie: 'Nom publié', toponymId: uuid }],
+        },
+      ],
+    }
+    const [plan] = prepareHistoricalImport(snapshot)
+    expect(
+      (await pool.query('SELECT cog FROM target_key.commune WHERE cog=$1', [cog])).rowCount,
+    ).toBe(0)
+    expect(
+      (await Promise.all([applyCommuneImport(pool, plan), applyCommuneImport(pool, plan)])).sort(),
+    ).toEqual(['already-initialized', 'initialized'])
+    expect(await resolve(value)).toBe('abc123')
+    expect(await resolve(input('historic-alias', cog, 'Ancien nom'))).toBe('abc123')
+    expect(await resolve(input('new-historic-road', cog, 'Nouvelle voie'))).not.toBe('abc123')
+    const [changed] = prepareHistoricalImport({ ...snapshot, source: 'archive-fictive-2' })
+    expect(await applyCommuneImport(pool, changed)).toBe('registry-conflict')
+    expect(await applyCommuneImport(pool, plan)).toBe('already-initialized')
+  })
+
+  it('keeps both bindings to one code and refuses two codes for one toponym before writing', async () => {
+    const cog = '96015'
+    const first = '00000000-0000-4000-8000-000000000015'
+    const second = '00000000-0000-4000-8000-000000000016'
+    const plan = (code: string, toponymId: string) => {
+      const published = [
+        { idVoie: `${cog}_AB12`, nomVoie: 'Voie A', toponymId: first },
+        { idVoie: `${cog}_${code}`, nomVoie: 'Voie B', toponymId },
+      ]
+      return prepareHistoricalImport({
+        source: 'archive-fictive',
+        communes: [{ cog, complete: true, pseudoCodes: [], published }],
+      })[0]
+    }
+    expect(await applyCommuneImport(pool, plan('cd34', first))).toBe('blocked')
+    expect(
+      (await pool.query('SELECT cog FROM target_key.commune WHERE cog=$1', [cog])).rowCount,
+    ).toBe(0)
+    expect(await applyCommuneImport(pool, plan('ab12', second))).toBe('initialized')
+    expect(await applyCommuneImport(pool, plan('AB12', second))).toBe('already-initialized')
+    for (const id of [first, second]) {
+      const value = input(`shared-${id}`, cog, `Nouveau nom ${id.slice(-2)}`, {
+        id_ban_toponyme: id,
+      })
+      expect(await resolve(value)).toBe('ab12')
+    }
+  })
+
+  it('does not silently replace an allocation with a late historical code', async () => {
+    const cog = '96014'
+    const nomVoie = 'Voie fictive tardive'
+    const plan = (complete: boolean, pseudoCodes: { codeVoie: string; nomVoie: string }[]) =>
+      prepareHistoricalImport({
+        source: 'archive-fictive',
+        communes: [{ cog, complete, pseudoCodes, published: [] }],
+      })[0]
+    const job = input('late-historical-road', cog, nomVoie)
+    expect(await applyCommuneImport(pool, plan(false, []))).toBe('blocked')
+    await expect(resolve(job)).rejects.toBeInstanceOf(RegistryUnavailable)
+    const initial = plan(true, [])
+    expect(await applyCommuneImport(pool, initial)).toBe('initialized')
+    const registry = createRegistry(pool, () => 'new123')
+    expect(await registry.resolve(job, (codes) => codes[job.rowKeys[0]])).toBe('new123')
+
+    const late = plan(true, [{ codeVoie: 'old123', nomVoie }])
+    expect(await applyCommuneImport(pool, late)).toBe('registry-conflict')
+    expect(await applyCommuneImport(pool, initial)).toBe('already-initialized')
+    expect(await resolve(job)).toBe('new123')
+    expect(await resolve(input('late-historical-next', cog, nomVoie))).toBe('new123')
+  })
+
+  it('leaves blocked or interrupted communes uninitialized and accepts an empty verified source', async () => {
+    const snapshot = {
+      source: 'archive-fictive',
+      communes: [
+        { cog: '96011', complete: false, pseudoCodes: [], published: [] },
+        { cog: '96012', complete: true, pseudoCodes: [], published: [] },
+        {
+          cog: '96013',
+          complete: true,
+          pseudoCodes: [{ codeVoie: 'abc123', nomVoie: 'Voie fictive' }],
+          published: [],
+        },
+      ],
+    }
+    const [blocked, empty, retry] = prepareHistoricalImport(snapshot)
+    expect(await applyCommuneImport(pool, blocked)).toBe('blocked')
+    expect(await applyCommuneImport(pool, empty)).toBe('initialized')
+
+    // Violation injectée après INSERT du code pour vérifier le rollback réel.
+    retry.codes[0].aliases.push('')
+    await expect(applyCommuneImport(pool, retry)).rejects.toMatchObject({ code: '23514' })
+    expect(
+      (
+        await pool.query('SELECT cog FROM target_key.commune WHERE cog=ANY($1)', [
+          [blocked.cog, retry.cog],
+        ])
+      ).rowCount,
+    ).toBe(0)
+    const [, , valid] = prepareHistoricalImport(snapshot)
+    expect(await applyCommuneImport(pool, valid)).toBe('initialized')
   })
 })

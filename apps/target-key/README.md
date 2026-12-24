@@ -14,6 +14,10 @@ flowchart LR
 Une clé permet de retrouver une voie ou une adresse. Si la clé fournie est valide et
 permanente, le service la conserve.
 
+Pour reprendre les codes déjà diffusés, suivre le [tutoriel d’import historique](docs/import-historique.md).
+L’import est une commande locale. Le service traite ensuite les BAL via RabbitMQ.
+La consultation HTTP relève de [Lookup V1](../ban-core-api/docs/lookup/README.md).
+
 ## Clés et registre
 
 Enrichit `bal.enriched.ban-district-admin` avant écriture BAN et publie `bal.enriched.target-key`.
@@ -36,6 +40,16 @@ conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 - Résolution : UUID dans la commune, puis libellé non ambigu, puis allocation.
   Normalisation v1 : NFC, espaces et casse ; accents et ponctuation conservés.
   Renommages et anciennes associations restent conservés ; ambiguïté = quarantaine.
+
+### Exemple
+
+Une BAL fictive fournit la clé `96001_a001_00012` pour le numéro 12. Le service
+la conserve à la fois comme **clé fournie** et comme **clé retenue**. Si la BAL
+ne fournit aucune clé et que le registre connaît le code `abc123` pour cette
+voie, le service produit `96001_abc123_00012`. Cette valeur est alors la **clé
+calculée** et la **clé retenue**. Dans les deux cas, une clé de ciblage comme
+`96001~VOIE-FICTIVE~12` sert au rapprochement, et l’UUID BAN conserve son rôle
+d’identifiant.
 
 Entrée `{id, rows}` : id opaque de 1–128 caractères (format émis par l'API accepté),
 1 à 100 000 lignes, profondeur maximale de 12 et 1 000 000 octets UTF-8 par
@@ -133,10 +147,70 @@ pnpm --filter @ban/target-key build
 node apps/target-key/dist/index.js
 ```
 
-La migration additive `0014_target_key_registry` est requise. Le transfert des codes
-historiques et l'initialisation explicite des communes sont un chantier distinct,
-obligatoire avant allocation en production. Le service ne les initialise jamais depuis
-une BAL ; une commune absente/non initialisée bloque seulement son fallback.
+La migration additive `0014_target_key_registry` est requise. Préparer les
+communes du périmètre avant d'activer le calcul de clés en production. Une commune
+non initialisée bloque tout dépôt qui nécessite un code de voie pour elle.
+
+## Import historique des codes de voie
+
+Préparer un instantané JSON à partir d'une extraction en lecture seule de la
+collection historique `pseudo_codes_voies` et des identifiants de voie déjà
+diffusés. Le champ `source` identifie cet instantané. Pour chaque commune,
+`complete` atteste que les deux sources ont été vérifiées après la dernière
+attribution par le producteur historique pour cette commune. Ajouter
+`toponymId` uniquement après avoir confirmé le lien avec un toponyme BAN.
+
+Dans une même commune, **un UUID de toponyme désigne un seul code de voie**.
+Plusieurs toponymes peuvent partager ce code et conservent chacun leur UUID.
+Le registre ignore la casse du code et le conserve en minuscules.
+
+| Associations dans une commune | Résultat |
+|---|---|
+| Toponyme A avec `AB12` et `ab12` | Un code et un lien |
+| Toponyme A avec `AB12`, toponyme B avec `ab12` | Un code et deux liens distincts |
+| Toponyme A avec `ab12` et `cd34` | Initialisation refusée pour cette commune (`ambiguous-toponym`) |
+| Même nom normalisé, deux codes, deux UUID distincts | Deux codes conservés, chacun lié à son toponyme |
+| Même nom normalisé, deux codes, un seul toponyme identifié | Initialisation refusée pour cette commune (`ambiguous-label`) |
+
+Si plusieurs codes partagent un nom, chaque couple nom et code doit être confirmé
+par un Ban-ID de toponyme dans `published`. Un autre nom du même code ne suffit pas.
+
+Lors du traitement d’une BAL, si le registre
+doit fournir un code, il cherche d’abord le Ban-ID du toponyme dans la commune. Si
+aucun lien n’est connu, il essaie le nom. Plusieurs codes possibles à ce stade
+entraînent la mise en quarantaine du dépôt. Deux adresses distinctes peuvent
+partager une clé d’interopérabilité sans perdre leur identité.
+
+Le compteur `codeCaseVariants` recense les codes ayant plusieurs graphies,
+toutes sources confondues. Une différence de casse seule ne modifie pas
+l’empreinte, ne bloque pas `--apply` et ne nécessite aucune validation manuelle.
+
+### Passage de relais par commune
+
+1. Identifier tous les traitements qui peuvent encore attribuer un code.
+   Suspendre les nouvelles entrées pour la commune et laisser terminer les
+   travaux déjà engagés, y compris les reprises. Vérifier les dernières
+   écritures validées sur les deux sources et conserver la preuve de cette
+   coupure avec la référence de l’instantané.
+2. Empêcher de nouvelles attributions historiques, puis extraire les deux
+   sources. S’il reste un doute, conserver `complete: false`. Si une écriture
+   survient après l’extraction et avant l’import, refaire l’instantané.
+3. Simuler, vérifier les diagnostics puis appliquer l’import. Activer les
+   allocations par `target-key` uniquement après avoir vérifié l’initialisation
+   de la commune avec le bon instantané. Garder l’ancien producteur arrêté
+   pour cette commune.
+
+Le verrou PostgreSQL ne couvre pas le producteur historique. Si une attribution
+tardive est découverte après initialisation, suspendre les allocations de la
+commune et faire examiner l’écart. Conserver les deux inventaires et le journal
+des affectations. Rejouer l’import ne réconcilie pas les codes déjà attribués.
+
+### Exemple d’instantané et commandes
+
+Le [tutoriel de reprise](docs/import-historique.md) détaille l’extraction, la simulation
+sans base, l’application avec `PG_URL` et les vérifications après import.
+Chaque commune est traitée dans sa propre transaction. Après une interruption,
+rejouer le même instantané pour reprendre sans écraser les communes déjà initialisées.
 
 ## Reprises et limites
 
