@@ -12,7 +12,7 @@ import {
 
 const exchangeName = rabbitExchanges.pipeline
 const queueName = rabbitQueues.service('parser')
-const enrichmentQueues = ['beautifier', 'target-key', 'old-district'].map(rabbitQueues.service)
+const administrativeQueue = rabbitQueues.service('ban-district-admin')
 
 export const subscriptions = {
   balUploaded: 'balUploaded',
@@ -29,25 +29,21 @@ export const rabbitmqConfig = {
       exchanges: {
         [exchangeName]: exchangesConfig.pipeline,
       },
-      // Mandatory routing requires only one destination. Declare all three before consuming a BAL.
-      queues: Object.fromEntries(
-        [queueName, ...enrichmentQueues].map((name) => [
-          name,
-          { assert: true, options: queueOptions },
-        ]),
-      ),
+      queues: {
+        [queueName]: { assert: true, options: queueOptions },
+        [administrativeQueue]: { assert: true, options: queueOptions },
+      },
       bindings: {
-        [`${exchangeName}[${routingKeys.balUploaded}] -> ${queueName}`]: {
+        upload: {
           source: exchangeName,
           destination: queueName,
           bindingKey: routingKeys.balUploaded,
         },
-        ...Object.fromEntries(
-          enrichmentQueues.map((name) => [
-            `${exchangeName}[${routingKeys.balParsed}] -> ${name}`,
-            { source: exchangeName, destination: name, bindingKey: routingKeys.balParsed },
-          ]),
-        ),
+        parsed: {
+          source: exchangeName,
+          destination: administrativeQueue,
+          bindingKey: routingKeys.balParsed,
+        },
       },
       subscriptions: {
         [subscriptions.balUploaded]: {

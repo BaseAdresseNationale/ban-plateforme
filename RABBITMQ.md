@@ -97,6 +97,7 @@ Les queues de service suivent la convention `ban.<service>` :
 | Beautifier | `ban.beautifier` |
 | Target key | `ban.target-key` |
 | Old district | `ban.old-district` |
+| Postal code | `ban.postal-code` |
 | Contexte administratif | `ban.ban-district-admin` |
 | Projection administrative du writer | `ban.writer-administrative-context` |
 | Merger | `ban.merger` |
@@ -115,10 +116,11 @@ Le pipeline BAL actuel utilise les routing keys suivantes :
 | `bal.enriched.beautifier` | Résultat d’enrichissement du beautifier |
 | `bal.enriched.target-key` | Résultat d’enrichissement des clés cibles |
 | `bal.enriched.old-district` | Résultat d’enrichissement des anciennes communes |
-| `bal.enriched.ban-district-admin` | Contexte administratif disponible pour chaque ligne BAL |
+| `bal.enriched.postal-code` | Résultat d’enrichissement postal |
+| `bal.enriched.ban-district-admin` | BAL contrôlée avec code INSEE de référence et contexte facultatif |
 | `district.administrative-context.updated` | Contexte complet et révision monotone vers la projection source du writer |
 | `bal.enriched.*` | Binding du merger pour tous les résultats d’enrichissement |
-| `bal.ready` | Les trois contributions concordent et la BAL fusionnée est prête à être écrite |
+| `bal.ready` | Les cinq contributions concordent et la BAL fusionnée est prête à être écrite |
 | `export.requested` | Une demande d’export FULL ou DIFF doit être traitée |
 | `export.completed` | Une demande d’export s’est terminée avec succès |
 | `export.failed` | Une demande d’export a échoué |
@@ -139,42 +141,54 @@ bal-parser
   publie bal.parsed -> ban.pipeline avec confirmation
   payload : { id, rows }
 
+ban-district-admin
+  queue : ban.ban-district-admin
+  consomme bal.parsed
+  publie bal.enriched.ban-district-admin -> ban.pipeline
+
 beautifier
   queue : ban.beautifier
-  consomme bal.parsed
+  consomme bal.enriched.ban-district-admin
   publie bal.enriched.beautifier -> ban.pipeline
 
 target-key
   queue : ban.target-key
-  consomme bal.parsed
+  consomme bal.enriched.ban-district-admin
   publie bal.enriched.target-key -> ban.pipeline
 
 old-district
   queue : ban.old-district
-  consomme bal.parsed
+  consomme bal.enriched.ban-district-admin
   publie bal.enriched.old-district -> ban.pipeline
+
+postal-code
+  queue : ban.postal-code
+  consomme bal.enriched.ban-district-admin
+  publie bal.enriched.postal-code -> ban.pipeline
 
 merger
   queue : ban.merger
   consomme bal.enriched.*
   conserve les contributions dans MongoDB
-  publie bal.ready -> ban.pipeline après réception des trois contributions
+  publie bal.ready -> ban.pipeline après réception des cinq contributions
 
 ban-core-writer
   queue : ban.writer
   consomme bal.ready
 ```
 
-Le parseur déclare les trois files et leurs liaisons à `bal.parsed` avant de
-consommer les dépôts. Les files peuvent donc recevoir des messages même si
-les enrichisseurs démarrent plus tard. Une confirmation de publication ne
-vérifie pas que les trois liaisons existent encore si elles sont modifiées
-pendant l’exploitation.
+Le parseur déclare la file administrative avant de consommer les dépôts.
+Le service administratif déclare les quatre files suivantes et la file de
+fusion avant sa première lecture. Sa réponse unique est distribuée aux cinq
+destinations. Les services peuvent ainsi démarrer dans un ordre différent.
+La confirmation obligatoire ne détecte pas la perte d’une liaison particulière
+tant qu’une autre destination reçoit encore le message.
 
 ### Passage à la distribution directe
 
-Sur une installation qui utilise encore `orchestrator`, effectuer ces étapes
-avant de rouvrir les dépôts BAL.
+Si le relais `orchestrator` est encore installé, le vider avec les anciennes
+versions avant de passer directement aux cinq enrichisseurs. Sinon, aller
+directement à la procédure suivante. Garder les dépôts suspendus.
 
 1. Suspendre les nouveaux dépôts. Dans l’interface de gestion RabbitMQ, ouvrir
    **Queues and Streams**, puis `ban.parser` dans le vhost du pipeline. Laisser
@@ -189,11 +203,62 @@ avant de rouvrir les dépôts BAL.
    sur **Unbind**. Vérifier que la ligne a disparu. Cette action conserve la
    file et retire la liaison seule. Tant que la liaison est présente,
    RabbitMQ continue à livrer dans cette file même si le service est arrêté.
-4. Démarrer les versions mises à jour des trois enrichisseurs et du parseur.
-   Dans **Exchanges → ban.pipeline → Bindings**, vérifier que `bal.parsed`
-   est lié aux files `ban.beautifier`, `ban.target-key` et `ban.old-district`,
-   et que `ban.orchestrator` a disparu des destinations de cette clé. Rouvrir
-   ensuite les dépôts.
+4. Vérifier la disparition de cette destination dans **Exchanges →
+   ban.pipeline → Bindings**. Continuer ci-dessous sans redémarrer le relais.
+
+### Passage de trois à cinq enrichisseurs
+
+1. Suspendre les dépôts BAL. Laisser le parseur, les trois enrichisseurs et le
+   merger terminer avec le writer de la même génération. Geler les mises à jour
+   du référentiel pendant la vidange. Vérifier dans RabbitMQ que `ban.parser`, `ban.beautifier`,
+   `ban.target-key`, `ban.old-district`, `ban.merger`, `ban.writer` et
+   `ban.writer.retry.v1` sont à zéro en `Ready`
+   et `Unacked`. Vérifier dans la base MongoDB du merger que `balMergerDeposits`
+   ne contient plus de reçu `pending`. Résoudre les dépôts incomplets avec
+   les services actuels avant la bascule. Vérifier aussi les files de reprise
+   et traiter les messages en quarantaine avant tout rejeu. Ne pas purger les files.
+2. Arrêter les anciens consommateurs et le parseur. Vérifier aussi les files
+   postale et administrative si elles ont servi à des essais. Dans RabbitMQ,
+   ouvrir **Queues and Streams → nom de la file → Bindings**. Sur les files
+   `ban.beautifier`, `ban.target-key`, `ban.old-district` et `ban.postal-code`,
+   utiliser **Unbind** pour chaque ancienne liaison depuis `ban.pipeline` avec
+   la clé `bal.parsed`. Retirer aussi les anciennes liaisons `bal.enrich` de
+   ces quatre files et de la file administrative si présentes. Conserver les files.
+3. Démarrer les versions compatibles du writer, du merger, des quatre services
+   en aval, de `ban-district-admin` et du parseur. Dans **Exchanges →
+   ban.pipeline → Bindings**, contrôler les destinations suivantes.
+   - `bal.parsed` alimente uniquement `ban.ban-district-admin`.
+   - `bal.enriched.ban-district-admin` alimente les quatre files en aval.
+   - `bal.enriched.*` alimente `ban.merger`, y compris la réponse administrative.
+4. Déposer une BAL fictive avec un Ban-ID actif et un ancien code INSEE.
+   Vérifier les cinq contributions et la publication avec le code en base,
+   puis rouvrir les dépôts et les mises à jour du référentiel. Un Ban-ID inconnu, une commune inactive ou un
+   code absent en base entraîne la quarantaine avant la distribution.
+   Sans Ban-ID de commune, le repli utilise le code du CSV. Le contexte est
+   facultatif. Une panne de lecture déclenche les reprises. Le merger sait
+   toujours nettoyer les anciens reçus publiés à trois contributions.
+
+### Retour arrière après réception d’une BAL
+
+Ne jamais faire tourner les deux générations du merger sur les mêmes files ou
+la même base. L'ancienne peut terminer dès trois réponses et nettoyer seulement
+trois corps GridFS. Suspendre les dépôts et vider à nouveau toute la chaîne,
+y compris la reprise du writer, avec la version à cinq contributions. Dans
+`mongosh`, connecté à la base dédiée du merger, vérifier les deux compteurs.
+
+```js
+// Fusions encore en cours
+db.balMergerDeposits.countDocuments({status: 'pending'})
+// Reçus publiés dont le nettoyage reste à confirmer
+db.balMergerDeposits.countDocuments({status: 'published', cleaned: {$ne: true}})
+```
+
+Tant que l’un des compteurs est non nul, conserver le merger compatible,
+attendre les échéances de rétention et traiter les échecs. Si la vidange
+est impossible, maintenir les dépôts suspendus. Ne pas purger les reçus.
+Après arrêt complet, rétablir les liaisons et les services de la version
+précédente ensemble. Ne jamais lui rejouer de message de la nouvelle chaîne.
+Réactiver la mise à jour du référentiel une fois la bascule contrôlée.
 
 ## Flux des exports asynchrones
 
@@ -328,7 +393,7 @@ Voir [le fonctionnement du writer](apps/ban-core-writer/README.md).
 
 ## Diffusion administrative
 
-`ban-district-admin` consomme `bal.enrich`, lit son stockage dédié puis publie
+`ban-district-admin` consomme `bal.parsed`, lit son stockage dédié puis publie
 `bal.enriched.ban-district-admin`. L'actualisation du contexte passe par une outbox
 transactionnelle et `district.administrative-context.updated` vers la file séparée du writer.
 Ses publications exigent persistance, confirmation broker et routage mandatory avant ACK.

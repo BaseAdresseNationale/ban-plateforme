@@ -68,11 +68,9 @@ function* serializeContribution(contribution: Contribution) {
   yield ']}'
 }
 
-function completeContributions(deposit: Deposit): Record<Enricher, StoredContribution> {
-  const { beautifier, 'target-key': targetKey, 'old-district': oldDistrict } = deposit.contributions
-  if (!beautifier || !targetKey || !oldDistrict) throw new Error('Missing enrichment contribution')
-  return { beautifier, 'target-key': targetKey, 'old-district': oldDistrict }
-}
+const completeDepositFilter = Object.fromEntries(
+  expectedEnrichers.map((name) => [`contributions.${name}`, { $exists: true }]),
+)
 
 function duplicateKey(error: unknown) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
@@ -135,9 +133,9 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
     )
     if (!deposit) return 'empty'
     try {
-      const contributions = completeContributions(deposit)
-      for (const enricher of expectedEnrichers) {
-        await removeFile(contributions[enricher].fileId)
+      // Un reçu historique peut contenir les trois contributions du parcours précédent.
+      for (const contribution of Object.values(deposit.contributions)) {
+        await removeFile(contribution.fileId)
       }
       await deposits.updateOne(
         { _id: deposit._id, status: 'published' },
@@ -206,7 +204,7 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
       if (previous.sourceDigest !== sourceDigest) {
         throw new InvalidContribution('Contributions disagree on source rows or metadata')
       }
-      if (previous.contributions[enricher]) {
+      if (previous.status === 'published' || previous.contributions[enricher]) {
         const result = state(previous, enricher, digest)
         if (result.status === 'published' && !previous.cleaned) await cleanPublished(id)
         return result
@@ -249,9 +247,7 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
         {
           _id: id,
           status: 'pending',
-          'contributions.beautifier': { $exists: true },
-          'contributions.target-key': { $exists: true },
-          'contributions.old-district': { $exists: true },
+          ...completeDepositFilter,
           $or: [{ lease: { $exists: false } }, { $expr: { $lte: ['$lease.until', '$$NOW'] } }],
         },
         [{ $set: { lease: lease(token) } }],
@@ -281,14 +277,15 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
       heartbeat.unref()
 
       try {
-        const received = completeContributions(claim)
         let contributions: Record<Enricher, Contribution>
         try {
-          contributions = {
-            beautifier: await readContribution(id, received.beautifier),
-            'target-key': await readContribution(id, received['target-key']),
-            'old-district': await readContribution(id, received['old-district']),
+          const entries: [Enricher, Contribution][] = []
+          for (const enricher of expectedEnrichers) {
+            const reference = claim.contributions[enricher]
+            if (!reference) throw new Error('Missing enrichment contribution')
+            entries.push([enricher, await readContribution(id, reference)])
           }
+          contributions = Object.fromEntries(entries) as Record<Enricher, Contribution>
         } catch {
           throw new Error('Stored enrichment contributions are unavailable')
         }

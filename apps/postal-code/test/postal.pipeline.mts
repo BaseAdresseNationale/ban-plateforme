@@ -200,13 +200,13 @@ describe('postal worker on disposable PostGIS and RabbitMQ', { skip: !enabled },
       Object.assign(vhost.publications, {
         malformed: {
           exchange: 'ban.pipeline',
-          routingKey: 'bal.enrich',
+          routingKey: 'bal.enriched.ban-district-admin',
           confirm: true,
           options: { persistent: true, mandatory: true, contentType: 'application/json' },
         },
         testInput: {
           exchange: 'ban.pipeline',
-          routingKey: 'bal.enrich',
+          routingKey: 'bal.enriched.ban-district-admin',
           confirm: true,
           options: { persistent: true, mandatory: true },
         },

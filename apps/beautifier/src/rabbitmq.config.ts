@@ -35,10 +35,10 @@ export const rabbitmqConfig = {
         },
       },
       bindings: {
-        [`${exchangeName}[${routingKeys.balParsed}] -> ${queueName}`]: {
+        [`${exchangeName}[${routingKeys.balEnrichedAdministrativeContext}] -> ${queueName}`]: {
           source: exchangeName,
           destination: queueName,
-          bindingKey: routingKeys.balParsed,
+          bindingKey: routingKeys.balEnrichedAdministrativeContext,
         },
       },
       subscriptions: {

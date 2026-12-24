@@ -49,6 +49,17 @@ describe('district context repository', () => {
     expect(db.connect).not.toHaveBeenCalled()
   })
 
+  it('trims historical padding on read without changing the stored code', async () => {
+    const padded = { ...storedRow, cog: ' \t96001\u00a0' }
+    const result = await createDistrictRepository(database(padded)).read(id)
+    expect(result?.cog).toBe('96001')
+    expect(result?.stored?.sourceCog).toBe('96001')
+    expect(padded.cog).toBe(' \t96001\u00a0')
+    await expect(
+      createDistrictRepository(database({ ...row, cog: '96 001' })).read(id),
+    ).rejects.toThrow()
+  })
+
   it('locks and rechecks the district, then updates only its service table', async () => {
     const db = database()
     expect(await createDistrictRepository(db).save(id, '96001', payload, true)).toBe('updated')

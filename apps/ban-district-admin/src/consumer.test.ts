@@ -48,17 +48,39 @@ describe('administrative enrichment acknowledgement', () => {
     expect(ack).toHaveBeenCalledExactlyOnceWith()
   })
 
-  it('quarantines missing required context without reporting an enrichment', async () => {
+  it('keeps 25,000 rows under the target-key budget with one copy of the provenance', async () => {
+    const publication = broker()
+    const rows = Array.from({ length: 25_000 }, (_, __balRowIndex) => ({
+      ...administrativeBal.rows[0],
+      __balRowIndex,
+    }))
+    await createAdministrativeConsumer(
+      { read: vi.fn().mockResolvedValue(administrativeState) },
+      publication,
+    )({ ...administrativeBal, rows }, undefined, vi.fn())
+    const [route, payload] = publication.publish.mock.calls[0]
+    expect(route).toBe(publications.enriched)
+    const serialized = JSON.stringify(payload)
+    expect(serialized.match(/"ban_enrich_administrative_context":/g)).toHaveLength(1)
+    expect(Buffer.byteLength(serialized)).toBeLessThan(20_000_000)
+    expect(JSON.parse(serialized).rows).toHaveLength(rows.length)
+  })
+
+  it.each([
+    [undefined, 'district-missing'],
+    [{ ...administrativeState, active: false }, 'district-inactive'],
+    [{ ...administrativeState, cog: null }, 'district-cog-missing'],
+  ])('quarantines an invalid district without reporting enrichment %#', async (state, detail) => {
     const publication = broker()
     const ack = vi.fn()
-    await createAdministrativeConsumer({ read: vi.fn().mockResolvedValue(undefined) }, publication)(
+    await createAdministrativeConsumer({ read: vi.fn().mockResolvedValue(state) }, publication)(
       administrativeBal,
       undefined,
       ack,
     )
     expect(publication.publish).toHaveBeenCalledWith(
       publications.failed,
-      expect.objectContaining({ reason: 'context-missing-or-stale' }),
+      expect.objectContaining({ reason: 'context-missing-or-stale', detail }),
       expect.anything(),
     )
     expect(ack).toHaveBeenCalledExactlyOnceWith()

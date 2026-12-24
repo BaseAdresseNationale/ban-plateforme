@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 import type { BalMessage, BalRow } from '@ban/rabbitmq'
+import { balEnrichers } from '@ban/rabbitmq/pipeline'
 
-export const expectedEnrichers = ['beautifier', 'target-key', 'old-district'] as const
+export const expectedEnrichers = balEnrichers
 export type Enricher = (typeof expectedEnrichers)[number]
 
 type IndexedRow = BalRow & { __balRowIndex: number }
@@ -54,6 +55,9 @@ export function parseContribution(input: unknown): Contribution {
   const indexes = new Set<number>()
   const rows = message.rows.map((row): IndexedRow => {
     if (!isRecord(row)) throw new InvalidContribution('Invalid BAL row')
+    if (row.id_ban_commune !== undefined && typeof row.id_ban_commune !== 'string') {
+      throw new InvalidContribution('Invalid district identifier')
+    }
     const index = rowIndex(row.__balRowIndex)
     if (indexes.has(index)) throw new InvalidContribution('Duplicate BAL row index')
     indexes.add(index)
@@ -97,6 +101,8 @@ function fieldOwner(field: string): Enricher | undefined {
     return 'target-key'
   }
   if (field.startsWith('ban_enrich_old_district_')) return 'old-district'
+  if (field === 'ban_enrich_postal') return 'postal-code'
+  if (field === 'ban_enrich_administrative_context') return 'ban-district-admin'
 }
 
 function sourceRow(row: IndexedRow): IndexedRow {
@@ -117,6 +123,18 @@ export function fuseContributions(contributions: Record<Enricher, Contribution>)
     }
   }
 
+  // La contribution administrative transporte le contexte une seule fois par commune.
+  // Une ligne peut précéder celle qui le porte après tri par index.
+  const contexts = new Map<string, unknown>()
+  for (const row of contributions['ban-district-admin'].rows) {
+    const context = row.ban_enrich_administrative_context
+    if (!row.id_ban_commune || context === undefined) continue
+    const id = row.id_ban_commune.toLowerCase()
+    if (contexts.has(id) && !isDeepStrictEqual(contexts.get(id), context)) {
+      throw new InvalidContribution('Conflicting administrative contexts')
+    }
+    contexts.set(id, context)
+  }
   const rows = source.rows.map((row, index) => {
     const original = sourceRow(row)
     const result = { ...original }
@@ -129,6 +147,8 @@ export function fuseContributions(contributions: Record<Enricher, Contribution>)
         if (fieldOwner(field) === name) result[field] = value
       }
     }
+    const context = contexts.get(original.id_ban_commune?.toLowerCase() ?? '')
+    if (context !== undefined) result.ban_enrich_administrative_context = context
     return result
   })
 

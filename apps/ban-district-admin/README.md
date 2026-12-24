@@ -115,25 +115,48 @@ courant complet, après validation de la provenance. Il retire sa demande seulem
 confirmation RabbitMQ. Une panne peut produire un doublon ; aucune garantie « exactement une
 fois ». Plusieurs relais se répartissent les entrées avec `FOR UPDATE SKIP LOCKED`.
 
-Le worker s'abonne à `bal.enrich`. Il lit uniquement le stockage dédié et ajoute à chaque ligne :
+Le service reçoit seul `bal.parsed`. Il contrôle toutes les communes avant
+d’envoyer la BAL aux quatre autres enrichisseurs. Pour chaque Ban-ID de
+commune, il lit le code INSEE officiel dans `ban.district` et le contexte
+facultatif dans `district_admin.context`. Il peut ajouter à chaque ligne :
 `ban_enrich_administrative_context = {districtId,sourceCog,reference,context,contentHash,revision}`.
 Il préserve l'enveloppe, les métadonnées et les positions/lignes, puis publie sur
 `bal.enriched.ban-district-admin`. Les lignes d'une commune partagent une seule lecture de contexte.
-La chaîne BAL standard publie `bal.parsed` et attend trois contributions. Le worker
-administratif reste déclenchable sur la route dédiée `bal.enrich` pour la recette.
-Utiliser un broker isolé et un abonné de test. Un merger configuré pour trois contributions
-refuse le résultat administratif. Activer la livraison standard uniquement avec un merger
-qui attend aussi les contributions administrative et postale.
+Cette publication unique alimente le merger et les files de `beautifier`,
+`target-key`, `old-district` et `postal-code`. Le merger attend cinq contributions.
+Le fichier reçu reste intact. Dans le message distribué, `commune_insee` est le
+code de la commune active, même si les lignes du CSV indiquent un ancien code
+ou des codes différents pour le même Ban-ID. Les calculs postaux et les clés
+utilisent donc le même code. Seule la mise à jour du référentiel peut le changer.
 Nom/type de commune, département, région, population et provenance sont transmis sans déductions.
 Zéro et absence de valeur restent distincts ; les codes postaux communaux ne remplacent pas le
 calcul postal géographique.
 
-**Prérequis :** district BAN déjà actif, COG correspondant et contexte administratif déjà enregistré.
-Un UUID nouvellement créé sans district persistant n'est pas résolu automatiquement. Aucun
-référentiel n'est téléchargé par le worker. Le contexte absent/périmé produit un diagnostic
-`context-missing-or-stale` en quarantaine, sans réponse d'enrichissement réussie. Après correction,
-rejouer le message original dans la file d'entrée. Le merger doit suivre durablement les
-enrichissements requis ; son délai historique ne doit pas servir de preuve de réussite.
+La réponse administrative est obligatoire, le contexte est facultatif. Le
+service retire toujours les valeurs de contexte et les indicateurs internes de
+commune principale fournis par le CSV. Sans Ban-ID, il retire les espaces
+extérieurs du code et met la lettre des codes corses en majuscule.
+
+| Situation | Résultat |
+| --- | --- |
+| Aucun Ban-ID de commune fourni | Ligne sans contexte. Le writer vérifie si le repli est permis. |
+| Ban-ID mal formé ou code invalide en l’absence de Ban-ID | Entrée invalide. |
+| Ban-ID fourni mais inconnu | Quarantaine, détail `district-missing`. |
+| Commune inactive | Quarantaine, détail `district-inactive`. |
+| Code de la commune absent en base | Quarantaine, détail `district-cog-missing`. |
+| Commune active, contexte absent ou lié à un ancien code | Ligne sans contexte. |
+| Commune active, contexte à jour | Ligne enrichie avec la révision enregistrée. |
+
+Sur RabbitMQ, le contexte voyage une seule fois par commune, sur l'une de
+ses lignes. Le merger le restitue aux autres lignes du même Ban-ID avant
+publication de `bal.ready`. Chaque ligne conserve le code INSEE contrôlé.
+
+Le motif historique `context-missing-or-stale` est désormais accompagné du champ
+`detail` qui précise la cause, sans indiquer le Ban-ID concerné. Dans un fichier
+multicommunal, vérifier chaque commune dans le référentiel. Aucune
+contribution partielle ne part en cas de refus. Après correction, renvoyer
+le contenu de `original` uniquement dans `ban.ban-district-admin` via l’échange
+par défaut. Aucun référentiel n’est téléchargé par le service.
 
 Une erreur SQL/publication déclenche jusqu'à trois reprises différées de 30 secondes, puis la
 quarantaine dédiée. Si la publication de reprise ou de quarantaine échoue, l'original reste

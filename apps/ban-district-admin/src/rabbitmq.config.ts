@@ -1,5 +1,6 @@
 import type { ConnectionConfig, RabbitMqBrokerConfig } from '@ban/rabbitmq/pipeline'
 import {
+  balEnrichers,
   exchangesConfig,
   publishOptions,
   queueOptions,
@@ -8,6 +9,12 @@ import {
   routingKeys,
   subscriptionDefaults,
 } from '@ban/rabbitmq/pipeline'
+
+// Un envoi mandatory ne garantit qu'une destination. Déclarer toutes les files avant la lecture.
+const downstream = balEnrichers
+  .filter((name) => name !== 'ban-district-admin')
+  .map(rabbitQueues.service)
+const merger = rabbitQueues.service('merger')
 
 export const subscriptions = { enrich: 'administrativeEnrich' } as const
 export const publications = {
@@ -35,7 +42,12 @@ export function createAdministrativeRabbitConfig(
         connection,
         exchanges: { [rabbitExchanges.pipeline]: exchangesConfig.pipeline },
         queues: {
-          [queue]: { assert: true, options: queueOptions },
+          ...Object.fromEntries(
+            [queue, merger, ...downstream].map((name) => [
+              name,
+              { assert: true, options: queueOptions },
+            ]),
+          ),
           [retry]: {
             assert: true,
             options: {
@@ -53,10 +65,25 @@ export function createAdministrativeRabbitConfig(
           [failed]: { assert: true, options: queueOptions },
         },
         bindings: {
+          ...Object.fromEntries(
+            downstream.map((destination) => [
+              destination,
+              {
+                source: rabbitExchanges.pipeline,
+                destination,
+                bindingKey: routingKeys.balEnrichedAdministrativeContext,
+              },
+            ]),
+          ),
+          merger: {
+            source: rabbitExchanges.pipeline,
+            destination: merger,
+            bindingKey: routingKeys.balEnrichedAll,
+          },
           administrativeInput: {
             source: rabbitExchanges.pipeline,
             destination: queue,
-            bindingKey: routingKeys.balEnrich,
+            bindingKey: routingKeys.balParsed,
           },
         },
         subscriptions: { [subscriptions.enrich]: { queue, ...subscriptionDefaults } },

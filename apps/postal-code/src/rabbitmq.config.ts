@@ -54,7 +54,7 @@ export const createPostalRabbitConfig = (
           postalInput: {
             source: rabbitExchanges.pipeline,
             destination: queue,
-            bindingKey: 'bal.enrich',
+            bindingKey: routingKeys.balEnrichedAdministrativeContext,
           },
         },
         subscriptions: {

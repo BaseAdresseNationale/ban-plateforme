@@ -66,7 +66,10 @@ export function parseRevision(value: unknown): number {
 
 function parseState(row: Record<string, unknown> | undefined): DistrictState | undefined {
   if (!row) return undefined
-  const cog = row.cog === null ? null : cogSchema.parse(row.cog)
+  const cog =
+    row.cog === null
+      ? null
+      : cogSchema.parse(typeof row.cog === 'string' ? row.cog.trim() : row.cog)
   if (typeof row.active !== 'boolean') throw new Error('Invalid district activity')
   if (row.source_cog === null) return { cog, active: row.active }
   const reference = referenceSchema.parse(row.reference)

@@ -1,6 +1,6 @@
 # target-key
 
-Enrichit `bal.parsed` avant écriture BAN et publie `bal.enriched.target-key`.
+Enrichit `bal.enriched.ban-district-admin` avant écriture BAN et publie `bal.enriched.target-key`.
 Les clés de ciblage existantes restent inchangées. Le registre PostgreSQL `target_key`
 conserve les codes de voie ; aucune lecture des objets BAN ou recherche FANTOIR.
 

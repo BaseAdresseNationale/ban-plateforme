@@ -1,6 +1,6 @@
 # Enrichissement postal des BAL
 
-`postal-code` reçoit `bal.enrich`, appelle sa consultation existante, puis publie
+`postal-code` reçoit `bal.enriched.ban-district-admin`, appelle sa consultation existante, puis publie
 `bal.enriched.postal-code`. Les accès SQL et règles postales restent dans ce service.
 Les routes HTTP et leurs contrats [OpenAPI](openapi.yaml) ne changent pas.
 
@@ -102,9 +102,8 @@ ne devient jamais une contribution. Dès qu’une contribution structurée est p
 toutes les lignes matérialisées doivent en fournir une valide. Les adresses incluent
 le toponyme avec son agrégat postal final.
 
-Le worker écoute `bal.enrich`, une route que le pipeline BAL actuel ne publie plus.
-Le raccordement à `bal.parsed` et la prise en compte du résultat postal par le merger
-doivent être activés ensemble. Réserver les essais sur `bal.enrich` à un broker dédié.
+Le worker écoute `bal.enriched.ban-district-admin` après le contrôle du code INSEE. Le merger attend
+sa contribution et celle du contexte administratif avec les trois autres résultats.
 
 ## Erreurs et reprises
 
@@ -139,8 +138,9 @@ PostgreSQL au repos signale `idle-connection-lost` et le pool écarte le client.
 
 Une livraison répétée peut republier le même résultat : ce service n'écrit pas d'objet
 BAN et ne promet pas une livraison exactement une fois. Après réparation du référentiel,
-un opérateur peut republier `original` sur `bal.enrich` pour reprendre l'enrichissement postal,
-dans son environnement dédié et après vérification de sa révision. Aucun rejeu automatique
+après vérification de la révision, un opérateur peut renvoyer le contenu de
+`original` dans la seule file `ban.postal-code` via l’échange par défaut.
+Republier sur `bal.parsed` relancerait les cinq enrichisseurs. Aucun rejeu automatique
 des messages mis en quarantaine n'est ajouté ici.
 
 ## Recette humaine sans service

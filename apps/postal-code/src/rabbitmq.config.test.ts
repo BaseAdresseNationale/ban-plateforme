@@ -9,7 +9,7 @@ describe('postal RabbitMQ topology', () => {
     const config = createPostalRabbitConfig(connection, 'postal-test', 'synthetic.postal', 10)
     const vhost = config.vhosts['postal-test']
     expect(vhost.connection).toEqual(connection)
-    expect(vhost.bindings.postalInput.bindingKey).toBe('bal.enrich')
+    expect(vhost.bindings.postalInput.bindingKey).toBe('bal.enriched.ban-district-admin')
     expect(vhost.bindings.postalInput.destination).toBe('synthetic.postal')
     expect(vhost.subscriptions[subscriptions.enrich].queue).toBe('synthetic.postal')
     expect(vhost.queues['synthetic.postal.retry'].options).toMatchObject({
