@@ -110,6 +110,7 @@ export async function createPipelineFixture() {
     },
   ]
   type Resource = (typeof resources)[number]
+  const attempted: Resource[] = []
   const inspect = (resource: Resource) => {
     assert.match(resource.id, /^[a-f0-9]{64}$/)
     const [state] = JSON.parse(docker('inspect', resource.id))
@@ -178,9 +179,21 @@ export async function createPipelineFixture() {
           cleanupError ??= error
         }
       }
-      for (const resource of resources.slice().reverse()) {
-        if (!resource.id) continue
+      for (const resource of attempted.slice().reverse()) {
         try {
+          // The daemon may have created the container before the CLI lost its response.
+          if (!resource.id) {
+            resource.id = docker(
+              'ps',
+              '-aq',
+              '--no-trunc',
+              '--filter',
+              `label=ban.lookup.http-test=${label}`,
+              '--filter',
+              `name=^/${resource.name}$`,
+            )
+            if (!resource.id) continue
+          }
           inspect(resource)
           docker('rm', '--force', resource.id)
           console.info(`[lookup-pipeline] removed ${resource.name} ${resource.id}`)
@@ -220,9 +233,9 @@ export async function createPipelineFixture() {
                 '--env',
                 'MONGO_INITDB_ROOT_PASSWORD=lookup-test-only',
               ]
+      attempted.push(resource)
       resource.id = docker(
-        'run',
-        '--detach',
+        'create',
         '--pull=never',
         '--name',
         resource.name,
@@ -235,6 +248,8 @@ export async function createPipelineFixture() {
         resource.image,
       )
       console.info(`[lookup-pipeline] created ${resource.name} ${resource.id}`)
+      inspect(resource)
+      docker('start', resource.id)
     }
     const pgPort = port(resources[0]),
       rabbitPort = port(resources[1]),
@@ -466,7 +481,7 @@ export async function createPipelineFixture() {
     }
     broker.on('error', () => {})
     const activeBroker = broker
-    const observed: { id: string; service: string }[] = [],
+    const observed: { id: string; service: string; identities?: Record<string, unknown>[] }[] = [],
       failures: { stage: string; original?: { id?: string }; reason?: string }[] = [],
       parsed: Record<string, unknown>[] = [],
       ready: unknown[] = [],
@@ -507,9 +522,24 @@ export async function createPipelineFixture() {
       ack()
     })
     await subscribe('fixture-observe', (content, message, ack) => {
+      const service = message.fields.routingKey.split('.').pop() ?? ''
+      let identities: Record<string, unknown>[] | undefined
+      if (service === 'target-key') {
+        assert.ok(Array.isArray(content.rows))
+        identities = content.rows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).filter(
+              ([field]) =>
+                field.startsWith('ban_enrich_legacy_deprecated_id_') ||
+                field.startsWith('ban_enrich_ban_target_keys_'),
+            ),
+          ),
+        )
+      }
       observed.push({
         id: String(content.id),
-        service: message.fields.routingKey.split('.').pop() ?? '',
+        service,
+        identities,
       })
       ack()
     })
@@ -721,6 +751,40 @@ export async function createPipelineFixture() {
       assert.ok(source)
       await publishConfirmed(activeBroker, 'fixture-parsed', source)
     }
+    const waitForMerger = async () => {
+      const rabbit = resources[1]
+      inspect(rabbit)
+      await waitFor(() => {
+        const stats: {
+          name: string
+          messages_ready: number
+          messages_unacknowledged: number
+          consumers: number
+        }[] = JSON.parse(
+          docker(
+            'exec',
+            rabbit.id,
+            'rabbitmqctl',
+            '-q',
+            'list_queues',
+            'name',
+            'messages_ready',
+            'messages_unacknowledged',
+            'consumers',
+            '--formatter=json',
+          ),
+        )
+        const drained = (name: string, consumers: number) => {
+          const queue = stats.find((item) => item.name === name)
+          assert.ok(queue, name)
+          assert.equal(queue.consumers, consumers, name)
+          return queue.messages_ready === 0 && queue.messages_unacknowledged === 0
+        }
+        if (!drained('ban.merger', 1)) return false
+        assert.ok(drained('ban.merger.quarantine.v1', 0), 'Unexpected merger quarantine')
+        return drained(queues.ready, 1)
+      })
+    }
     const postalReference = async (labelValue: string | null, cog = '96001') => {
       await verifyDatabase()
       await activePool.query(
@@ -750,6 +814,7 @@ export async function createPipelineFixture() {
       get,
       submit,
       replay,
+      waitForMerger,
       postalReference,
       apiSqlConnections,
       refresh,
