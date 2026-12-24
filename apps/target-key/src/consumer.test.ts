@@ -6,6 +6,12 @@ import type { Registry } from './consumer.js'
 import { createConsumer } from './consumer.js'
 import { publications } from './rabbitmq.config.js'
 
+// Seuil réduit uniquement dans ce test pour exercer les frontières sans allouer 128 Mio.
+vi.mock('@ban/rabbitmq/pipeline', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ban/rabbitmq/pipeline')>()
+  return { ...actual, fitsBalMessage: (value: object) => actual.fitsBalMessage(value, 1024 * 1024) }
+})
+
 const content = {
   id: 'synthetic-consumer',
   rows: [
@@ -133,6 +139,32 @@ describe('real target-key consumer contract', () => {
     expect(test.report.mock.calls).toEqual([['limit-rows'], ['quarantine-confirmed']])
     expect(test.ack).toHaveBeenCalledExactlyOnceWith()
   })
+
+  it.each(['success', 'return'])(
+    'sends the exact raw body when escaping overflows and handles %s',
+    async (event) => {
+      const test = fixture()
+      const original = Buffer.alloc(200_000, 0)
+      const task = createConsumer(test.registry, test.broker, test.report)(original, 0, test.ack)
+      await until(() => test.sessions.length === 1)
+      const [route, body, options] = test.broker.publish.mock.calls[0]
+      expect(route).toBe(publications.failed)
+      expect(body === original).toBe(true)
+      expect(options?.options.headers).toEqual({
+        'target-key-failure': 'invalid-or-unavailable-input',
+      })
+      expect(test.ack).not.toHaveBeenCalled()
+      test.sessions[0].emit(event)
+      await task
+      if (event === 'success') expect(test.ack).toHaveBeenCalledExactlyOnceWith()
+      else
+        expect(test.ack).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+          strategy: 'nack',
+          requeue: true,
+          defer: 5_000,
+        })
+    },
+  )
 
   it('retains the original for requeue if even the retry publication fails', async () => {
     const test = fixture()

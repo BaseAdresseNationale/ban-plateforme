@@ -25,6 +25,19 @@ Le journal indique quels enrichisseurs sont encore attendus. Une contribution
 invalide ou incompatible est transférée vers `ban.merger.quarantine.v1` avec
 confirmation avant acquittement.
 
+Même si chaque contribution tient dans RabbitMQ, leur fusion peut dépasser
+128 Mio de JSON UTF-8. Dans ce cas, le merger ne publie pas `bal.ready`.
+Il transfère la contribution déclenchante vers `ban.merger.quarantine.v1`
+avec l’en-tête `merger-failure: ready-too-large`. L’acquittement attend
+la confirmation du transfert. Si celui-ci échoue, la livraison est remise
+en file après le délai de reprise.
+
+Les cinq contributions restent dans GridFS et le dépôt reste `pending`.
+Le nettoyage des publications terminées ne le supprime pas. Vérifier la
+capacité du parcours avant de rejouer à l’identique la contribution sur
+sa route d’origine. Un rejeu sans changement de capacité produirait le
+même refus. Ne pas altérer les données sous le même identifiant.
+
 Chaque enrichisseur possède ses champs. Le merger vérifie que les colonnes
 source et les métadonnées métier concordent. Les lignes sont ordonnées par
 index et le résultat est stable quel que soit l'ordre d'arrivée. L'horodatage

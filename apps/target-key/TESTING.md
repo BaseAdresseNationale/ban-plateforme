@@ -40,6 +40,9 @@ la file de destination est absente pendant l'expiration puis créée. Le test
 contrôle le corps et le compteur après retour, ainsi que l'en-tête d'expiration.
 Dans le broker jetable, le TTL est de 100 ms et le délai de confirmation du worker
 interne de transfert est de 1 s pour accélérer la recette.
+Le scénario de dépassement applique un seuil de sortie réduit à 1 024 octets
+dans le test, sans modifier RabbitMQ. Il vérifie l’annulation de la transaction
+et la réception des octets originaux avec le motif en en-tête.
 
 Le test transversal writer → schémas reste hors des `rootDir` applicatifs. Lui et les
 exports existants requièrent une configuration factice pour leurs imports historiques :

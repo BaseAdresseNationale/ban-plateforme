@@ -22,6 +22,12 @@ import { shutdownFailedBroker } from './index.js'
 import { createRabbitConfig, publications, subscriptions } from './rabbitmq.config.js'
 import { createRegistry } from './registry.js'
 
+// Seuil réduit uniquement dans ce test pour exercer les frontières sans allouer 128 Mio.
+vi.mock('@ban/rabbitmq/pipeline', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ban/rabbitmq/pipeline')>()
+  return { ...actual, fitsBalMessage: (value: object) => actual.fitsBalMessage(value, 1024) }
+})
+
 const enabled = process.env.RUN_TARGET_KEY_SERVICE_TESTS === '1'
 const token = randomBytes(6).toString('hex')
 const prefix = `target-key-service-${token}`
@@ -256,8 +262,17 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
     ]) {
       const session = await broker.subscribe(subscription)
       session.on('error', () => record({ kind: 'subscription-error', id: '' }))
-      session.on('message', (_raw, content, ack) => {
-        record({ kind, id: content.id ?? content.original?.id ?? '', content })
+      session.on('message', (raw, content, ack) => {
+        const reason = raw.properties.headers?.['target-key-failure']
+        if (kind === 'quarantine' && reason && Buffer.isBuffer(content)) {
+          record({
+            kind,
+            id: JSON.parse(content.toString()).id,
+            content: { reason, bytes: content },
+          })
+        } else {
+          record({ kind, id: content.id ?? content.original?.id ?? '', content })
+        }
         ack()
       })
     }
@@ -352,6 +367,29 @@ describe.skipIf(!enabled)('isolated target-key PostgreSQL/RabbitMQ service', () 
       records.find((value) => value.kind === 'quarantine' && value.id === id)?.content,
     ).toEqual({ reason: 'invalid-or-unavailable-input', original: changed })
     expect(records.filter((value) => value.kind === 'output' && value.id === id)).toHaveLength(1)
+  })
+
+  it('isolates an oversized result without committing allocations or losing the source', async () => {
+    const id = 'real-capacity'
+    const count = async () =>
+      (await testPool().query('SELECT count(*) FROM target_key.code')).rows[0].count
+    const before = await count()
+    const content = { ...message(id, 'Voie volumineuse'), source: '' }
+    content.source = 'é'.repeat(Math.floor((1024 - Buffer.byteLength(JSON.stringify(content))) / 2))
+    const bytes = Buffer.from(JSON.stringify(content))
+    expect(bytes.length).toBeGreaterThanOrEqual(1023)
+    expect(bytes.length).toBeLessThanOrEqual(1024)
+    await send(content)
+    await observed('ack', id)
+    await observed('quarantine', id)
+    expect(await count()).toBe(before)
+    expect(
+      records.find((value) => value.kind === 'quarantine' && value.id === id)?.content,
+    ).toEqual({ reason: 'invalid-or-unavailable-input', bytes })
+    expect(records.some((value) => value.kind === 'output' && value.id === id)).toBe(false)
+    expect(
+      (await testPool().query('SELECT 1 FROM target_key.request WHERE id=$1', [id])).rows,
+    ).toEqual([])
   })
 
   it('routes a delayed retry only to target-key, then confirms success', async () => {
