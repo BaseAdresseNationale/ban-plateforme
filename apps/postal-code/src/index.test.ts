@@ -48,6 +48,7 @@ describe('postal entry point', () => {
       net.Server.prototype.listen = () => { throw new Error('Unexpected listen') }
       net.Socket.prototype.connect = () => { throw new Error('Unexpected connection') }
       for (const file of [
+        'administration', 'admin-routes',
         'app', 'auth', 'config', 'lookup', 'repository',
         'reference-writer', 'reference-import', 'import-cli',
         'enrichment', 'consumer', 'rabbitmq.config', 'worker',

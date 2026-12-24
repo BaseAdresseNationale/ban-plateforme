@@ -609,6 +609,7 @@ Sans référentiel chargé, la consultation répond `503`.
 Le serveur HTTP requiert un jeton `POSTAL_CODE_ADMIN_TOKEN` en plus de `PG_URL`.
 Il ne charge pas de `.env` lorsqu’il est lancé seul. Fournissez son environnement.
 Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
+Les routes d’administration nécessitent une activation et des droits SQL explicites.
 
 Le lanceur `scripts/deploy-prod.sh` exclut par défaut le serveur HTTP postal,
 y compris pour revenir à un tag sans image postale. Pour le demander, ajouter
