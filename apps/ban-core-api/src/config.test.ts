@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
-import { readCoreApiConfig, readReportClientTokens } from './config.js'
+import { readCoreApiConfig, readReportClientTokens, readReportUrl } from './config.js'
 
 const env = { MONGO_URI: 'mongodb://127.0.0.1:1', MONGO_DB: 'synthetic_lookup' }
 describe('API startup configuration', () => {
+  it('ignores a stale report URL when disabled and rejects incomplete activation', () => {
+    const url = { BAN_REPORT_URL: 'http://ban-report:3000' }
+    expect(readReportUrl(url)).toBeUndefined()
+    expect(readReportUrl({ ...url, BAN_REPORT_ENABLED: '0' })).toBeUndefined()
+    expect(readReportUrl({ ...url, BAN_REPORT_ENABLED: '1' })).toBe(url.BAN_REPORT_URL)
+    expect(() => readReportUrl({ BAN_REPORT_ENABLED: '1' })).toThrow('BAN_REPORT_URL')
+    for (const value of ['', '01', 'true', '2']) {
+      expect(() => readReportUrl({ ...url, BAN_REPORT_ENABLED: value })).toThrow(
+        'BAN_REPORT_ENABLED',
+      )
+    }
+  })
+
   it('keeps the existing default listener and supports explicit loopback/free port', () => {
     expect(readCoreApiConfig(env)).toEqual({
       port: 3000,

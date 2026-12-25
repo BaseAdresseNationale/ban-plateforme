@@ -41,6 +41,9 @@ else
   exit 1
 fi
 
+source "$(dirname "${BASH_SOURCE[0]}")/report-compose.sh"
+if [[ "$COMMAND" != down ]]; then check_report_env_file "$ENV_FILE"; fi
+
 # Charger les variables depuis le fichier .env
 set -a
 source "$ENV_FILE"
@@ -66,9 +69,11 @@ export PORT
 
 # L’API postale exige un jeton réservé à son processus et une image du tag visé.
 with_postal=false
+with_report=false
 offline=false
 for option in "${@:3}"; do
   case "$option" in
+    --with-report) with_report=true ;;
     --with-postal) with_postal=true ;;
     --offline) offline=true ;;
     *) echo "Option inconnue." >&2; exit 1 ;;
@@ -107,6 +112,10 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rabbitmq
+    hostname: rabbitmq
+    stop_grace_period: 60s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
       - "${RABBITMQ_PORT}:5672"
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
@@ -197,6 +206,10 @@ COMPOSEEOF
 
   for svc in "${services[@]}"; do
     image="$REGISTRY/$REPO_OWNER/$REPO_NAME/apps/$svc:$TAG"
+    if [[ "$svc" == ban-report ]]; then
+      report_services "$image"
+      continue
+    fi
     
     cat <<COMPOSEEOF
   $svc:
@@ -213,11 +226,20 @@ COMPOSEEOF
       echo '      - POSTAL_CODE_PORT=3000'
     fi
 
+    if [[ "$svc" == merger ]]; then report_merger_environment; fi
+
     # Exposer le port seulement pour ban-core-api
     if [[ "$svc" == "ban-core-api" ]]; then
       cat <<COMPOSEEOF
     environment:
       BAN_CORE_API_PORT: "\${PORT}"
+COMPOSEEOF
+      if $with_report; then
+        report_api_environment
+      elif [[ "${BAN_REPORT_ENABLED-0}" != 0 ]]; then
+        echo '      BAN_REPORT_ENABLED: "0"'
+      fi
+      cat <<COMPOSEEOF
     ports:
       - "\${PORT}:\${PORT}"
 COMPOSEEOF
@@ -240,6 +262,7 @@ COMPOSEEOF
   
   cat <<'COMPOSEEOF'
 volumes:
+  rabbitmq_data:
   postgres_data:
   mongo_data:
 
@@ -262,6 +285,7 @@ if [[ "$COMMAND" == "down" ]]; then
     exit 1
   fi
   
+  lock_deployment "$GEN_COMPOSE"
   echo "Arret et suppression des containers..."
   docker compose -f "$GEN_COMPOSE" down --remove-orphans
   
@@ -271,6 +295,8 @@ if [[ "$COMMAND" == "down" ]]; then
   exit 0
 fi
 
+select_report
+
 # Detection des services
 echo "Detection des services disponibles..."
 SERVICES=()
@@ -278,6 +304,7 @@ while IFS= read -r svc; do
   if [[ "$svc" == "postal-code" ]] && ! $with_postal; then
     continue
   fi
+  if [[ "$svc" == ban-report ]] && ! $with_report; then continue; fi
   SERVICES+=("$svc")
 done < <(detect_services)
 
@@ -348,6 +375,7 @@ if [[ "$COMMAND" == "apply" ]]; then
   trap 'rm -f -- "$candidate"' EXIT
   generate_compose "${SERVICES[@]}" > "$candidate"
   docker compose -f "$candidate" config --quiet
+  lock_deployment "$candidate"
 
   echo "Vérification des images avant arrêt..."
   if $offline; then
@@ -362,10 +390,7 @@ if [[ "$COMMAND" == "apply" ]]; then
     done
   fi
 
-  if [[ -f "$GEN_COMPOSE" ]]; then
-    docker compose -f "$GEN_COMPOSE" down --remove-orphans
-  fi
-  mv "$candidate" "$GEN_COMPOSE"
+  replace_plan
 
   echo "Demarrage de tout (infra + services)..."
   if $offline; then
@@ -397,8 +422,8 @@ fi
 
 # Aide
 echo "Usage:"
-echo "  $0 [TAG] plan [--with-postal] [--offline]   # Affiche le docker-compose qui sera genere"
-echo "  $0 [TAG] apply [--with-postal] [--offline]  # Genere et lance le docker-compose"
+echo "  $0 [TAG] plan [--with-postal] [--with-report] [--offline]   # Affiche le docker-compose qui sera genere"
+echo "  $0 [TAG] apply [--with-postal] [--with-report] [--offline]  # Genere et lance le docker-compose"
 echo "  $0 down         # Arrete tous les services"
 echo ""
 echo "Exemples:"
