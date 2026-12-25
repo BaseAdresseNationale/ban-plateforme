@@ -102,6 +102,67 @@ est lisible dans `balMergerDeposits` via le champ `status` et les clés de
 Les versions du merger qui publient encore des résultats partiels doivent
 être arrêtées avant d'introduire la version complète sur la même file.
 
+## Repérer une BAL bloquée
+
+Le reçu MongoDB reste `pending`. Son champ `blockage` permet de distinguer deux cas.
+
+- `missing-contributions` indique une attente prolongée, sans conclure que
+  l’enrichisseur a définitivement échoué. Vérifier les clés de `contributions`
+  et les files des services absents. Seule une nouvelle contribution relance le
+  délai et efface le signalement. Un doublon ne change rien.
+- `ready-too-large` indique que les cinq contributions sont présentes mais que
+  le message final dépasse la limite. Le diagnostic est enregistré dès le refus,
+  avant le transfert en quarantaine. Le rejeu conserve le même diagnostic
+  jusqu’à une publication réussie.
+
+`MERGER_STALL_SECONDS` vaut 3600 par défaut, en secondes depuis la dernière
+progression (entier de 1 à 2147483647). Le contrôle s’exécute au démarrage
+puis toutes les cinq minutes après la fin du précédent, par lots de 25.
+Un ancien reçu incomplet sans date bénéficie du délai entier à partir de
+sa découverte. Les anciens reçus complets sans motif connu restent à examiner
+manuellement. Sans aucune contribution reçue, le merger ne connaît pas le dépôt.
+
+Dans `mongosh`, après vérification de la base du merger, compter les blocages
+sans afficher les identifiants ni les corps de BAL.
+
+```js
+db.balMergerDeposits.aggregate([
+  { $match: { status: 'pending', blockage: { $exists: true } } },
+  { $group: { _id: '$blockage.reason', nombre: { $sum: 1 }, depuis: { $min: '$blockage.since' } } }
+])
+```
+
+Un signalement ne publie rien vers le writer et ne supprime aucun fichier.
+Après diagnostic, rétablir l’enrichisseur ou traiter la cause du dépassement
+avant un rejeu contrôlé. Aucun abandon automatique.
+
+### Avertir l’exploitation
+
+La détection fonctionne seule. Par défaut (`BAN_REPORT_ENABLED` absent ou à
+`0`), le merger conserve les diagnostics sans envoyer d’alerte. Pour activer
+l’envoi, démarrer le collecteur `ban-report` et définir `BAN_REPORT_ENABLED=1`
+dans **le processus merger**. Utiliser le même courtier et le vhost `/`.
+L’échange topic durable est `ban.report.events` par défaut. Si nécessaire,
+`BAN_REPORT_NAMESPACE` remplace le préfixe `ban.report` et `BAN_REPORT_EXCHANGE`
+remplace le nom complet. Seuls les abonnements globaux correspondant au niveau
+de l’alerte peuvent recevoir ces événements sans commune.
+
+À chaque contrôle, jusqu’à 25 blocages encore présents peuvent être signalés.
+Sur la clé `report.event.v1`, le merger publie un événement persistant sans
+adresse, identifiant de dépôt ni révision fictive.
+
+| Type | Niveau | Contenu du message |
+| --- | --- | --- |
+| `merger.missing-contributions` | `warning` | Noms des services attendus |
+| `merger.ready-too-large` | `error` | Dépassement de la taille autorisée |
+
+`blockage.eventId` et `blockage.since` restent stables pour dédupliquer les
+reprises. Le champ `reportedAt` indique la confirmation du routage RabbitMQ,
+sans garantir la réception du webhook. En cas d’échec, le cycle d’envoi
+s’arrête et la réservation `retryAt` expire après cinq minutes. L’alerte est
+retentée si le blocage persiste. Un envoi en cours peut encore arriver après
+la résolution. Une confirmation tardive ne recrée jamais le diagnostic.
+
 ## Transition du contexte administratif
 
 Passer du contexte répété au contexte unique change l'empreinte du message

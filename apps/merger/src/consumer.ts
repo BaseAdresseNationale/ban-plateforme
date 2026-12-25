@@ -7,13 +7,12 @@ import {
   type Contribution,
   type Enricher,
   InvalidContribution,
+  OversizedFusion,
   enricherFromRoutingKey,
   fuseContributions,
   parseContribution,
 } from './contribution.js'
 import { publications } from './rabbitmq.config.js'
-
-class OversizedFusion extends InvalidContribution {}
 
 type Received =
   { status: 'pending'; missing: Enricher[] } | { status: 'ready' } | { status: 'published' }
