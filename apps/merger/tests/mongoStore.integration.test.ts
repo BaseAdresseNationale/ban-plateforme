@@ -3,7 +3,12 @@ import { randomBytes } from 'node:crypto'
 import { type Db, GridFSBucket, MongoClient, ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { expectedEnrichers, fuseContributions, parseContribution } from '../src/contribution.js'
+import {
+  OversizedFusion,
+  expectedEnrichers,
+  fuseContributions,
+  parseContribution,
+} from '../src/contribution.js'
 import { createMongoMergerStore, mergerCollections } from '../src/mongoStore.js'
 
 const enabled = process.env.RUN_BAN_MERGER_MONGO_TESTS === '1'
@@ -48,6 +53,56 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     for (const enricher of expectedEnrichers) await first.receive(enricher, value)
     return value
   }
+
+  it('detects inactivity once across instances and accepts late contributions', async () => {
+    const value = contribution('stalled')
+    const receipts = db.collection(mergerCollections.deposits)
+    const key = { _id: value.id }
+    await first.receive('beautifier', value)
+    await receipts.updateOne(key, { $unset: { progressAt: '' } })
+    expect(await first.detectStalls(3600)).toBe(0)
+    const observed = await receipts.findOne(key)
+    expect(observed?.progressAt).toBeInstanceOf(Date)
+    await receipts.updateOne(key, { $set: { progressAt: new Date(0) } })
+    await second.receive('beautifier', value)
+    const counts = await Promise.all([first.detectStalls(3600), second.detectStalls(3600)])
+    expect(counts.sort()).toEqual([0, 1])
+    const delayed = await receipts.findOne(key)
+    expect(delayed).toMatchObject({
+      status: 'pending',
+      blockage: { reason: 'missing-contributions' },
+      contributions: observed?.contributions,
+    })
+    await second.receive('postal-code', value)
+    expect(await receipts.findOne(key)).not.toHaveProperty('blockage')
+    expect(await first.detectStalls(3600)).toBe(0)
+    await complete(value.id)
+    await receipts.updateOne(key, { $set: { progressAt: new Date(0) } })
+    expect(await first.detectStalls(3600)).toBe(0)
+    await second.finalize(value.id, async (rows) => {
+      expect(fuseContributions(rows).id).toBe(value.id)
+    })
+    expect(await receipts.findOne(key)).toMatchObject({ status: 'published' })
+  })
+
+  it('keeps one oversize diagnosis and all five bodies until a successful retry', async () => {
+    const value = await complete('too-large')
+    const receipts = db.collection(mergerCollections.deposits)
+    const key = { _id: value.id }
+    const fail = async () => {
+      throw new OversizedFusion()
+    }
+    await expect(first.finalize(value.id, fail)).rejects.toBeInstanceOf(OversizedFusion)
+    const blocked = await receipts.findOne(key)
+    expect(blocked).toMatchObject({ status: 'pending', blockage: { reason: 'ready-too-large' } })
+    await expect(second.finalize(value.id, fail)).rejects.toBeInstanceOf(OversizedFusion)
+    expect(await receipts.findOne(key)).toEqual(blocked)
+    await first.cleanPublishedBatch()
+    await second.finalize(value.id, async (rows) => {
+      expect(Object.keys(rows)).toHaveLength(5)
+    })
+    expect(await receipts.findOne(key)).not.toHaveProperty('blockage')
+  })
 
   it('keeps contributions larger than BSON across clients and deletes the published bodies', async () => {
     const value = contribution('large-restart', { source: 'a'.repeat(17 * 1024 * 1024) })

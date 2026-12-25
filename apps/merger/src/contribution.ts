@@ -16,6 +16,8 @@ export class InvalidContribution extends Error {
   override name = 'InvalidContribution'
 }
 
+export class OversizedFusion extends InvalidContribution {}
+
 export function enricherFromRoutingKey(routingKey: string): Enricher {
   const enricher = expectedEnrichers.find((name) => routingKey === `bal.enriched.${name}`)
   if (!enricher) throw new InvalidContribution('Unknown enrichment route')

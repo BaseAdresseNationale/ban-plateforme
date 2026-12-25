@@ -18,6 +18,11 @@ export async function startMerger() {
     throw new Error('MERGER_BODY_RETENTION_SECONDS doit être un entier de 0 à 2147483647')
   }
 
+  const stall = process.env.MERGER_STALL_SECONDS ?? '3600'
+  if (!/^[1-9]\d*$/.test(stall) || Number(stall) > 2_147_483_647) {
+    throw new Error('MERGER_STALL_SECONDS doit être un entier de 1 à 2147483647')
+  }
+
   const client = new MongoClient(url)
   try {
     await client.connect()
@@ -34,6 +39,18 @@ export async function startMerger() {
       await broker.shutdown()
       throw error
     }
+
+    async function monitorDeposits() {
+      try {
+        const detected = await store.detectStalls(Number(stall))
+        if (detected) console.warn('[merger] Dépôts en attente prolongée', { detected })
+      } catch {
+        console.error('[merger] Détection des dépôts en attente indisponible')
+      } finally {
+        setTimeout(() => void monitorDeposits(), bodyCleanupIntervalSeconds * 1_000).unref()
+      }
+    }
+    void monitorDeposits()
 
     async function cleanPublishedBodies() {
       try {

@@ -19,6 +19,7 @@ function configureMerger(retention?: string) {
   vi.stubEnv('MERGER_MONGO_URL', 'mongodb://127.0.0.1:1')
   vi.stubEnv('MERGER_MONGO_DB', 'fictive')
   vi.stubEnv('MERGER_BODY_RETENTION_SECONDS', retention)
+  vi.stubEnv('MERGER_STALL_SECONDS', undefined)
 }
 
 function mockMerger() {
@@ -29,8 +30,9 @@ function mockMerger() {
     Object.assign(this, { connect: vi.fn(), close: vi.fn(), db: () => db })
   })
   mocks.broker.mockResolvedValue({ subscribe: vi.fn().mockResolvedValue({ on: vi.fn() }) })
-  mocks.store.mockReturnValue({ initializeCleanup, cleanPublishedBatch: sweep })
-  return { db, sweep, initializeCleanup }
+  const detectStalls = vi.fn().mockResolvedValue(0)
+  mocks.store.mockReturnValue({ initializeCleanup, cleanPublishedBatch: sweep, detectStalls })
+  return { db, sweep, initializeCleanup, detectStalls }
 }
 
 it('loads the service without opening MongoDB or RabbitMQ', async () => {
@@ -82,5 +84,36 @@ it('waits for a sweep to finish and schedules another after a failure', async ()
   rejectSweep(new Error('Fictive database interruption'))
   await vi.advanceTimersByTimeAsync(300_000)
   expect(log).toHaveBeenCalledWith('[merger] Nettoyage périodique indisponible')
+  expect(sweep).toHaveBeenCalledTimes(2)
+})
+
+it.each(['', '-1', '0', '0.5', '2147483648'])(
+  'rejects invalid stall threshold %j',
+  async (value) => {
+    configureMerger()
+    vi.stubEnv('MERGER_STALL_SECONDS', value)
+    const { startMerger } = await import('./index.js')
+    await expect(startMerger()).rejects.toThrow('MERGER_STALL_SECONDS')
+    expect(mocks.client).not.toHaveBeenCalled()
+  },
+)
+
+it('checks stalled deposits independently of cleanup and retries after a failure', async () => {
+  vi.useFakeTimers()
+  configureMerger()
+  const { detectStalls, sweep } = mockMerger()
+  detectStalls.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(2)
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const { startMerger } = await import('./index.js')
+  await startMerger()
+  expect(detectStalls).toHaveBeenCalledWith(3600)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(error).toHaveBeenCalledExactlyOnceWith(
+    '[merger] Détection des dépôts en attente indisponible',
+  )
+  expect(warn).toHaveBeenCalledExactlyOnceWith('[merger] Dépôts en attente prolongée', {
+    detected: 2,
+  })
   expect(sweep).toHaveBeenCalledTimes(2)
 })

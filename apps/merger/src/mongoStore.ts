@@ -16,6 +16,7 @@ import {
   type Contribution,
   type Enricher,
   InvalidContribution,
+  OversizedFusion,
   contributionDigest,
   expectedEnrichers,
   parseContribution,
@@ -36,11 +37,23 @@ interface Deposit {
   sourceDigest: string
   status: 'pending' | 'published'
   contributions: Partial<Record<Enricher, StoredContribution>>
+  progressAt?: Date
+  blockage?: {
+    reason: 'missing-contributions' | 'ready-too-large'
+    since: Date
+    eventId: ObjectId
+  }
   lease?: { token: ObjectId; until: Date }
   cleaned?: boolean
   bodyCleanupAt?: Date
   bodyCleanupRetryAt?: Date
 }
+
+const blockage = (reason: 'missing-contributions' | 'ready-too-large') => ({
+  reason,
+  since: '$$NOW',
+  eventId: new ObjectId(),
+})
 
 const publicationLeaseSeconds = 30
 const cleanupBatchSize = 25
@@ -227,7 +240,11 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
       // Seul un échec certain de la mise à jour autorise la suppression du fichier.
       const linked = await deposits.updateOne(
         { _id: id, status: 'pending', [key]: { $exists: false } },
-        { $set: { [key]: { fileId, digest } } },
+        {
+          $set: { [key]: { fileId, digest } },
+          $currentDate: { progressAt: true },
+          $unset: { blockage: '' },
+        },
       )
       if (linked.matchedCount !== 1) {
         await removeFile(fileId).catch(() =>
@@ -289,7 +306,18 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
         } catch {
           throw new Error('Stored enrichment contributions are unavailable')
         }
-        await publish(contributions, renew)
+        try {
+          await publish(contributions, renew)
+        } catch (error) {
+          if (error instanceof OversizedFusion) {
+            // Le même rejeu en quarantaine doit conserver le premier diagnostic.
+            const marked = await deposits.updateOne(owned, [
+              { $set: { blockage: { $ifNull: ['$blockage', blockage('ready-too-large')] } } },
+            ])
+            if (!marked.matchedCount) throw new Error('Merger finalization lease was lost')
+          }
+          throw error
+        }
         const result = await deposits.updateOne(owned, [
           {
             $set: {
@@ -298,7 +326,7 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
               bodyCleanupAt: afterSeconds(bodyRetentionSeconds),
             },
           },
-          { $unset: 'lease' },
+          { $unset: ['lease', 'progressAt', 'blockage'] },
         ])
         if (result.matchedCount !== 1) throw new Error('Merger finalization lease was lost')
       } finally {
@@ -312,7 +340,42 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
   return {
     ...store,
     async initializeCleanup() {
+      await deposits.createIndex(
+        { status: 1, progressAt: 1, _id: 1 },
+        { partialFilterExpression: { status: 'pending' } },
+      )
       await deposits.createIndex({ status: 1, cleaned: 1, bodyCleanupAt: 1, _id: 1 })
+    },
+    async detectStalls(seconds: number) {
+      // Un ancien reçu non daté bénéficie du délai complet à partir de sa découverte.
+      const incomplete = {
+        status: 'pending' as const,
+        blockage: { $exists: false },
+        $nor: [completeDepositFilter],
+      }
+      for (let i = 0; i < cleanupBatchSize; i++) {
+        const previous = await deposits.findOneAndUpdate(
+          { ...incomplete, progressAt: { $exists: false } },
+          { $currentDate: { progressAt: true } },
+          { projection: { _id: 1 } },
+        )
+        if (!previous) break
+      }
+      let detected = 0
+      while (detected < cleanupBatchSize) {
+        const delayed = await deposits.findOneAndUpdate(
+          {
+            ...incomplete,
+            progressAt: { $lte: new Date(Date.now() - seconds * 1000) },
+            $expr: { $lte: ['$progressAt', afterSeconds(-seconds)] },
+          },
+          [{ $set: { blockage: blockage('missing-contributions') } }],
+          { sort: { progressAt: 1, _id: 1 }, projection: { _id: 1 } },
+        )
+        if (!delayed) break
+        detected++
+      }
+      return detected
     },
     async cleanPublishedBatch() {
       for (let count = 0; count < cleanupBatchSize; count++) {
