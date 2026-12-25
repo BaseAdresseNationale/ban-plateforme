@@ -136,6 +136,33 @@ Un signalement ne publie rien vers le writer et ne supprime aucun fichier.
 Après diagnostic, rétablir l’enrichisseur ou traiter la cause du dépassement
 avant un rejeu contrôlé. Aucun abandon automatique.
 
+### Avertir l’exploitation
+
+La détection fonctionne seule. Par défaut (`BAN_REPORT_ENABLED` absent ou à
+`0`), le merger conserve les diagnostics sans envoyer d’alerte. Pour activer
+l’envoi, démarrer le collecteur `ban-report` et définir `BAN_REPORT_ENABLED=1`
+dans **le processus merger**. Utiliser le même courtier et le vhost `/`.
+L’échange topic durable est `ban.report.events` par défaut. Si nécessaire,
+`BAN_REPORT_NAMESPACE` remplace le préfixe `ban.report` et `BAN_REPORT_EXCHANGE`
+remplace le nom complet. Seuls les abonnements globaux correspondant au niveau
+de l’alerte peuvent recevoir ces événements sans commune.
+
+À chaque contrôle, jusqu’à 25 blocages encore présents peuvent être signalés.
+Sur la clé `report.event.v1`, le merger publie un événement persistant sans
+adresse, identifiant de dépôt ni révision fictive.
+
+| Type | Niveau | Contenu du message |
+| --- | --- | --- |
+| `merger.missing-contributions` | `warning` | Noms des services attendus |
+| `merger.ready-too-large` | `error` | Dépassement de la taille autorisée |
+
+`blockage.eventId` et `blockage.since` restent stables pour dédupliquer les
+reprises. Le champ `reportedAt` indique la confirmation du routage RabbitMQ,
+sans garantir la réception du webhook. En cas d’échec, le cycle d’envoi
+s’arrête et la réservation `retryAt` expire après cinq minutes. L’alerte est
+retentée si le blocage persiste. Un envoi en cours peut encore arriver après
+la résolution. Une confirmation tardive ne recrée jamais le diagnostic.
+
 ## Transition du contexte administratif
 
 Passer du contexte répété au contexte unique change l'empreinte du message

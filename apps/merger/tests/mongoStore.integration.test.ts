@@ -104,6 +104,40 @@ describe.skipIf(!enabled)('merger shared state on MongoDB with GridFS', () => {
     expect(await receipts.findOne(key)).not.toHaveProperty('blockage')
   })
 
+  it('reserves one notification, retries the same event and ignores late confirmations', async () => {
+    const value = contribution('retry-report')
+    const receipts = db.collection(mergerCollections.deposits)
+    const key = { _id: value.id }
+    await first.receive('beautifier', value)
+    await receipts.updateOne(key, { $set: { progressAt: new Date(0) } })
+    await first.detectStalls(3600)
+    const send = vi.fn().mockRejectedValueOnce(new Error('unrouted'))
+    await expect(first.reportBlockages(send)).rejects.toThrow('unrouted')
+    await second.reportBlockages(send)
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][1]).toEqual(expectedEnrichers.slice(1))
+    await receipts.updateOne(key, { $set: { 'blockage.retryAt': new Date(0) } })
+    await Promise.all([first.reportBlockages(send), second.reportBlockages(send)])
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0].eventId).toEqual(send.mock.calls[0][0].eventId)
+    expect(send.mock.calls[1][0].since).toEqual(send.mock.calls[0][0].since)
+    await first.reportBlockages(send)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect((await receipts.findOne(key))?.blockage.reportedAt).toBeInstanceOf(Date)
+    await first.receive('postal-code', value)
+    await receipts.updateOne(key, { $set: { progressAt: new Date(0) } })
+    await second.detectStalls(3600)
+    await second.reportBlockages(async (item) => {
+      expect(item.eventId).not.toEqual(send.mock.calls[0][0].eventId)
+      await first.receive('target-key', value)
+    })
+    expect(await receipts.findOne(key)).not.toHaveProperty('blockage')
+    await complete(value.id)
+    await first.finalize(value.id, async (rows) => {
+      expect(Object.keys(rows)).toHaveLength(5)
+    })
+  })
+
   it('keeps contributions larger than BSON across clients and deletes the published bodies', async () => {
     const value = contribution('large-restart', { source: 'a'.repeat(17 * 1024 * 1024) })
     expect(await first.receive('target-key', value)).toEqual({

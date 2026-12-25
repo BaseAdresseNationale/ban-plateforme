@@ -18,6 +18,7 @@ export const subscriptions = {
 } as const
 
 export const publications = {
+  report: 'report',
   ready: 'ready',
   quarantine: 'quarantine',
 } as const
@@ -65,3 +66,36 @@ export const rabbitmqConfig = {
     },
   },
 } satisfies RabbitMqBrokerConfig
+
+export function reportExchange(env: NodeJS.ProcessEnv) {
+  const enabled = env.BAN_REPORT_ENABLED ?? '0'
+  if (enabled === '0') return
+  if (enabled !== '1') throw new Error('BAN_REPORT_ENABLED doit valoir 0 ou 1')
+  const exchange = env.BAN_REPORT_EXCHANGE ?? `${env.BAN_REPORT_NAMESPACE ?? 'ban.report'}.events`
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(exchange)) throw new Error('Invalid report exchange')
+  return exchange
+}
+
+export function withReports(exchange: string): RabbitMqBrokerConfig {
+  const host = rabbitmqConfig.vhosts['/']
+  return {
+    vhosts: {
+      '/': {
+        ...host,
+        exchanges: {
+          ...host.exchanges,
+          [exchange]: { type: 'topic', assert: true, options: { durable: true } },
+        },
+        publications: {
+          ...host.publications,
+          [publications.report]: {
+            exchange,
+            routingKey: 'report.event.v1',
+            confirm: true,
+            options: { ...publishOptions, mandatory: true },
+          },
+        },
+      },
+    },
+  }
+}

@@ -42,6 +42,8 @@ interface Deposit {
     reason: 'missing-contributions' | 'ready-too-large'
     since: Date
     eventId: ObjectId
+    retryAt?: Date
+    reportedAt?: Date
   }
   lease?: { token: ObjectId; until: Date }
   cleaned?: boolean
@@ -49,7 +51,9 @@ interface Deposit {
   bodyCleanupRetryAt?: Date
 }
 
-const blockage = (reason: 'missing-contributions' | 'ready-too-large') => ({
+export type Blockage = NonNullable<Deposit['blockage']>
+
+const blockage = (reason: Blockage['reason']) => ({
   reason,
   since: '$$NOW',
   eventId: new ObjectId(),
@@ -344,6 +348,10 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
         { status: 1, progressAt: 1, _id: 1 },
         { partialFilterExpression: { status: 'pending' } },
       )
+      await deposits.createIndex(
+        { 'blockage.retryAt': 1, 'blockage.since': 1, _id: 1 },
+        { partialFilterExpression: { status: 'pending', 'blockage.since': { $exists: true } } },
+      )
       await deposits.createIndex({ status: 1, cleaned: 1, bodyCleanupAt: 1, _id: 1 })
     },
     async detectStalls(seconds: number) {
@@ -376,6 +384,34 @@ export function createMongoMergerStore(db: Db, bodyRetentionSeconds = 0) {
         detected++
       }
       return detected
+    },
+    async reportBlockages(send: (item: Blockage, missing: Enricher[]) => Promise<void>) {
+      for (let count = 0; count < cleanupBatchSize; count++) {
+        // La réservation expire même après un arrêt brutal ou une confirmation perdue.
+        const item = await deposits.findOneAndUpdate(
+          {
+            status: 'pending',
+            'blockage.since': { $exists: true },
+            'blockage.reportedAt': { $exists: false },
+            $or: [
+              { 'blockage.retryAt': { $exists: false } },
+              { $expr: { $lte: ['$blockage.retryAt', '$$NOW'] } },
+            ],
+          },
+          [{ $set: { 'blockage.retryAt': afterSeconds(bodyCleanupIntervalSeconds) } }],
+          { sort: { 'blockage.retryAt': 1, 'blockage.since': 1, _id: 1 } },
+        )
+        if (!item?.blockage) break
+        await send(
+          item.blockage,
+          expectedEnrichers.filter((name) => !item.contributions[name]),
+        )
+        // Une réponse tardive a pu résoudre le blocage pendant la publication.
+        await deposits.updateOne(
+          { _id: item._id, status: 'pending', 'blockage.eventId': item.blockage.eventId },
+          { $currentDate: { 'blockage.reportedAt': true }, $unset: { 'blockage.retryAt': '' } },
+        )
+      }
     },
     async cleanPublishedBatch() {
       for (let count = 0; count < cleanupBatchSize; count++) {
