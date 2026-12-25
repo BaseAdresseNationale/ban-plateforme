@@ -5,8 +5,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts src/pipeline.ts --format esm --dts --clean",
-    "dev": "tsup src/index.ts src/pipeline.ts --format esm --dts --watch",
+    "build": "tsup src/index.ts src/pipeline.ts src/report.ts --format esm --dts --clean",
+    "dev": "tsup src/index.ts src/pipeline.ts src/report.ts --format esm --dts --watch",
     "test": "vitest run src",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
@@ -24,6 +24,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./report": {
+      "types": "./dist/report.d.ts",
+      "default": "./dist/report.js"
     },
     "./pipeline": {
       "types": "./dist/pipeline.d.ts",

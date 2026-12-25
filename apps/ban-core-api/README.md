@@ -19,6 +19,22 @@ flowchart LR
 
 Si l’API répond `202`, la lecture et les contrôles du fichier restent à faire.
 
+## Alertes et notifications
+
+La façade HTTP délègue la collecte à `ban-report` lorsque `BAN_REPORT_URL` et
+`BAN_REPORT_INTERNAL_TOKEN` sont configurés. Les jetons clients sont fournis dans
+`BAN_API_AUTHORIZED_TOKENS`, séparément du secret interne. Les contrats sont dans
+[OpenAPI](src/routes/alerts/openapi.yaml), le démarrage et la recette isolée dans
+le [README du microservice](../ban-report/README.md).
+
+Utiliser HTTPS hors boucle locale et hors service Docker interne `ban-report`.
+La limite de 128 Kio des révisions s’applique au corps reçu et au JSON UTF-8
+renvoyé au service. Un dépassement renvoie `413` avant transmission.
+
+Au démarrage direct de la façade, une liste absente ou vide n’autorise
+aucun client à déposer une révision. Les entrées vides entre virgules sont
+ignorées. Un jeton non vide mal formé reste une erreur de configuration.
+
 ## Documentation des API
 
 Les contrats HTTP (paramètres, réponses et exemples) sont décrits dans

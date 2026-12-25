@@ -71,6 +71,11 @@ describe('OpenAPI export contract', () => {
       expect(expected.components?.schemas).not.toHaveProperty(name)
       Object.assign(expected.components?.schemas ?? {}, { [name]: schema })
     }
+    const alerts = parser.$refs.get(path.join(rootDir, 'src/routes/alerts/openapi.yaml')) as {
+      components: { securitySchemes: Record<string, unknown> }
+    }
+    expect(expected.components).not.toHaveProperty('securitySchemes')
+    Object.assign(expected.components ?? {}, { securitySchemes: alerts.components.securitySchemes })
     expect('components' in resolved ? resolved.components : undefined).toEqual(
       'components' in expected ? expected.components : undefined,
     )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readCoreApiConfig } from './config.js'
+import { readCoreApiConfig, readReportClientTokens } from './config.js'
 
 const env = { MONGO_URI: 'mongodb://127.0.0.1:1', MONGO_DB: 'synthetic_lookup' }
 describe('API startup configuration', () => {
@@ -44,5 +44,21 @@ describe('API startup configuration', () => {
     { MONGO_DB: 'fictive', MONGO_HOST: '127.0.0.1', MONGO_PORT: '1', MONGO_USER: 'fictive' },
   ])('rejects invalid configuration %#', (input) => {
     expect(() => readCoreApiConfig(input)).toThrow()
+  })
+})
+
+describe('report client credentials', () => {
+  it.each([undefined, '', '  ', ' , , '])(
+    'treats a blank list as no authorized clients',
+    (value) => {
+      expect(readReportClientTokens({ BAN_API_AUTHORIZED_TOKENS: value })).toEqual([])
+    },
+  )
+
+  it('only removes empty entries and preserves non-empty values for validation', () => {
+    const token = 'x'.repeat(36)
+    expect(
+      readReportClientTokens({ BAN_API_AUTHORIZED_TOKENS: ` , ${token} , , invalid, ` }),
+    ).toEqual([token, 'invalid'])
   })
 })

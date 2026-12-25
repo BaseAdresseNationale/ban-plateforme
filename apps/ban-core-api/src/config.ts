@@ -44,3 +44,11 @@ export const readCoreApiConfig = (env: NodeJS.ProcessEnv) => {
     throw new Error('Invalid lookup MongoDB configuration')
   return { port, host, mongoUri: uri, mongoDatabase: database }
 }
+
+export function readReportClientTokens(env: NodeJS.ProcessEnv) {
+  return (
+    env.BAN_API_AUTHORIZED_TOKENS?.split(',')
+      .map((token) => token.trim())
+      .filter(Boolean) ?? []
+  )
+}
