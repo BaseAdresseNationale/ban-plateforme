@@ -6,6 +6,8 @@ import { reportConfiguration } from './config.js'
 import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
 import { createReportReader } from './reads.js'
 import { createEventRepository } from './repository.js'
+import { statusConfiguration } from './status-config.js'
+import { createStatusRuntime } from './status-runtime.js'
 import { createSubscriptionStore } from './subscriptions.js'
 
 export async function startReportServer(environment = process.env) {
@@ -14,14 +16,17 @@ export async function startReportServer(environment = process.env) {
   const destination = createDestinationPolicy(
     await loadDestinationExceptions(environment.BAN_REPORT_WEBHOOK_EXCEPTIONS_FILE),
   )
+  const statusConfig = statusConfiguration(environment)
   const database = (await import('@ban/prisma-client')).pool
   database.on('error', () => console.error('ban-report: database connection lost'))
+  let statuses: ReturnType<typeof createStatusRuntime> | undefined
   try {
+    statuses = createStatusRuntime(statusConfig, database)
     const app = createReportApp(
       createEventRepository(database),
       config.token,
       createReportReader(database),
-      { subscriptions: createSubscriptionStore(database, destination) },
+      { subscriptions: createSubscriptionStore(database, destination), statuses: statuses.read },
     )
     const server = await new Promise<ReturnType<typeof app.listen>>((resolveServer, reject) => {
       const listening = app.listen(config.port, config.host, (error) =>
@@ -33,14 +38,17 @@ export async function startReportServer(environment = process.env) {
       server,
       stop: () =>
         (stopping ??= (async () => {
-          await new Promise<void>((done, reject) =>
-            server.close((error) => (error ? reject(error) : done())),
-          )
-          await database.end()
+          try {
+            await new Promise<void>((done, reject) =>
+              server.close((error) => (error ? reject(error) : done())),
+            )
+          } finally {
+            await Promise.all([database.end(), statuses?.close()])
+          }
         })()),
     }
   } catch (error) {
-    await database.end()
+    await Promise.all([database.end(), statuses?.close()])
     throw error
   }
 }

@@ -9,7 +9,7 @@ export interface QueryResult {
 }
 export interface DatabaseClient {
   query(sql: string, values?: unknown[]): Promise<QueryResult>
-  release(): void
+  release(destroy?: boolean): void
 }
 export interface Database {
   query(sql: string, values?: unknown[]): Promise<QueryResult>
