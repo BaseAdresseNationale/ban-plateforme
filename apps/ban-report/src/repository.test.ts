@@ -41,7 +41,10 @@ describe('transactional event repository', () => {
     expect(f.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban.revisions'))).toBe(
       false,
     )
-    expect(f.query.mock.calls.map(([sql]) => sql.trim())).toContain('COMMIT')
+    const statements = f.query.mock.calls.map(([sql]) => sql.trim())
+    expect(statements).toContain('COMMIT')
+    expect(statements[1]).toContain('collector_version')
+    expect(statements.at(-2)).toContain('INSERT INTO ban_report.delivery')
     expect(f.release).toHaveBeenCalledOnce()
   })
   it('preserves PostgreSQL timestamp precision on first receipt and replay', async () => {
@@ -68,6 +71,9 @@ describe('transactional event repository', () => {
   it('returns the original id on replay without inserting another revision', async () => {
     const f = fixture(true)
     expect((await f.writer.append(event)).duplicate).toBe(true)
+    expect(
+      f.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban_report.delivery')),
+    ).toBe(false)
     expect(f.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO ban.revisions'))).toBe(
       false,
     )
@@ -90,4 +96,32 @@ describe('transactional event repository', () => {
     ).rejects.toThrow()
     expect(f.query.mock.calls.map(([sql]) => sql.trim())).toContain('ROLLBACK')
   })
+})
+it('enqueues deliveries in the same transaction, never on a replay', async () => {
+  const enqueue = vi.fn()
+  const query = vi.fn().mockResolvedValue({ rows: [stored] })
+  const writer = createEventRepository(
+    { query, connect: async () => ({ query, release: vi.fn() }) },
+    { enqueue },
+  )
+  await writer.append(event)
+  expect(enqueue).toHaveBeenCalledOnce()
+  expect(enqueue.mock.invocationCallOrder[0]).toBeLessThan(
+    query.mock.invocationCallOrder.at(-1) ?? 0,
+  )
+  enqueue.mockRejectedValueOnce(new Error('delivery fixture failure'))
+  await expect(writer.append({ ...event, eventId: 'another-fixture' })).rejects.toThrow(
+    'fixture failure',
+  )
+  expect(query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK')
+  const duplicateQuery = vi.fn(async (sql: string) => ({
+    rows: sql.includes('INSERT INTO ban_report.event')
+      ? []
+      : [{ ...stored, fingerprint: eventHash(event) }],
+  }))
+  await createEventRepository(
+    { query: duplicateQuery, connect: async () => ({ query: duplicateQuery, release: vi.fn() }) },
+    { enqueue },
+  ).append(event)
+  expect(enqueue).toHaveBeenCalledTimes(2)
 })

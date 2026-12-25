@@ -1,52 +1,50 @@
 # BAN Report
 
-Microservice de collecte durable des événements de révision BAL et des événements
-opérationnels, et de consultation des alertes de révision. Les interfaces internes sont protégées ; `ban-core-api` expose
-l'[API publique](../ban-core-api/src/routes/alerts/openapi.yaml).
+Microservice de collecte des événements BAL/opérationnels, consultation des alertes
+et livraison de notifications webhook. `ban-core-api` expose la façade publique ;
+les interfaces internes exigent un jeton de service distinct.
+
+[Contrats HTTP publics](../ban-core-api/src/routes/alerts/openapi.yaml) ·
+[Contrats internes](openapi.yaml) · [Contrat RabbitMQ](../../RABBITMQ.md)
 
 ## Démarrer
 
-Utiliser Node.js et pnpm selon les manifestes. Depuis un terminal à la racine,
-sur une base PostgreSQL **jetable dédiée**, préparer le schéma BAN puis appliquer
-la migration additive `0017_ban_report_events`. Aucun exécutable ne charge `.env`
-ni ne lance de migration. La génération Prisma ne se connecte pas à la base.
+Dans un terminal à la racine, utiliser les versions des manifestes et renseigner
+les variables du [modèle](.env.example). Aucun exécutable ne charge `.env` ni ne
+lance de migration. Préparer exclusivement une base **jetable dédiée**, avec le
+schéma BAN et les migrations du dépôt, incluant `0017_ban_report_events`,
+`0019_ban_report_delivery`, `0023_verified_session_lookup` et
+`0024_report_collector_version`.
+La génération Prisma ne se connecte pas à la base.
 
-```sh
-# Installation figée et construction des dépendances internes
+```bash
+# Installation figée et construction des dépendances
 pnpm install --frozen-lockfile
-pnpm db:generate
-pnpm --filter @ban/prisma-client build
-pnpm --filter @ban/rabbitmq build
+pnpm --filter @ban/prisma-client exec prisma generate --config tests/prisma.config.ts
+pnpm build:packages
 pnpm --filter @ban/ban-report build
-```
-
-Renseigner explicitement `PG_URL` et `BAN_REPORT_INTERNAL_TOKEN` dans le terminal,
-avec les valeurs de votre environnement isolé ; ne pas réutiliser de secret réel.
-Le [modèle](.env.example) décrit les variables. Le rôle du service nécessite
-`USAGE` sur `ban`/`ban_report`, `SELECT, INSERT` sur `ban_report.event` et `SELECT, INSERT`
-sur `ban.revisions`. Ne pas accorder ces droits sur une base existante pour une recette.
-
-```sh
-# Démarrage du serveur interne sur loopback et port libre
+# Démarrage HTTP interne sur loopback et port libre, URL affichée
 pnpm --filter @ban/ban-report dev
 ```
 
-L'URL est affichée au démarrage. Pour le worker, dans un autre terminal à la racine,
-conserver `PG_URL`/`BAN_REPORT_INTERNAL_TOKEN` et fournir les paramètres explicites
-du RabbitMQ dédié (`RABBITMQ_HOST`, `PORT`, `USER`, `PASSWORD`, `VHOST`, préfixés
-`RABBITMQ_`). Aucun serveur HTTP n'est lancé par le worker.
+Le rôle PostgreSQL nécessite `USAGE` sur `ban`/`ban_report`, `SELECT, INSERT` sur
+`ban_report.event`/`ban.revisions`, CRUD sur `ban.subscribers`/`ban_report.delivery`.
+Aucun octroi sur une base existante n'est nécessaire pour une recette.
 
-```sh
-# Démarrage du consommateur d'événements
+Dans un second terminal à la racine, conserver `PG_URL`/`BAN_REPORT_INTERNAL_TOKEN`
+et définir les paramètres explicites du RabbitMQ dédié : `RABBITMQ_HOST`,
+`RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST`.
+
+```bash
+# Consommation des événements et traitement des livraisons, sans serveur HTTP
 pnpm --filter @ban/ban-report worker
 ```
 
-Pour la façade publique, fournir à `ban-core-api` `BAN_REPORT_URL` (URL interne
-affichée), `BAN_REPORT_INTERNAL_TOKEN` et `BAN_API_AUTHORIZED_TOKENS` (jetons clients
-de 36 caractères séparés par des virgules). Le jeton interne est différent des
-jetons clients. Sans URL configurée, les routes d'alertes ne sont pas montées.
-Le runtime historique de `ban-core-api` demande aussi ses propres destinations
-PostgreSQL/RabbitMQ : ne pas lancer sa configuration globale partagée.
+Côté façade, définir `BAN_REPORT_URL`, le même `BAN_REPORT_INTERNAL_TOKEN`, et
+`BAN_API_AUTHORIZED_TOKENS` (producteurs historiques, jetons de 36 caractères
+séparés par des virgules). Sans URL, les routes ne sont pas montées. Le runtime
+historique de la façade exige ses propres destinations PostgreSQL/RabbitMQ :
+ne pas démarrer ses services partagés pour une recette.
 
 ### Transport des identifiants
 
@@ -57,24 +55,173 @@ et le consommateur utilise AMQPS. Indiquer le port TLS du courtier dans
 `RABBITMQ_PORT` (généralement `5671`) et utiliser un certificat reconnu par Node.
 Placer un relais HTTPS devant le serveur HTTP si la façade est distante.
 
-## Contrats et garanties
+## Reprendre les abonnements des agents
 
-- [OpenAPI interne](openapi.yaml), [OpenAPI publique](../ban-core-api/src/routes/alerts/openapi.yaml).
-- RabbitMQ : échange topic durable `ban.report.events`, clé `report.event.v1`,
-  file durable `ban.report.collect`. Les constantes et le type JSON sont dans
-  `@ban/rabbitmq/report`, importable sans environnement ni connexion.
-- Identité `(producer, eventId)` : un rejeu identique conserve le même identifiant ;
-  un contenu différent est refusé. Ne pas dédupliquer par la seule révision BAL.
-- Journal `ban_report.event` et projection `ban.revisions` dans une même transaction.
-  Aucune projection de révision pour un événement opérationnel sans `revisionId`.
-- ACK après persistance. Panne transitoire : trois reprises par file TTL de 30 s,
-  puis échec terminal dans `ban.report.collect.failed`. Une publication de reprise
-  échouée reste non acquittée. Aucun message d'erreur SQL ou corps brut n'est journalisé.
+Pour les cinq routes d’abonnement, le client historique présente son jeton
+`Authorization: Token …` et la session BAN dans `X-Ban-Session`. L’ouverture,
+la vérification ProConnect (y compris le niveau de double authentification),
+la révocation et la purge restent assurées par le service de sessions existant.
+Conserver ce service et sa route `/api/session` pendant la transition.
+
+La façade et le service d’identité doivent utiliser le même registre `ban.session`.
+La migration additive `0023_verified_session_lookup` prépare les colonnes de lecture
+sur une base neuve. Elle ne délivre aucune session et ne réactive aucune ligne.
+Une base historique doit déjà posséder les migrations de sessions vérifiées.
+Le rôle de la façade doit pouvoir lire `sub`, `email`, `tokenHash`, `expiresAt`,
+`lastSeenAt` et mettre à jour uniquement `lastSeenAt` pour ce contrôle.
+
+La façade vérifie l’empreinte du jeton de session, l’expiration et les deux heures
+d’inactivité en une écriture conditionnelle. Seuls le sujet vérifié et, à la
+création, son courriel sont transmis au service interne. Protéger ce lien et ne
+pas journaliser ses en-têtes. Le corps et la requête ne choisissent jamais
+l’identité de l’agent. Les abonnements existants restent dans `ban.subscribers`,
+associés au même sujet, sans réattribution, activation ni envoi rétroactif.
+
+Le filtre administrateur `createdBy` compare le sujet exact, jusqu’à 255 caractères
+sans caractère de contrôle. Les espaces, les accents et la casse sont conservés.
+Les règles d’identification des comptes techniques restent inchangées.
+La liste n’est pas paginée. La façade conserve sa limite de 32 Mio par réponse
+interne et vérifie chaque abonnement avant de le retourner.
+
+### Bascule et retour arrière
+
+1. Vérifier les destinations avec des récepteurs de test. Suspendre les entrées
+   HTTP et les producteurs RabbitMQ. Vider la collecte et les reprises, contrôler
+   les messages non acquittés, puis arrêter tous les anciens collecteurs.
+2. Sur la base identifiée, appliquer les migrations avant de redémarrer.
+   `0024_report_collector_version` prend un verrou sur le journal. Les lignes
+   existantes sont repérées par la valeur 1, sans recalcul des destinataires.
+   Toute nouvelle écriture doit fournir explicitement la version de collecte.
+   Les anciens exécutables qui omettent cette colonne ne peuvent plus valider
+   de dépôt, même si les deux versions coexistent par erreur.
+3. Démarrer le serveur et le consommateur compatibles avec la version 2.
+   Envoyer un événement fictif à un abonnement de test, vérifier une seule
+   livraison, puis rejouer à identité identique. Vérifier que les abonnements
+   inactifs le restent. Rouvrir les entrées après ces contrôles.
+4. Si un retour arrière s’impose, suspendre de nouveau toutes les entrées avant
+   de changer d’image. Conserver la migration et les files. Garder un collecteur
+   compatible ou maintenir la collecte suspendue jusqu’à son rétablissement.
+   Ne pas restaurer une valeur par défaut pour contourner le refus. Toute écriture
+   directe dans le journal doit passer par le collecteur compatible.
+
+### Si la préparation des livraisons échoue
+
+Traiter une panne de `ban_report.delivery` comme une **panne de collecte**.
+La transaction annule le journal et la projection de révision avec les livraisons.
+Surveiller les erreurs HTTP, les reprises et la profondeur de
+`ban.report.collect.failed`. Après rétablissement, vérifier les droits et
+l’enregistrement d’un événement de test avant le rejeu.
+
+- Pour HTTP, le producteur renvoie la même requête avec la même
+  `Idempotency-Key`. Prévoir cette clé dès le premier appel.
+- Pour RabbitMQ, après trois reprises, les événements valides en quarantaine
+  restent à traiter. Le redémarrage ne les rejoue pas. Pour chaque message
+  `storage-retry-exhausted`, vérifier la cause et les destinataires actuels
+  avant de republier uniquement son champ `event` à identité inchangée sur
+  l’échange de collecte, avec la clé `report.event.v1` et sans compteur de
+  reprise. Attendre la confirmation et le routage avant d’acquitter le message
+  de quarantaine. Contrôler ensuite le journal et les livraisons. Ne pas
+  appliquer cette procédure aux conflits d’identité ou aux entrées invalides.
+
+Une nouvelle collecte évalue les abonnements actifs à cet instant. Un événement
+déjà enregistré reste un doublon et ne recrée aucune livraison.
+
+### Vérification manuelle avec deux agents fictifs
+
+Sur une pile jetable avec le service de sessions et un fournisseur ProConnect
+de test, ouvrir deux sessions de sujets différents. Dans un client HTTP, préparer
+les en-têtes `Authorization` et `X-Ban-Session` du premier agent. Utiliser une URL
+de réception de test autorisée, distincte pour chaque essai.
+
+1. Envoyer `POST /api/alerts/subscribers` avec `webhookUrl` et un `createdBy`
+   fictif différent. Conserver l’identifiant retourné par le HTTP 201.
+2. Lire `GET /api/alerts/subscribers`. Seuls les abonnements du premier agent
+   doivent apparaître avec son identité et le courriel vérifié à la création.
+3. Avec la seconde session, lire puis modifier `/api/alerts/subscription/{id}`.
+   Les deux réponses doivent valoir 404. Sans session, attendre 401.
+4. Supprimer l’abonnement avec la première session, révoquer les sessions de test
+   et vérifier le refus de lecture avec une session révoquée. Retirer les seuls
+   services de cet essai. Ne jamais journaliser les jetons ou URL de réception.
+
+## Comptes techniques et destinations
+
+`BAN_REPORT_ACCOUNTS_FILE`, chargé exclusivement par la façade, désigne un tableau
+JSON de 1 000 comptes maximum : `{id, role, tokenSha256}`. `id` est opaque et
+stable, `role` vaut `user` ou `admin`, `tokenSha256` est l'empreinte SHA-256
+hexadécimale d'un jeton public de 36 caractères. Conserver ce fichier hors Git,
+avec des droits de lecture limités au processus ; les jetons internes ne peuvent
+y être réutilisés. Aucun compte n'est configuré dans `ban-report`.
+
+La façade vérifie le compte puis reconstruit `x-ban-account-id` et
+`x-ban-account-role` sous authentification interne. Les en-têtes externes et
+`createdBy` ne prouvent jamais l'identité. `user` gère ses abonnements ; `admin`
+gère tous les abonnements, sans pouvoir modifier URL ou propriétaire. Un ancien
+abonnement sans propriétaire reste accessible uniquement aux administrateurs.
+Le rôle admin ne donne aucun droit sur les autres familles et un compte ne donne
+aucun droit implicite de publier une révision. Les jetons des clients historiques
+et des comptes techniques doivent être distincts. Réserver aux comptes techniques
+des identifiants sans correspondance avec les sujets ProConnect.
+
+Les destinations sont HTTPS, sans identifiants dans l'URL, et toutes leurs IP DNS
+doivent être publiques. Les adresses locales, privées, réservées et encapsulées
+non publiques sont refusées. `BAN_REPORT_WEBHOOK_EXCEPTIONS_FILE` peut contenir
+un tableau serveur borné d'origines normalisées et d'IP exactes, par exemple :
+`[{"origin":"http://127.0.0.1:12345","addresses":["127.0.0.1"]}]`.
+Aucune wildcard ni dérogation client ; si une exception existe, toutes les IP
+résolues doivent appartenir à son ensemble, à l'admission et à chaque tentative.
+
+## Garanties et divergences
+
+- Journal `(producer,eventId)` et projection des vraies révisions dans la même
+  transaction. Rejeu identique : même UUID ; contenu différent : conflit.
+  Un événement opérationnel sans `revisionId` ne crée aucune révision BAL.
+- `Idempotency-Key` HTTP est facultative ; sans clé, deux appels font deux événements.
+  L'instant de réception généré ne participe pas à son empreinte ; le premier
+  instant reste conservé. Ne jamais dédupliquer par la seule révision BAL.
+- RabbitMQ : échange durable `ban.report.events`, clé `report.event.v1`, file
+  `ban.report.collect`. Acquittement après persistance ou transfert confirmé.
+  En cas de panne, trois reprises TTL de 30 s puis
+  quarantaine `ban.report.collect.failed`. Une publication de reprise échouée
+  reste non acquittée. Aucun corps invalide brut ni erreur SQL n'est journalisé.
 - Si Rascal ne peut pas décoder le JSON, seule la raison `invalid-event` est
   transmise à la file d’échec. Le consommateur attend la confirmation du transfert.
   En cas d’échec, il remet l’original en file après cinq secondes.
-- La réponse de collecte ne promet pas la livraison d'une notification.
-- Pas de rétention automatique ; aucun historique existant modifié.
+- Chaque événement nouveau crée, dans sa transaction, un job par abonnement actif
+  correspondant au statut et à la commune. Liste de communes vide : toutes ;
+  événement sans commune : seuls ces abonnements globaux. Un rejeu ne recalcule
+  pas les destinataires. La collecte ne prouve pas une livraison.
+- Livraisons : `SKIP LOCKED`, bail de 60 s, cinq tentatives maximum, reprises après
+  30/60/120/240 s. Un bail interrompu expire ; le dernier bail expiré devient un
+  échec terminal observable. La désactivation annule les livraisons en attente et
+  leurs reprises dans la même transaction, y compris si l’abonnement est réactivé
+  immédiatement. Une requête déjà réservée peut encore aboutir. Son succès est
+  enregistré, son échec ne provoque aucun nouvel essai. Supprimer l’abonnement
+  supprime aussi les livraisons associées. Pour la désactivation, le serveur HTTP
+  doit pouvoir lire et mettre à jour les livraisons dans `ban_report.delivery`.
+- Chaque tentative revalide le DNS et épingle l'IP, en conservant Host/SNI et TLS.
+  Aucune redirection ni authentification interne transmise. DNS 3 s, requête 10 s,
+  corps sortant 128 Kio, en-têtes entrants 16 Kio et réponse 64 Kio.
+- Format webhook `{text}`, sans faux identifiant BAL ; replis historiques conservés
+  pour les révisions sans message ou nom de commune. `Idempotency-Key` du webhook
+  contient l'UUID du job. La date du texte est celle de l'événement et reste stable aux reprises. Une réponse perdue peut entraîner un second appel :
+  aucune garantie « exactement une fois ». Pas de rétention automatique.
+
+Les autres propriétaires obtiennent `404`. L’URL et le propriétaire restent immuables.
+Les comptes techniques ont un courriel nul. HTTP nécessite une exception serveur.
+Aucune donnée historique n'est réparée. Les lectures de révisions restent publiques,
+avec les limites historiques ; limites négatives, fractionnaires et non finies
+refusées avant SQL. Le filtre communal historique accepte les exemples fictifs
+`2A999`/`2B999`, contrairement à `96001` pour ces lectures.
+
+Observation, dans le client SQL connecté à la **base dédiée** :
+
+```sql
+-- État des livraisons sans URL ni contenu du message
+SELECT d.id, e.producer, e.event_id, d.state, d.attempts,
+       d.last_reason, d.http_status, d.finished_at
+FROM ban_report.delivery d JOIN ban_report.event e ON e.id=d.event_id
+ORDER BY d.created_at DESC LIMIT 100;
+```
 
 ### Reprises et changement de type de file
 
@@ -112,41 +259,23 @@ la même révision n’efface pas ses avertissements. À horodatage égal, les
 lectures retiennent l’identifiant de ligne le plus élevé pour départager les
 événements de façon stable. Ce choix ne donne pas leur ordre d’arrivée.
 
-Le contrat historique reste compatible ; les entrées sont bornées et les erreurs
-techniques nettoyées. `Idempotency-Key` ajoute un rejeu HTTP explicite : sans clé,
-deux appels sont deux événements. L'instant de réception généré ne participe pas
-à l'empreinte de rejeu HTTP ; l'instant de la première réception reste conservé.
-
-Les trois lectures publiques restent sans jeton client, comme dans le code
-historique ; leur appel interne utilise toujours le secret du microservice.
-Elles lisent les révisions réelles, pas les événements opérationnels sans révision.
 Les limites maximales restent 100 par commune, 500 erreurs et 1000 avertissements.
 La façade borne les réponses internes à 32 Mio pour une commune, 64 Mio pour
 les erreurs et 128 Mio pour les avertissements. Ces plafonds couvrent les
 messages de 20 000 caractères, y compris les échappements JSON.
-Défauts : 10 par commune, 50 pour les synthèses ; zéro garde le défaut historique.
-Les limites négatives, fractionnaires ou non finies sont maintenant refusées par
-`400` avant SQL. Le filtre communal historique est conservé : les codes fictifs
-`2A999`/`2B999` conviennent aux recettes, contrairement à `96001` pour ces lectures.
 
 ## Vérifier
 
-Depuis un terminal à la racine, dépendances construites :
+Dans un terminal à la racine, dépendances construites :
 
-```sh
-# Unités sans service ni écoute réseau
+```bash
+# Unités sans services et contrôles du registre de migrations immuables
 pnpm --filter @ban/ban-report test
-# Contrat de la façade HTTP sans serveur distant
-pnpm exec vitest run apps/ban-core-api/src/routes/alerts/index.test.ts
-```
-
-Les intégrations réelles et la recette guidée utilisent exclusivement des données
-fictives et des ressources dédiées. Aucun endpoint utilisateur n'est accepté.
-Dans ce même terminal, avec Docker local et les images `postgres:17-alpine` et
-`rabbitmq:3.13-management` déjà présentes :
-
-```sh
-# Qualification sur PostgreSQL/RabbitMQ et HTTP réels, puis nettoyage ciblé
+pnpm --filter @ban/ban-core-api exec vitest run src/routes/alerts
+pnpm --filter @ban/prisma-client test
+# Contrat HTTP réel avec stockage simulé, ports loopback jetables
+RUN_BAN_REPORT_HTTP_TESTS=1 pnpm exec tsx apps/ban-report/test/subscriptions-http.integration.mts
+# PostgreSQL/RabbitMQ/HTTP/webhook réels sur ressources dédiées
 RUN_BAN_REPORT_INTEGRATION_TESTS=1 pnpm exec tsx apps/ban-report/test/collection.integration.mts
 ```
 
@@ -154,78 +283,53 @@ Le test contrôle aussi la reprise après une liaison absente et le traitement
 d’un JSON illisible. Seul le courtier jetable accélère son intervalle interne de
 nouvelle tentative, à une seconde. Le test utilise un TTL de 50 ms.
 
-Le harnais vérifie le daemon local, crée des conteneurs nommés/labellisés, des
-stockages tmpfs et des ports loopback libres. Aucun téléchargement, volume
-persistant, fichier `.env` ou endpoint existant n'est utilisé. La suppression
-vérifie chaque identité avant retrait. Une interruption brutale peut demander
-un retrait manuel des seuls conteneurs portant le nom/label de l'essai.
+L'intégration exige Docker local et les images `postgres:17-alpine` et
+`rabbitmq:3.13-management` déjà présentes. Le harnais vérifie les identités,
+crée conteneurs nommés/labellisés, tmpfs et ports loopback libres, puis les retire
+par ID vérifié. Aucun téléchargement, `.env`, volume persistant ou endpoint
+existant. Une interruption brutale peut demander le retrait manuel des seuls
+conteneurs identifiés par le nom/label de l'essai.
 
-## Recette manuelle HTTP
+## Recette humaine
 
-Dans un terminal A à la racine, mêmes prérequis, lancer le mode de recette :
+Dans un terminal A à la racine, mêmes prérequis (PostgreSQL seul en mode interactif) :
 
-```sh
-# Création automatique du PostgreSQL fictif et des deux serveurs HTTP de recette
+```bash
+# Création automatique d'une base tmpfs, des API et d'un webhook loopback
 RUN_BAN_REPORT_INTEGRATION_TESTS=1 pnpm exec tsx apps/ban-report/test/collection.integration.mts --review
 ```
 
-Le harnais utilise les vrais modules de collecte et de proxy HTTP, avec un montage
-réduit aux alertes ; il ne démarre pas le runtime historique BAL/exports ni le worker.
-Il affiche l'URL publique et un jeton fictif, puis attend. Aucun fichier n'est créé.
+Après ses contrôles automatisés, le harnais affiche les URL et jetons **fictifs**.
+Il configure les comptes et l'exception exacte du webhook. Les factories HTTP/SQL
+sont réelles ; le runtime complet de la façade et RabbitMQ ne sont pas démarrés.
+Dans un terminal B à la racine, renseigner `API`, `HOOK`, `USER_TOKEN` et
+`PRODUCER_TOKEN` avec les valeurs affichées ; conserver ces variables :
 
-Dans un terminal B à la racine, remplacer les deux valeurs ci-dessous par celles
-affichées dans A et les conserver pendant cette séquence :
-
-```sh
-# Configuration de la recette locale
-export BAN_REPORT_REVIEW_URL='<URL affichée>'
-export BAN_REPORT_REVIEW_TOKEN='<jeton fictif affiché>'
-# Enregistrement de la révision fictive
-curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/revisions" \
-  --header "Authorization: Token $BAN_REPORT_REVIEW_TOKEN" \
-  --header 'Content-Type: application/json' --header 'Idempotency-Key: manual-fictional' \
-  --data '{"revisionId":"manual-fictional","cog":"2A999","status":"warning","message":"Avertissement fictif"}'
+```bash
+# Abonnement global aux avertissements : 201 attendu
+curl -i "$API/api/alerts/subscribers" -H "Authorization: Token $USER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"webhookUrl\":\"$HOOK\",\"statusesToFollow\":[\"warning\"]}"
+# Liste du propriétaire : 200 attendu
+curl -i "$API/api/alerts/subscribers" -H "Authorization: Token $USER_TOKEN"
+# Révision fictive : 201 puis compteur webhook augmenté dans A
+curl -i "$API/api/alerts/revisions" -H "Authorization: Token $PRODUCER_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: human-fixture' \
+  -d '{"revisionId":"human-fictional","cog":"2A999","status":"warning"}'
+# Refus sans identité : 401 attendu
+curl -i "$API/api/alerts/subscribers"
 ```
 
-Attendre `201`, l'enveloppe `date/status/message/response` et un identifiant dans
-`response.id`. Renvoyer le même appel : même identifiant, sans nouvelle révision.
-Avec la même clé et un autre `status`, attendre `409`.
+Rejouer la publication avec la même clé conserve l'UUID sans nouveau webhook.
+Renseigner `ID` avec l'UUID d'abonnement retourné :
 
-```sh
-# Lecture des événements de la commune fictive
-curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/communes/2A999/status?limit=10"
-# Lecture de la synthèse des avertissements
-curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/warnings-summary"
-# Vérification du refus d'une limite négative
-curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/errors-summary?limit=-1"
+```bash
+# Désactivation puis suppression de l'abonnement fictif : deux réponses 200
+curl -i -X PATCH "$API/api/alerts/subscription/$ID" \
+  -H "Authorization: Token $USER_TOKEN" -H 'Content-Type: application/json' -d '{"isActive":false}'
+curl -i -X DELETE "$API/api/alerts/subscription/$ID" -H "Authorization: Token $USER_TOKEN"
 ```
 
-Attendre `200` avec `commune` et `revisions_recentes`, puis `200` avec `communes`
-et `total`. La limite négative doit répondre `400` sans détail SQL.
-
-```sh
-# Vérification du refus sans authentification
-curl --include "$BAN_REPORT_REVIEW_URL/api/alerts/revisions" \
-  --header 'Content-Type: application/json' \
-  --data '{"revisionId":"manual-fictional","cog":"2A999","status":"warning"}'
-```
-
-Attendre `401`. Revenir au terminal A et appuyer sur Entrée : les serveurs s'arrêtent
-et le conteneur identifié est retiré. Cette recette ne démontre pas une notification
-webhook ; la réponse confirme seulement la collecte.
-
-Les abonnements, livraisons webhook, statuts croisés et push ne sont pas livrés
-par cette première version de collecte.
-
-Qualification du 11 décembre 2026 : Node.js 24.11.1, pnpm 10.12.4. Unités sans
-services et compilation réussies ; parcours réel PostgreSQL/HTTP/RabbitMQ réussi.
-Recette HTTP exécutée séparément : création `201`, rejeu `201` avec le même ID,
-conflit `409`, refus sans jeton `401`, puis retrait des ressources dédiées.
-La recette utilise le montage réduit documenté, pas l'intégralité BAL/exports.
-Lectures également exécutées séparément : commune et avertissements `200`, commune
-absente `404`, limite négative `400`. Les suites ciblées comptent 39 unités du
-microservice, 28 de l'API et un contrat de topologie partagée réussis.
-
-La suite `pnpm --filter @ban/prisma-client test` vérifie également l'ordre
-additif du journal et les empreintes des migrations historiques. Elle ne se
-connecte à aucune base ; le parcours d'intégration reste explicitement activable.
+Entrée dans A arrête les serveurs et retire les seuls conteneurs créés après
+vérification d'identité. L'état réellement vérifié de la recette est indiqué dans
+la description de livraison ; une suite verte ne remplace pas la manipulation humaine.

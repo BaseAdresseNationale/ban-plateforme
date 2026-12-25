@@ -10,10 +10,12 @@ import { createCoreApp } from './app.js'
 import { readCoreApiConfig, readReportClientTokens } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
 import { brokerAvailable, startBroker } from './rabbitmq.broker.js'
+import { createSessionReader, loadAccounts } from './routes/alerts/accounts.js'
 import { createAlertProxy } from './routes/alerts/index.js'
 import { createHealthCheck } from './routes/health/index.js'
 
 type LegacyRuntime = Pick<CoreAppOptions, 'balRoutes' | 'dataRoutes' | 'reportRoutes'> & {
+  readSession?: ReturnType<typeof createSessionReader>
   probePostgres?(): Promise<unknown>
   probeRabbit?(): boolean
   close(): Promise<void>
@@ -65,6 +67,7 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
       dataRoutes,
       reportRoutes,
       balRoutes: createBalRouter(uploadDirectory),
+      readSession: createSessionReader(pgPool),
       probePostgres: () => pgPool.query('SELECT 1'),
       probeRabbit: brokerAvailable,
       close,
@@ -112,6 +115,13 @@ export async function startCoreApi(runtime: Runtime = {}) {
     const alertRoutes = env.BAN_REPORT_URL
       ? createAlertProxy({
           baseUrl: env.BAN_REPORT_URL,
+          readSession: legacy.readSession,
+          accounts: await loadAccounts(
+            env.BAN_REPORT_ACCOUNTS_FILE,
+            [env.BAN_REPORT_INTERNAL_TOKEN, env.DISTRICT_ADMIN_INTERNAL_TOKEN].filter(
+              (token): token is string => Boolean(token),
+            ),
+          ),
           internalToken: env.BAN_REPORT_INTERNAL_TOKEN ?? '',
           otherInternalTokens: env.DISTRICT_ADMIN_INTERNAL_TOKEN
             ? [env.DISTRICT_ADMIN_INTERNAL_TOKEN]

@@ -26,7 +26,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.equal(names.length, 23)
+  assert.equal(names.length, 26)
   assert.equal(
     names.indexOf('0000a_export_index_prerequisites'),
     names.indexOf('0000_baseline') + 1,
@@ -39,7 +39,7 @@ test('preparation migrations sort before the first consumers without renaming hi
     names.indexOf('0005a_export_metadata_helpers') <
       names.indexOf('0006_normalize_export_filter_arguments'),
   )
-  assert.deepEqual(names.slice(-10), [
+  assert.deepEqual(names.slice(-13), [
     '0011_cache_diff_district_metadata',
     '0012_allow_numberless_addresses',
     '0012_postal_reference',
@@ -47,9 +47,12 @@ test('preparation migrations sort before the first consumers without renaming hi
     '0014_target_key_registry',
     '0016_admin_context_delivery',
     '0017_ban_report_events',
+    '0019_ban_report_delivery',
     '0020_writer_deposits',
     '0021_admin_context_rejections',
     '0022_writer_lookup_outbox',
+    '0023_verified_session_lookup',
+    '0024_report_collector_version',
   ])
 })
 
@@ -99,4 +102,32 @@ test('report journal is additive and retains stable event identity', () => {
   assert.match(sql, /CREATE TABLE ban_report.event/)
   assert.match(sql, /PRIMARY KEY \(producer, event_id\)/)
   assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /\b(DROP|ALTER|UPDATE|DELETE|TRUNCATE)\b/i)
+})
+
+test('report deliveries retain one job per event and subscription without changing existing tables', () => {
+  const sql = read('0019_ban_report_delivery')
+  assert.match(sql, /UNIQUE \(event_id, subscription_id\)/)
+  assert.match(sql, /REFERENCES ban_report.event\(id\)/)
+  assert.match(sql, /REFERENCES ban.subscribers\(id\) ON DELETE CASCADE/)
+  assert.doesNotMatch(
+    sql.replace(/--[^\n]*/g, ''),
+    /\b(DROP|ALTER|UPDATE|DELETE|TRUNCATE)\b(?! CASCADE)/i,
+  )
+})
+
+test('session lookup preserves existing identities and never assigns a credential', () => {
+  const sql = read('0023_verified_session_lookup')
+  for (const column of ['tokenHash', 'expiresAt', 'lastSeenAt'])
+    assert.ok(sql.includes(`ADD COLUMN IF NOT EXISTS "${column}"`))
+  assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS session_token_hash_key/)
+  assert.doesNotMatch(sql, /\b(UPDATE|DELETE|TRUNCATE|DROP|INSERT)\b/i)
+})
+
+test('collector cutover preserves history and requires an explicit version on subsequent inserts', () => {
+  const sql = read('0024_report_collector_version')
+  assert.match(
+    sql,
+    /BEGIN;[\s\S]*ADD COLUMN collector_version smallint NOT NULL DEFAULT 1;[\s\S]*ALTER COLUMN collector_version DROP DEFAULT;[\s\S]*COMMIT;/,
+  )
+  assert.doesNotMatch(sql, /\b(UPDATE|DELETE|TRUNCATE|INSERT)\b/i)
 })

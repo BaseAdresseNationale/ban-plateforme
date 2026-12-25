@@ -110,6 +110,121 @@ paths:
         "409": { description: Clé de rejeu réutilisée avec un contenu différent }
         "413": { description: Corps supérieur à 128 Kio à réception ou après sérialisation JSON }
         "500": { description: Service ou stockage indisponible }
+  /api/alerts/subscribers:
+    post:
+      summary: Créer un abonnement pour le propriétaire authentifié
+      security: [{ clientToken: [], banSession: [] }, { technicalToken: [] }]
+      description: La session vérifiée détermine le propriétaire et son courriel. Un compte technique conserve son propre identifiant et un courriel nul. HTTPS public obligatoire sauf exception serveur exacte. URL immuable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [webhookUrl]
+              properties:
+                webhookUrl: { type: string, format: uri, maxLength: 500 }
+                subscriptionName: { type: [string, "null"], maxLength: 255 }
+                districtsToFollow:
+                  {
+                    type: array,
+                    maxItems: 10000,
+                    items: { type: string, pattern: "^(?:[0-9]{5}|2[AB][0-9]{3})$" },
+                  }
+                statusesToFollow:
+                  {
+                    type: array,
+                    maxItems: 4,
+                    default: [error, warning],
+                    items: { type: string, enum: [success, error, warning, info] },
+                  }
+                createdBy:
+                  {
+                    type: [string, "null"],
+                    description: "Ignoré avec une session, sinon doit correspondre au compte technique",
+                  }
+                createdByEmail:
+                  { type: [string, "null"], description: Ignoré pour les comptes techniques }
+      responses:
+        "201": { description: "Abonnement créé, sans preuve de livraison" }
+        "400": { description: Corps invalide ou destination refusée }
+        "401": { description: Jeton ou session absent ou invalide }
+        "403": { description: Tentative d'usurpation du propriétaire }
+        "409": { description: URL déjà utilisée }
+        "413": { description: Corps supérieur à 128 Kio }
+        "500": { description: Service indisponible }
+    get:
+      summary: Lister ses abonnements ; tous les abonnements pour un administrateur
+      security: [{ clientToken: [], banSession: [] }, { technicalToken: [] }]
+      parameters:
+        - {
+            name: createdBy,
+            in: query,
+            schema: { type: string, minLength: 1, maxLength: 255 },
+            description: Identifiant exact du propriétaire sans caractère de contrôle (sujet de session ou compte technique). Filtre ignoré avec une session. Un compte technique non administrateur ne peut désigner que lui-même,
+          }
+      responses:
+        "200":
+          {
+            description: Liste complète des abonnements autorisés et total. La réponse interne est limitée à 32 Mio.,
+          }
+        "400": { description: Filtre de propriétaire invalide }
+        "401": { description: Jeton ou session absent ou invalide }
+        "403": { description: Filtre propriétaire interdit }
+        "500": { description: Service indisponible }
+  /api/alerts/subscription/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Lire un abonnement dont on est propriétaire, ou administrateur
+      security: [{ clientToken: [], banSession: [] }, { technicalToken: [] }]
+      responses:
+        "200": { description: Enveloppe historique contenant l'abonnement }
+        "400": { description: UUID invalide }
+        "401": { description: Jeton ou session absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+    patch:
+      summary: Modifier les champs autorisés d'un abonnement
+      security: [{ clientToken: [], banSession: [] }, { technicalToken: [] }]
+      description: URL et propriétaire non modifiables, y compris par un administrateur.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                subscriptionName: { type: [string, "null"], maxLength: 255 }
+                isActive: { type: boolean }
+                districtsToFollow:
+                  {
+                    type: array,
+                    maxItems: 10000,
+                    items: { type: string, pattern: "^(?:[0-9]{5}|2[AB][0-9]{3})$" },
+                  }
+                statusesToFollow:
+                  {
+                    type: array,
+                    maxItems: 4,
+                    items: { type: string, enum: [success, error, warning, info] },
+                  }
+      responses:
+        "200": { description: Enveloppe historique contenant l'abonnement modifié }
+        "400": { description: "UUID, corps ou propriété invalide" }
+        "401": { description: Jeton ou session absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
+        "413": { description: Corps supérieur à 128 Kio }
+    delete:
+      summary: Supprimer un abonnement dont on est propriétaire, ou administrateur
+      security: [{ clientToken: [], banSession: [] }, { technicalToken: [] }]
+      responses:
+        "200": { description: "Suppression confirmée, response vide" }
+        "400": { description: UUID invalide }
+        "401": { description: Jeton ou session absent ou invalide }
+        "404": { description: Abonnement absent ou autre propriétaire }
 components:
   schemas:
     Envelope:
@@ -150,6 +265,16 @@ components:
                         items: { $ref: "#/components/schemas/Revision" }
                       total: { type: integer, minimum: 0 }
   securitySchemes:
+    banSession:
+      type: apiKey
+      in: header
+      name: X-Ban-Session
+      description: Session BAN active délivrée après vérification ProConnect, avec le jeton client.
+    technicalToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Jeton de compte technique explicitement configuré, sans session utilisateur.
     clientToken:
       type: apiKey
       in: header
