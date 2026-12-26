@@ -46,6 +46,16 @@ describe('standard API app assembly', () => {
     expect(await request(app, '/health')).toEqual({ status: 200, body: { status: 'ok' } })
     expect(await request<string>(app, '/ping')).toEqual({ status: 200, body: 'pong' })
   })
+  it('exposes alerts only when configured and keeps the lookup route', async () => {
+    const { app, options } = await setup()
+    const path = '/api/alerts/errors-summary'
+    expect((await request(app, path)).status).toBe(404)
+    const alertRoutes = express.Router()
+    alertRoutes.get('/errors-summary', (_req, res) => res.json({ total: 0 }))
+    const enabled = createCoreApp({ ...options, alertRoutes })
+    expect(await request(enabled, path)).toEqual({ status: 200, body: { total: 0 } })
+    expect((await request(enabled, '/api/lookup/v1/96001')).body).toEqual(payloads.district)
+  })
   it('preserves BAL text publication and its accepted status', async () => {
     const { app, publish } = await setup()
     expect(await request(app, '/bal/text', 'POST', 'commune_insee;numero\n96001;12')).toEqual({

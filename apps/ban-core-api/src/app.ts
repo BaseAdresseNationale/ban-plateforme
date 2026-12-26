@@ -7,6 +7,7 @@ import type { HealthCheck } from './routes/health/index.js'
 import healthRoutes from './routes/health/index.js'
 
 export interface CoreAppOptions {
+  alertRoutes?: Router
   health?: HealthCheck
   lookup: LookupReader
   dataRoutes: Router
@@ -18,6 +19,8 @@ export interface CoreAppOptions {
 export const createCoreApp = (options: CoreAppOptions) => {
   const app = express()
   app.locals.health = options.health
+  // La collecte applique sa propre limite avant le parseur des autres routes.
+  if (options.alertRoutes) app.use('/api/alerts', options.alertRoutes)
   app.use(express.json({ limit: '20mb' }))
 
   app.get('/', (_req, res) => {

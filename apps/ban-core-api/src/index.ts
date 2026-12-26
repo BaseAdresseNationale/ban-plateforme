@@ -7,9 +7,10 @@ import { MongoClient } from 'mongodb'
 
 import type { CoreAppOptions } from './app.js'
 import { createCoreApp } from './app.js'
-import { readCoreApiConfig } from './config.js'
+import { readCoreApiConfig, readReportClientTokens } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
 import { brokerAvailable, startBroker } from './rabbitmq.broker.js'
+import { createAlertProxy } from './routes/alerts/index.js'
 import { createHealthCheck } from './routes/health/index.js'
 
 type LegacyRuntime = Pick<CoreAppOptions, 'balRoutes' | 'dataRoutes' | 'reportRoutes'> & {
@@ -107,7 +108,19 @@ export async function startCoreApi(runtime: Runtime = {}) {
     // the driver's connection lock and is a no-op on an already connected client.
     const { db, connect } = mongo
     const read = createLookupReader(createMongoLookupStore(db))
+    const env = runtime.env ?? process.env
+    const alertRoutes = env.BAN_REPORT_URL
+      ? createAlertProxy({
+          baseUrl: env.BAN_REPORT_URL,
+          internalToken: env.BAN_REPORT_INTERNAL_TOKEN ?? '',
+          otherInternalTokens: env.DISTRICT_ADMIN_INTERNAL_TOKEN
+            ? [env.DISTRICT_ADMIN_INTERNAL_TOKEN]
+            : [],
+          clientTokens: readReportClientTokens(env),
+        })
+      : undefined
     const app = createCoreApp({
+      alertRoutes,
       ...legacy,
       lookup: async (id) => {
         await connect?.()

@@ -1,0 +1,26 @@
+{
+  "name": "@ban/ban-report",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
+    "dev": "tsx src/index.ts",
+    "worker": "tsx src/worker.ts",
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit --project tsconfig.json"
+  },
+  "dependencies": {
+    "@ban/prisma-client": "workspace:*",
+    "@ban/rabbitmq": "workspace:*",
+    "express": "catalog:",
+    "rascal": "catalog:"
+  },
+  "devDependencies": {
+    "@types/express": "catalog:"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist"
+  ]
+}

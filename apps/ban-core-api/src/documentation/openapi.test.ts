@@ -27,6 +27,9 @@ describe('OpenAPI assembly', () => {
     const document = JSON.parse(await readFile(output, 'utf8'))
     expect(document.openapi).toBe('3.1.0')
     expect(document.paths['/api/data/full/{dep}']).toBeDefined()
+    expect(document.components.securitySchemes).toMatchObject({
+      clientToken: { type: 'apiKey', in: 'header', name: 'Authorization' },
+    })
     const references = [...JSON.stringify(document).matchAll(/"\$ref":"([^"]+)"/g)].map(
       (match) => match[1],
     )
