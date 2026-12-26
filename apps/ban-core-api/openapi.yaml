@@ -6,6 +6,8 @@ info:
 paths:
   /api/lookup/v1/{id}:
     $ref: "./docs/lookup/openapi.yaml#/paths/~1api~1lookup~1v1~1{id}"
+  /api/alerts/statuts-communes:
+    $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1statuts-communes
   /api/alerts/communes/{cog}/status:
     $ref: ./src/routes/alerts/openapi.yaml#/paths/~1api~1alerts~1communes~1{cog}~1status
   /api/alerts/errors-summary:

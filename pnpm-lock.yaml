@@ -424,6 +424,9 @@ importers:
       swagger-ui-dist:
         specifier: 5.36.0
         version: 5.36.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   apps/ban-core-exporter:
     dependencies:
@@ -538,12 +541,18 @@ importers:
       '@ban/rabbitmq':
         specifier: workspace:*
         version: link:../../packages/rabbitmq
+      '@ban/shared-lib':
+        specifier: workspace:*
+        version: link:../../packages/shared-lib
       express:
         specifier: 'catalog:'
         version: 5.3.0
       ipaddr.js:
         specifier: 1.9.1
         version: 1.9.1
+      mongodb:
+        specifier: 'catalog:'
+        version: 7.10.0
       rascal:
         specifier: 'catalog:'
         version: 22.0.0(amqplib@0.10.8)

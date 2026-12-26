@@ -16,3 +16,10 @@ export {
   type LookupManifest,
   lookupCollections,
 } from './lookup-contract.js'
+export { isLookupPayload } from './lookup-payload.js'
+export {
+  type LookupReader,
+  type LookupStore,
+  LookupUnavailable,
+  createLookupReader,
+} from './lookup-reader.js'

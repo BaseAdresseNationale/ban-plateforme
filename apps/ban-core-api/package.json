@@ -41,6 +41,7 @@
     "@apidevtools/swagger-parser": "catalog:",
     "@types/express": "catalog:",
     "@types/multer": "^2.3.0",
-    "swagger-ui-dist": "5.36.0"
+    "swagger-ui-dist": "5.36.0",
+    "yaml": "2.9.1"
   }
 }

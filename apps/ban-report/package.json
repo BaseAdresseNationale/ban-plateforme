@@ -13,8 +13,10 @@
   "dependencies": {
     "@ban/prisma-client": "workspace:*",
     "@ban/rabbitmq": "workspace:*",
+    "@ban/shared-lib": "workspace:*",
     "express": "catalog:",
     "ipaddr.js": "1.9.1",
+    "mongodb": "catalog:",
     "rascal": "catalog:"
   },
   "devDependencies": {
