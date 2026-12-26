@@ -21,9 +21,14 @@ Le nom de la base doit figurer dans `PG_URL`. La destination du pool partagé es
 contre cette URL. Le worker ne charge aucun
 `.env`, ne migre rien et ne télécharge aucun fichier. Le token HTTP n'est pas nécessaire.
 
-Le transport sans chiffrement `amqp` est le choix par défaut et n’est accepté
-que sur la boucle locale (`localhost`, `127.0.0.0/8`, `::1`). Pour tout autre hôte,
-y compris un nom de service Docker, indiquez `POSTAL_CODE_AMQP_PROTOCOL=amqps`,
+Par défaut, le transport sans chiffrement `amqp` est limité à la boucle locale
+(`localhost`, `127.0.0.0/8`, `::1`). Sur un réseau Compose privé de confiance,
+le lanceur peut réserver `POSTAL_CODE_DOCKER_AMQP=1` au consommateur postal.
+Cette exception accepte uniquement le nom exact `rabbitmq` sur le port interne
+`5672`. Réserver ce nom au courtier du projet. Les identifiants circulent en clair
+sur ce réseau. Ne pas activer cette exception dans un fichier partagé.
+
+Pour tout autre courtier distant, indiquez `POSTAL_CODE_AMQP_PROTOCOL=amqps`,
 le nom DNS couvert par le certificat dans `RABBITMQ_HOST` et le port TLS dans
 `RABBITMQ_PORT` (souvent 5671). Node.js doit reconnaître l’autorité du certificat.
 Le service refuse tout autre protocole avant de se connecter.

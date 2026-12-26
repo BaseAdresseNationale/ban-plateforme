@@ -68,12 +68,15 @@ export async function startPostalWorker(runtime: Runtime = {}) {
     hostname.toLowerCase() === 'localhost' ||
     hostname === '::1' ||
     (isIPv4(hostname) && hostname.startsWith('127.'))
-  if (!loopback && protocol !== 'amqps') {
-    throw new Error('Postal worker requires AMQPS outside loopback')
-  }
   const port = Number(required('RABBITMQ_PORT'))
   if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new Error('Invalid postal worker broker port')
+    throw new Error('Invalid postal broker port')
+  // Seul le lanceur du réseau privé autorise son courtier Compose sans TLS.
+  const localBroker =
+    env.POSTAL_CODE_DOCKER_AMQP === '1' && hostname === 'rabbitmq' && port === 5672
+  if (protocol === 'amqp' && !loopback && !localBroker) {
+    throw new Error('Postal worker requires AMQPS outside the trusted network')
+  }
   const toleranceMeters = postalTolerance(env)
   const retryDelay = Number(env.POSTAL_CODE_RETRY_DELAY_MS ?? '30000')
   const config = createPostalRabbitConfig(

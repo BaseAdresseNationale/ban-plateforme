@@ -60,6 +60,32 @@ describe('postal worker runtime', () => {
     await stop()
   })
 
+  it('only accepts the explicitly trusted Compose broker on its internal port', async () => {
+    const test = fixture()
+    const docker = {
+      ...env,
+      RABBITMQ_HOST: 'rabbitmq',
+      RABBITMQ_PORT: '5672',
+      POSTAL_CODE_DOCKER_AMQP: '1',
+    }
+    for (const override of [
+      { POSTAL_CODE_DOCKER_AMQP: undefined },
+      { POSTAL_CODE_DOCKER_AMQP: '0' },
+      { RABBITMQ_HOST: 'rabbitmq.example.org' },
+      { RABBITMQ_HOST: 'remote' },
+      { RABBITMQ_PORT: '5673' },
+    ]) {
+      await expect(startPostalWorker({ ...test, env: { ...docker, ...override } })).rejects.toThrow(
+        'AMQPS',
+      )
+    }
+    expect(test.loadPool).not.toHaveBeenCalled()
+    expect(test.createBroker).not.toHaveBeenCalled()
+    const stop = await startPostalWorker({ ...test, env: docker })
+    expect(test.broker.subscribe).toHaveBeenCalledWith('postalEnrich')
+    await stop()
+  })
+
   it.each([undefined, 'amqp'])(
     'refuses remote cleartext before connecting (%s)',
     async (protocol) => {
@@ -86,6 +112,7 @@ describe('postal worker runtime', () => {
       env: {
         ...env,
         RABBITMQ_HOST: 'broker.example.org',
+        POSTAL_CODE_DOCKER_AMQP: '1',
         POSTAL_CODE_AMQP_PROTOCOL: 'amqps',
         RABBITMQ_PORT: '5671',
       },
