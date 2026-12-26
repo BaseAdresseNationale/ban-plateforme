@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { enqueueDeliveries } from './deliveries.js'
 import type { ReportEvent } from './event.js'
 import { EventConflict, eventHash, parseEvent } from './event.js'
 
@@ -23,7 +24,10 @@ export interface EventWriter {
   append(event: ReportEvent, options?: { generatedOccurredAt: true }): Promise<StoredEvent>
 }
 
-export function createEventRepository(database: Database): EventWriter {
+export function createEventRepository(
+  database: Database,
+  { enqueue = enqueueDeliveries }: { enqueue?: typeof enqueueDeliveries } = {},
+): EventWriter {
   return {
     async append(input, options) {
       const event = parseEvent(input)
@@ -33,8 +37,8 @@ export function createEventRepository(database: Database): EventWriter {
         await connection.query('BEGIN')
         const inserted = await connection.query(
           `
-          INSERT INTO ban_report.event (producer, event_id, id, fingerprint, payload)
-          VALUES ($1, $2, $3::uuid, $4, $5::jsonb)
+          INSERT INTO ban_report.event (producer, event_id, id, fingerprint, payload, collector_version)
+          VALUES ($1, $2, $3::uuid, $4, $5::jsonb, 2)
           ON CONFLICT (producer, event_id) DO NOTHING RETURNING id, created_at`,
           [event.producer, event.eventId, randomUUID(), fingerprint, JSON.stringify(event)],
         )
@@ -69,6 +73,7 @@ export function createEventRepository(database: Database): EventWriter {
             ],
           )
         }
+        if (!duplicate) await enqueue(connection, event, String(row.id))
         await connection.query('COMMIT')
         return {
           id: String(row.id),

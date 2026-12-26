@@ -3,10 +3,14 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { ErrorRequestHandler } from 'express'
 import express from 'express'
 
+import { type ReportAccount, authenticateAccount, type createSessionReader } from './accounts.js'
+
 export interface AlertProxyOptions {
   baseUrl: string
   internalToken: string
   clientTokens: readonly string[]
+  readSession?: ReturnType<typeof createSessionReader>
+  accounts?: readonly ReportAccount[]
   otherInternalTokens?: readonly string[]
   fetch?: typeof globalThis.fetch
   now?: () => Date
@@ -39,6 +43,26 @@ export function createAlertProxy(options: AlertProxyOptions) {
     options.otherInternalTokens?.includes(options.internalToken)
   )
     throw new Error('Internal service tokens must be distinct from other credentials')
+  if (
+    options.clientTokens.some((token) =>
+      authenticateAccount(`Token ${token}`, options.accounts ?? []),
+    )
+  )
+    throw new Error('Technical accounts and legacy clients must use distinct tokens')
+  const clientError = (header?: string) => {
+    const [scheme, token] = header?.split(' ') ?? []
+    if (!scheme) return 'Authentication required'
+    if (scheme.toLowerCase() !== 'token') return 'Unsupported authentication scheme'
+    if (!token) return 'Auth token required'
+    const received = Buffer.from(token)
+    const valid =
+      header === `${scheme} ${token}` &&
+      options.clientTokens.some((value) => {
+        const expected = Buffer.from(value)
+        return received.length === expected.length && timingSafeEqual(received, expected)
+      })
+    return valid ? undefined : 'Invalid token'
+  }
   const transport = options.fetch ?? globalThis.fetch
   const now = options.now ?? (() => new Date())
   const router = express.Router()
@@ -89,16 +113,9 @@ export function createAlertProxy(options: AlertProxyOptions) {
     '/revisions',
     express.json({ limit: '128kb', strict: true }),
     async (request, response) => {
-      const match = /^Token ([^\s]{36})$/i.exec(request.get('authorization') ?? '')
-      if (
-        !match ||
-        !options.clientTokens.some((token) => {
-          const left = Buffer.from(match[1]),
-            right = Buffer.from(token)
-          return left.length === right.length && timingSafeEqual(left, right)
-        })
-      ) {
-        response.status(401).json({ error: 'Authentication required' })
+      const error = clientError(request.get('authorization'))
+      if (error) {
+        response.status(401).json({ error })
         return
       }
       const key = request.get('idempotency-key')
@@ -223,6 +240,137 @@ export function createAlertProxy(options: AlertProxyOptions) {
       }
     })
   }
+  for (const [method, path] of [
+    ['post', '/subscribers'],
+    ['get', '/subscribers'],
+    ['get', '/subscription/:id'],
+    ['patch', '/subscription/:id'],
+    ['delete', '/subscription/:id'],
+  ] as const) {
+    router[method](
+      path,
+      async (request, response, next) => {
+        const authorization = request.get('authorization')
+        const session = request.get('x-ban-session')
+        const error = clientError(authorization)
+        if (!error) {
+          if (!session) {
+            response.status(401).json({ error: 'Session requise' })
+            return
+          }
+          try {
+            const owner = await options.readSession?.(session)
+            if (!owner) {
+              response.status(401).json({ error: 'Session inconnue, expirée ou inactive' })
+              return
+            }
+            response.locals.owner = owner
+          } catch {
+            response.status(500).json({ error: 'Internal Server Error' })
+            return
+          }
+        } else {
+          const account = authenticateAccount(authorization, options.accounts ?? [])
+          if (!account || session !== undefined) {
+            response.status(401).json({ error })
+            return
+          }
+          response.locals.reportAccount = account
+        }
+        next()
+      },
+      express.json({ limit: '128kb', strict: true }),
+      async (request, response) => {
+        const owner = response.locals.owner as { id: string; email: string } | undefined
+        const account = response.locals.reportAccount as ReportAccount
+        const context: Record<string, string> = owner
+          ? {
+              'x-ban-session-owner': Buffer.from(
+                JSON.stringify({
+                  id: owner.id,
+                  email: method === 'post' ? owner.email : undefined,
+                }),
+              ).toString('base64url'),
+            }
+          : { 'x-ban-account-id': account.id, 'x-ban-account-role': account.role }
+        if (
+          !owner &&
+          request.query.createdBy !== undefined &&
+          typeof request.query.createdBy !== 'string'
+        ) {
+          response.status(400).json(failure(400, 'Données invalides'))
+          return
+        }
+        const target = new URL(
+          `/internal/alerts${path.replace(':id', encodeURIComponent(('id' in request.params ? request.params.id : '') ?? ''))}`,
+          base,
+        )
+        if (!owner && typeof request.query.createdBy === 'string')
+          target.searchParams.set('createdBy', request.query.createdBy)
+        try {
+          let bodyToSend: unknown = request.body
+          if (owner && bodyToSend && typeof bodyToSend === 'object' && !Array.isArray(bodyToSend)) {
+            const allowed = [
+              'subscriptionName',
+              'statusesToFollow',
+              'districtsToFollow',
+              method === 'post' ? 'webhookUrl' : 'isActive',
+            ]
+            bodyToSend = Object.fromEntries(
+              Object.entries(bodyToSend).filter(([key]) => allowed.includes(key)),
+            )
+          }
+          const result = await internalRequest(
+            target.pathname + target.search,
+            {
+              method: method.toUpperCase(),
+              headers: {
+                'content-type': 'application/json',
+                ...context,
+              },
+              ...(method === 'post' || method === 'patch'
+                ? { body: JSON.stringify(bodyToSend) }
+                : {}),
+            },
+            32 * 1024 * 1024,
+          )
+          if (![200, 201, 400, 401, 403, 404, 409, 500].includes(result.status))
+            throw new Error('Report unavailable')
+          const messages = [
+            'Abonnement créé avec succès',
+            'Abonnements récupérés avec succès',
+            'Abonnement trouvé',
+            'Abonnement modifié avec succès',
+            'Abonnement supprimé avec succès',
+            'Données invalides',
+            'Identifiant invalide',
+            "Identifiant d'abonnement invalide",
+            'Aucune donnée à modifier',
+            'Utilisateur non identifié',
+            'Propriétaire non autorisé',
+            'Abonnement non trouvé',
+            'Abonnement non trouvé ou accès non autorisé',
+            'URL webhook déjà utilisée',
+            'Destination webhook refusée',
+            'Erreur interne du serveur',
+          ]
+          const body = result.body as typeof result.body & { message?: unknown }
+          if (typeof body.message !== 'string' || !messages.includes(body.message))
+            throw new Error('Invalid report response')
+          const payload =
+            result.status < 300 ? selectSubscriptionResponse(body.response, method, path) : {}
+          response.status(result.status).json({
+            date: body.date,
+            status: result.status < 300 ? 'success' : 'error',
+            message: body.message,
+            response: payload,
+          })
+        } catch {
+          response.status(500).json(failure(500, 'Erreur interne du serveur'))
+        }
+      },
+    )
+  }
   const onBodyError: ErrorRequestHandler = (error, _request, response, _next) => {
     const status =
       error && typeof error === 'object' && 'status' in error && error.status === 413 ? 413 : 400
@@ -230,4 +378,45 @@ export function createAlertProxy(options: AlertProxyOptions) {
   }
   router.use(onBodyError)
   return router
+}
+
+function selectSubscriptionResponse(value: unknown, method: string, path: string): unknown {
+  const object = (input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('Invalid subscription response')
+    return input as Record<string, unknown>
+  }
+  const row = (input: unknown, creation = false) => {
+    const source = object(input)
+    if (
+      typeof source.id !== 'string' ||
+      typeof source.webhookUrl !== 'string' ||
+      typeof source.isActive !== 'boolean'
+    )
+      throw new Error('Invalid subscription response')
+    const fields = creation
+      ? ['id', 'subscriptionName', 'webhookUrl', 'isActive', 'createdAt']
+      : [
+          'id',
+          'subscriptionName',
+          'webhookUrl',
+          'districtsToFollow',
+          'statusesToFollow',
+          'isActive',
+          'createdBy',
+          'createdByEmail',
+          'createdAt',
+        ]
+    return Object.fromEntries(fields.map((key) => [key, source[key]]))
+  }
+  if (method === 'delete') return {}
+  if (method === 'get' && path === '/subscribers') {
+    const list = object(value)
+    if (!Array.isArray(list.subscriptions)) throw new Error('Invalid subscription list')
+    return {
+      subscriptions: list.subscriptions.map((item) => row(item)),
+      total: list.subscriptions.length,
+    }
+  }
+  return row(value, method === 'post')
 }

@@ -190,3 +190,154 @@ it('refuses reuse of a public or another internal service credential', () => {
     }),
   ).toThrow('distinct')
 })
+it.each([0, 10_001])('checks ownership for %i subscriptions', async (count) => {
+  const { createHash } = await import('node:crypto')
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(
+    new globalThis.Response(
+      JSON.stringify({
+        date: now().toISOString(),
+        status: 'success',
+        message: 'Abonnements récupérés avec succès',
+        response: {
+          subscriptions: Array.from({ length: count }, (_, i) => ({
+            id: String(i),
+            webhookUrl: 'https://fixture.example.test/hook',
+            isActive: true,
+          })),
+          total: count,
+        },
+      }),
+      { status: 200 },
+    ),
+  )
+  const router = createAlertProxy({
+    baseUrl: 'http://127.0.0.1:1',
+    internalToken,
+    clientTokens: [],
+    accounts: [
+      {
+        id: 'owner-fixture',
+        role: 'user',
+        tokenSha256: createHash('sha256').update(publicToken).digest('hex'),
+      },
+    ],
+    fetch: transport,
+  })
+  const layers = (
+    router as unknown as {
+      stack: {
+        route?: {
+          path: string
+          methods: Record<string, boolean>
+          stack: { handle: RequestHandler }[]
+        }
+      }[]
+    }
+  ).stack
+  const route = layers.find(
+    (layer) => layer.route?.path === '/subscribers' && layer.route.methods.get,
+  )?.route
+  if (!route) throw new Error('Missing subscription route')
+  const request = {
+    params: {},
+    query: {},
+    get: (name: string) =>
+      ({
+        authorization: `Token ${publicToken}`,
+        'x-ban-account-id': 'spoof',
+        'x-ban-account-role': 'admin',
+      })[name],
+  } as unknown as Request
+  const response = {
+    locals: {},
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+  } as unknown as Response
+  const next = vi.fn()
+  await route.stack[0].handle(request, response, next)
+  expect(next).toHaveBeenCalledOnce()
+  await route.stack.at(-1)?.handle(request, response, () => {})
+  const headers = new Headers(transport.mock.calls[0][1]?.headers)
+  expect(headers.get('x-ban-account-id')).toBe('owner-fixture')
+  expect(headers.get('x-ban-account-role')).toBe('user')
+  expect(headers.get('authorization')).toBe(`Token ${internalToken}`)
+  expect(response.status).toHaveBeenLastCalledWith(200)
+  expect(response.json).toHaveBeenLastCalledWith(
+    expect.objectContaining({ response: expect.objectContaining({ total: count }) }),
+  )
+  // Le même compte ne figure pas dans l'allowlist des producteurs.
+  const revisions = layers.find((layer) => layer.route?.path === '/revisions')?.route
+  await revisions?.stack.at(-1)?.handle(request, response, () => {})
+  expect(response.status).toHaveBeenLastCalledWith(401)
+  expect(transport).toHaveBeenCalledOnce()
+})
+
+it('rejects credentials shared between legacy producers and technical accounts', async () => {
+  const { createHash } = await import('node:crypto')
+  expect(() =>
+    createAlertProxy({
+      baseUrl: 'http://127.0.0.1:1',
+      internalToken,
+      clientTokens: [publicToken],
+      accounts: [
+        {
+          id: 'technical-fixture',
+          role: 'admin',
+          tokenSha256: createHash('sha256').update(publicToken).digest('hex'),
+        },
+      ],
+    }),
+  ).toThrow('distinct')
+})
+
+it('keeps session credentials at the facade and transmits only a verified user', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new globalThis.Response('', { status: 500 }))
+  const readSession = vi.fn().mockResolvedValue({ id: 'agent', email: 'agent@example.test' })
+  const router = createAlertProxy({
+    baseUrl: 'http://127.0.0.1:1',
+    internalToken,
+    clientTokens: [publicToken],
+    readSession,
+    fetch: send,
+  })
+  const layers = router.stack as unknown as {
+    route?: { path: string; methods: Record<string, boolean>; stack: { handle: RequestHandler }[] }
+  }[]
+  const route = layers.find((l) => l.route?.path === '/subscribers' && l.route.methods.post)?.route
+  if (!route) throw new Error('Missing subscription route')
+  const request = {
+    params: {},
+    query: { createdBy: 'other' },
+    body: { subscriptionName: 'test', createdBy: 'other', createdByEmail: 'forged@example.test' },
+    get: (key: string) =>
+      ({
+        authorization: `Token ${publicToken}`,
+        'x-ban-session': 'session-fixture',
+        'x-ban-account-role': 'admin',
+        'x-ban-session-owner': 'forged',
+      })[key],
+  } as unknown as Request
+  const response = {
+    locals: {},
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+  } as unknown as Response
+  const next = vi.fn()
+  await route.stack[0].handle(request, response, next)
+  expect(next).toHaveBeenCalledOnce()
+  await route.stack.at(-1)?.handle(request, response, next)
+  const [url, options] = send.mock.calls[0]
+  expect(String(url)).not.toContain('createdBy')
+  const headers = new Headers(options?.headers)
+  expect(headers.has('x-ban-session')).toBe(false)
+  expect(headers.has('x-ban-account-role')).toBe(false)
+  expect(
+    JSON.parse(Buffer.from(headers.get('x-ban-session-owner') ?? '', 'base64url').toString()),
+  ).toEqual({ id: 'agent', email: 'agent@example.test' })
+  expect(JSON.parse(String(options?.body))).toEqual({ subscriptionName: 'test' })
+  readSession.mockRejectedValueOnce(new Error('private database details'))
+  await route.stack[0].handle(request, response, next)
+  expect(response.status).toHaveBeenLastCalledWith(500)
+  expect(response.json).toHaveBeenLastCalledWith({ error: 'Internal Server Error' })
+  expect(next).toHaveBeenCalledOnce()
+})

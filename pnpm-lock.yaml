@@ -541,6 +541,9 @@ importers:
       express:
         specifier: 'catalog:'
         version: 5.3.0
+      ipaddr.js:
+        specifier: 1.9.1
+        version: 1.9.1
       rascal:
         specifier: 'catalog:'
         version: 22.0.0(amqplib@0.10.8)
