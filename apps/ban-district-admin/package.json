@@ -8,11 +8,11 @@
   ],
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc --project tsconfig.build.json",
-    "district": "tsx src/index.ts",
+    "district": "tsx src/cli.ts",
     "test": "vitest run",
     "test:postgres": "RUN_DISTRICT_ADMIN_POSTGRES_TESTS=1 vitest run src/district-admin.postgres.test.ts",
-    "worker": "tsx src/worker.ts",
-    "dev": "tsx watch src/worker.ts",
+    "worker": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {

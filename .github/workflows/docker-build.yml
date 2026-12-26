@@ -78,11 +78,12 @@ jobs:
       - name: Generate Dockerfile if not exists
         run: |
           svc="${{ matrix.service }}"
+          node_version="$(bash scripts/node-version.sh)"
+          echo "NODE_VERSION=$node_version" >> "$GITHUB_ENV"
 
           if [ ! -f "$svc/Dockerfile" ]; then
             echo "Generating Dockerfile for $svc..."
             
-            node_version="$(bash scripts/node-version.sh)"
             cat > deploy/Dockerfile <<EOF
           FROM node:${node_version}-alpine
 
@@ -146,6 +147,7 @@ jobs:
         with:
           context: ./deploy
           file: ./deploy/Dockerfile
+          build-args: NODE_VERSION=${{ env.NODE_VERSION }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: |

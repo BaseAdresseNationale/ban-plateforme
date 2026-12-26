@@ -99,7 +99,7 @@ JS
 # Démarrage des deux processus propres à la recette et conservation de leurs PID
 node apps/ban-core-writer/dist/index.js > "$ADMIN_REVIEW_DIR/writer.log" 2>&1 &
 export ADMIN_REVIEW_WRITER_PID=$!
-node apps/ban-district-admin/dist/worker.js > "$ADMIN_REVIEW_DIR/admin.log" 2>&1 &
+node apps/ban-district-admin/dist/index.js > "$ADMIN_REVIEW_DIR/admin.log" 2>&1 &
 export ADMIN_REVIEW_WORKER_PID=$!
 # Observation de la projection administrative source
  docker exec "$ADMIN_REVIEW_MONGO" mongosh --quiet "$MONGO_DB" --eval \

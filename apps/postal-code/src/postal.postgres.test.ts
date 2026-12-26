@@ -305,7 +305,7 @@ describe.skipIf(!enabled)('owned disposable PostGIS postal service', () => {
   ) {
     await verifyDatabase()
     const token = 'f'.repeat(36)
-    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
       cwd: path.resolve(import.meta.dirname, '..'),
       env: {
         PATH: process.env.PATH,

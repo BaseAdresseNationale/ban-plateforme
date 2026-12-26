@@ -1,6 +1,17 @@
 Télécharger le fichier `gazetteer.sqlite` [ici](https://adresse.data.gouv.fr/data/db/gazetteer/2024) et le placer dans un dossier `/data` à la racine du service.
 
+Les lanceurs Docker utilisent `apps/old-district/data/gazetteer.sqlite` sur l’hôte
+et le montent en lecture seule dans `/app/data/gazetteer.sqlite`. Vérifier les
+droits de lecture et la présence de la table `keyv` avant tout démarrage.
+Le fichier reste externe à l’image.
+
 ## Pilote SQLite
+
+Le Dockerfile reçoit la version exacte de Node.js depuis `.nvmrc` via
+l’argument `NODE_VERSION`. Après `pnpm deploy --prod --legacy`, il recompile le
+pilote avec les sources verrouillées pour Alpine. Le module binaire de la machine
+de compilation peut être incompatible avec l’image. Une vérification charge le
+pilote avant de construire l’image finale sans les outils de compilation.
 
 Le Gazetteer lit la table historique `keyv` et ses valeurs JSON. Les versions de
 SQLite, de node-gyp et de tar sont coordonnées dans `pnpm-workspace.yaml` : le

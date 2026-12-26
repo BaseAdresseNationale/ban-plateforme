@@ -311,7 +311,7 @@ describe.skipIf(!enabled)('owned disposable district administration', () => {
     expect(await exportsState()).toEqual(exportsBefore)
     const result = spawnSync(
       process.execPath,
-      ['--import', 'tsx', 'src/index.ts', 'read', '--district', id(1)],
+      ['--import', 'tsx', 'src/cli.ts', 'read', '--district', id(1)],
       {
         cwd: fileURLToPath(new URL('../', import.meta.url)),
         env: serviceEnvironment(),
