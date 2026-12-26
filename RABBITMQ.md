@@ -1,5 +1,53 @@
 # Topologie RabbitMQ
 
+## Conservation des messages avec Docker
+
+Les plans de `scripts/deploy-dev.sh` et `scripts/deploy-prod.sh` utilisent le nom
+d’hôte stable `rabbitmq` et le volume `<projet>_rabbitmq_data` monté sur
+`/var/lib/rabbitmq`, même avec `BAN_REPORT_ENABLED=0`. Garder le même projet
+Compose et le même hôte Docker. Ne jamais utiliser `down -v` sur cette pile.
+Les identifiants par défaut de RabbitMQ servent à l’initialisation. Changer les
+variables ne remplace pas le mot de passe déjà enregistré.
+
+Avant un arrêt ou un remplacement, suspendre les producteurs, vérifier le
+courtier, ses montages et, dans chaque vhost, les messages prêts, non acquittés,
+en attente de reprise et en quarantaine. Les lanceurs refusent de supprimer
+un conteneur dont le stockage ou le nom d’hôte est incompatible. Pour un ancien
+volume anonyme, conserver le conteneur et son identité, sauvegarder les données
+et faire valider une vidange ou une migration supervisée avant la bascule.
+Aucune copie automatique. Vérifier les comptes après la reprise.
+
+Les deux lanceurs sérialisent `apply` et `down` par nom de projet Compose dans
+le même répertoire temporaire (`${TMPDIR:-/tmp}`). Après préparation des images,
+ils vérifient à nouveau le projet, l’identité du conteneur et son stockage.
+Une apparition, une disparition ou un remplacement du courtier annule la bascule.
+Garder un seul hôte de lancement et un répertoire temporaire commun pour le même
+projet. Si plusieurs hôtes ou opérateurs peuvent piloter Docker, sérialiser
+également les opérations en dehors du lanceur, y compris les commandes manuelles.
+
+Après une interruption brutale, vérifier avec l’exploitation qu’aucun lancement
+n’est en cours. Identifier le projet, son courtier et ses volumes avant de
+retirer avec `rmdir` uniquement le répertoire vide `ban-deploy-<projet>.lock`
+laissé dans le répertoire temporaire. Recontrôler le plan avant de reprendre.
+
+Seuls les messages persistants confirmés et routés vers des files durables
+peuvent être conservés ainsi. Avant le premier démarrage du consommateur, les
+files peuvent manquer. Le producteur doit garder les événements non confirmés
+ou retournés. Surveiller la profondeur et le disque pendant la pause. La
+persistance locale ne protège pas de la perte du volume. Les livraisons déjà
+enregistrées dans PostgreSQL reprennent avec le consommateur.
+
+Pour vérifier la recréation, dans un terminal à la racine après compilation,
+utiliser Docker local avec Compose et l’image `rabbitmq:3-management` déjà présente.
+
+```bash
+# Essai isolé de collecte, de retour après expiration et de quarantaine
+RUN_BAN_REPORT_RESTART_TESTS=1 pnpm exec tsx apps/ban-report/test/restart.integration.mts
+```
+
+Le test crée un projet temporaire avec le seul courtier du plan de production,
+le recrée deux fois et vérifie les quatre messages avant de retirer ses ressources.
+
 ## Collecte des notifications
 
 Le microservice `ban-report` consomme les événements structurés sur l'échange topic
@@ -22,8 +70,10 @@ Le collecteur acquitte après persistance ou après transfert confirmé vers
 la reprise ou la quarantaine. Un acquittement seul ne prouve donc pas une
 écriture en base. Le couple `(producer, eventId)` déduplique les rejeux
 identiques et refuse les changements de contenu. Trois reprises passent par
-`ban.report.collect.retry`, TTL 30 secondes et retour vers le collecteur ; les
-échecs terminaux vont dans `ban.report.collect.failed`. Les événements valides y
+la file quorum `ban.report.collect.retry` avec un TTL de 30 secondes et un
+retour au moins une fois vers le collecteur. Si une file classique existe,
+[préparer son remplacement](apps/ban-report/README.md#reprises-et-changement-de-type-de-file).
+Les échecs terminaux vont dans `ban.report.collect.failed`. Les événements valides y
 restent disponibles au rejeu contrôlé, les entrées invalides ne conservent qu'une
 raison nettoyée. Confirmer une publication persistante et routable avant de
 retirer l'événement de l'outbox productrice. Il n'y a pas de garantie exactement une fois.

@@ -1,6 +1,12 @@
 import { validInternalToken } from './auth.js'
 
-export function reportConfiguration(environment: NodeJS.ProcessEnv) {
+export function reportEnabled(environment: NodeJS.ProcessEnv) {
+  const value = environment.BAN_REPORT_ENABLED ?? '0'
+  if (value !== '0' && value !== '1') throw new Error('BAN_REPORT_ENABLED must be 0 or 1')
+  return value === '1'
+}
+
+export function reportDatabase(environment: NodeJS.ProcessEnv) {
   const database = environment.PG_URL
   let protocol: string | undefined
   try {
@@ -10,6 +16,11 @@ export function reportConfiguration(environment: NodeJS.ProcessEnv) {
   }
   if (!database || !protocol || !['postgres:', 'postgresql:'].includes(protocol))
     throw new Error('Invalid report database configuration')
+  return database
+}
+
+export function reportConfiguration(environment: NodeJS.ProcessEnv) {
+  const database = reportDatabase(environment)
   const token = environment.BAN_REPORT_INTERNAL_TOKEN
   if (!validInternalToken(token)) throw new Error('Invalid report internal token')
   const host = environment.BAN_REPORT_HOST ?? '127.0.0.1'

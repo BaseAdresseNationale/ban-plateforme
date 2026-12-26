@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest'
 
-import { reportConfiguration } from './config.js'
+import { reportConfiguration, reportEnabled } from './config.js'
+
+it('requires explicit report activation and rejects ambiguous values', () => {
+  expect(reportEnabled({})).toBe(false)
+  expect(reportEnabled({ BAN_REPORT_ENABLED: '0' })).toBe(false)
+  expect(reportEnabled({ BAN_REPORT_ENABLED: '1' })).toBe(true)
+  for (const value of ['', '01', 'true', '2']) {
+    expect(() => reportEnabled({ BAN_REPORT_ENABLED: value })).toThrow('BAN_REPORT_ENABLED')
+  }
+})
 
 const environment = {
   PG_URL: 'postgresql://test@127.0.0.1:1/ban_report_test',
@@ -11,6 +20,7 @@ it('requires explicit destinations and secret and defaults to loopback ephemeral
   for (const patch of [
     { PG_URL: undefined },
     { PG_URL: 'https://invalid.example' },
+    { BAN_REPORT_INTERNAL_TOKEN: undefined },
     { BAN_REPORT_INTERNAL_TOKEN: 'short' },
     { BAN_REPORT_PORT: '-1' },
   ])

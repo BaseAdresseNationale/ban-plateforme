@@ -21,8 +21,9 @@ Si l’API répond `202`, la lecture et les contrôles du fichier restent à fai
 
 ## Alertes et notifications
 
-La façade HTTP délègue la collecte à `ban-report` lorsque `BAN_REPORT_URL` et
-`BAN_REPORT_INTERNAL_TOKEN` sont configurés. Les jetons clients sont fournis dans
+Sans `BAN_REPORT_ENABLED` ou avec `0`, la façade ne monte aucune route d’alerte,
+même si une ancienne URL reste configurée. Pour activer la collecte, définir
+`BAN_REPORT_ENABLED=1`, `BAN_REPORT_URL` et `BAN_REPORT_INTERNAL_TOKEN`. Les jetons clients sont fournis dans
 `BAN_API_AUTHORIZED_TOKENS`, séparément du secret interne. Les contrats sont dans
 [OpenAPI](src/routes/alerts/openapi.yaml), le démarrage et la recette isolée dans
 le [README du microservice](../ban-report/README.md). La gestion des abonnements

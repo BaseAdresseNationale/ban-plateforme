@@ -96,11 +96,12 @@ export async function runDeliveryBatch(
   store: DeliveryStore,
   send: (delivery: Delivery) => Promise<DeliveryOutcome>,
   maximum = 20,
+  signal?: AbortSignal,
 ) {
   if (!Number.isInteger(maximum) || maximum < 1 || maximum > 100)
     throw new Error('Invalid delivery batch size')
   let count = 0
-  while (count < maximum) {
+  while (count < maximum && !signal?.aborted) {
     const delivery = await store.claim()
     if (!delivery) break
     let outcome: DeliveryOutcome

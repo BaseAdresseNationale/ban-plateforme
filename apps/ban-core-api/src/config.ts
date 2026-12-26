@@ -1,5 +1,13 @@
 import { isIPv6 } from 'node:net'
 
+export function readReportUrl(env: NodeJS.ProcessEnv) {
+  const value = env.BAN_REPORT_ENABLED ?? '0'
+  if (value === '0') return undefined
+  if (value !== '1') throw new Error('BAN_REPORT_ENABLED must be 0 or 1')
+  if (!env.BAN_REPORT_URL) throw new Error('Missing BAN_REPORT_URL')
+  return env.BAN_REPORT_URL
+}
+
 export const readCoreApiConfig = (env: NodeJS.ProcessEnv) => {
   if (env.PG_URL !== undefined) {
     const url = URL.parse(env.PG_URL)

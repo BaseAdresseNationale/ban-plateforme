@@ -7,7 +7,14 @@ les interfaces internes exigent un jeton de service distinct.
 [Contrats HTTP publics](../ban-core-api/src/routes/alerts/openapi.yaml) ·
 [Contrats internes](openapi.yaml) · [Contrat RabbitMQ](../../RABBITMQ.md)
 
+[Démarrage Docker et procédure de bascule](docs/deploiement.md)
+
 ## Démarrer
+
+Par défaut, le serveur et le consommateur quittent sans ouvrir de connexion.
+La façade ne publie aucune route d’alerte. Définir `BAN_REPORT_ENABLED=1` dans
+les trois processus pour les activer. Seuls `0` et `1` sont acceptés, une valeur
+vide est invalide. L’absence de variable équivaut à `0`.
 
 Dans un terminal à la racine, utiliser les versions des manifestes et renseigner
 les variables du [modèle](.env.example). Aucun exécutable ne charge `.env` ni ne
@@ -24,25 +31,26 @@ pnpm --filter @ban/prisma-client exec prisma generate --config tests/prisma.conf
 pnpm build:packages
 pnpm --filter @ban/ban-report build
 # Démarrage HTTP interne sur loopback et port libre, URL affichée
-pnpm --filter @ban/ban-report dev
+BAN_REPORT_ENABLED=1 pnpm --filter @ban/ban-report dev
 ```
 
-Le rôle PostgreSQL nécessite `USAGE` sur `ban`/`ban_report`, `SELECT, INSERT` sur
-`ban_report.event`/`ban.revisions`, CRUD sur `ban.subscribers`/`ban_report.delivery`.
-Aucun octroi sur une base existante n'est nécessaire pour une recette.
+Utiliser les [droits propres à chaque processus](docs/deploiement.md#isoler-les-droits-avant-activation).
+Aucun octroi sur une base existante n’est nécessaire pour une recette.
 
-Dans un second terminal à la racine, conserver `PG_URL`/`BAN_REPORT_INTERNAL_TOKEN`
-et définir les paramètres explicites du RabbitMQ dédié : `RABBITMQ_HOST`,
+Dans un second terminal à la racine, définir `PG_URL` avec le rôle du consommateur
+sur la même base et conserver la politique des destinations. Le consommateur
+ne requiert aucun jeton HTTP. Définir les paramètres du RabbitMQ dédié avec
+`RABBITMQ_HOST`,
 `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST`.
 
 ```bash
 # Consommation des événements et traitement des livraisons, sans serveur HTTP
-pnpm --filter @ban/ban-report worker
+BAN_REPORT_ENABLED=1 pnpm --filter @ban/ban-report worker
 ```
 
-Côté façade, définir `BAN_REPORT_URL`, le même `BAN_REPORT_INTERNAL_TOKEN`, et
+Côté façade, définir `BAN_REPORT_ENABLED=1`, `BAN_REPORT_URL`, le même `BAN_REPORT_INTERNAL_TOKEN`, et
 `BAN_API_AUTHORIZED_TOKENS` (producteurs historiques, jetons de 36 caractères
-séparés par des virgules). Sans URL, les routes ne sont pas montées. Le runtime
+séparés par des virgules). Une fois activée, la façade exige cette URL. Le runtime
 historique de la façade exige ses propres destinations PostgreSQL/RabbitMQ :
 ne pas démarrer ses services partagés pour une recette.
 

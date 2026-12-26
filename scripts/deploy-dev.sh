@@ -17,6 +17,13 @@ if ! docker info > /dev/null 2>&1; then
 fi
 
 COMMAND="${1:-plan}"
+with_report=false
+for option in "${@:2}"; do
+  case "$option" in
+    --with-report) with_report=true ;;
+    *) echo "Option inconnue." >&2; exit 1 ;;
+  esac
+done
 GEN_COMPOSE="docker-compose.local.generated.yml"
 
 # Priorité à .env.docker
@@ -30,6 +37,9 @@ else
   echo "Erreur: aucun fichier .env ou .env.docker trouve"
   exit 1
 fi
+
+source "$(dirname "${BASH_SOURCE[0]}")/report-compose.sh"
+if [[ "$COMMAND" != down ]]; then check_report_env_file "$ENV_FILE"; fi
 
 # Charger les variables depuis le fichier .env
 set -a
@@ -55,6 +65,7 @@ fi
 : "${MONGO_EXPRESS_PASSWORD:=admin}"
 : "${RABBITMQ_MANAGEMENT_PORT:=15672}"
 : "${PORT:=3000}"
+export PORT
 
 # Detection des services depuis le repo local
 detect_services() {
@@ -77,6 +88,10 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rabbitmq
+    hostname: rabbitmq
+    stop_grace_period: 60s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
       - "${RABBITMQ_PORT}:5672"
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
@@ -162,6 +177,10 @@ COMPOSEEOF
   for svc_path in "${services[@]}"; do
     svc_name=$(basename "$svc_path")
     image="ban-local/$svc_name:local"
+    if [[ "$svc_name" == ban-report ]]; then
+      report_services "$image"
+      continue
+    fi
     
     cat <<COMPOSEEOF
   $svc_name:
@@ -171,8 +190,17 @@ COMPOSEEOF
     env_file: $ENV_FILE
 COMPOSEEOF
 
+    if [[ "$svc_name" == merger ]]; then report_merger_environment; fi
+
     # Exposer le port seulement pour ban-core-api
     if [[ "$svc_name" == "ban-core-api" ]]; then
+      if $with_report; then
+        echo '    environment:'
+        report_api_environment
+      elif [[ "${BAN_REPORT_ENABLED-0}" != 0 ]]; then
+        echo '    environment:'
+        echo '      BAN_REPORT_ENABLED: "0"'
+      fi
       cat <<COMPOSEEOF
     ports:
       - "\${PORT}:\${PORT}"
@@ -196,6 +224,7 @@ COMPOSEEOF
   
   cat <<'COMPOSEEOF'
 volumes:
+  rabbitmq_data:
   postgres_data:
   mongo_data:
 
@@ -319,6 +348,7 @@ if [[ "$COMMAND" == "down" ]]; then
     exit 1
   fi
   
+  lock_deployment "$GEN_COMPOSE"
   echo "Arret et suppression des containers..."
   docker compose -f "$GEN_COMPOSE" down --remove-orphans
   
@@ -328,9 +358,15 @@ if [[ "$COMMAND" == "down" ]]; then
   exit 0
 fi
 
+select_report
+
 # Detection des services
 echo "Detection des services disponibles..."
-mapfile -t SERVICES < <(detect_services)
+SERVICES=()
+while IFS= read -r svc; do
+  if [[ "$svc" == apps/ban-report ]] && ! $with_report; then continue; fi
+  SERVICES+=("$svc")
+done < <(detect_services)
 
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
   echo "Erreur: Aucun service detecte dans apps/"
@@ -410,10 +446,10 @@ EOF
   echo ""
   echo "Fichier: $GEN_COMPOSE"
   echo ""
-  generate_compose "${SERVICES[@]}"
+  generate_compose "${SERVICES[@]}" | sed -E 's/^([[:space:]]*[A-Z_]*PASS(WORD)?:).*/\1 [masqué]/'
   echo ""
   echo "Pour appliquer, lancez:"
-  echo "  $0 apply"
+  echo "  $0 apply ${*:2}"
   echo ""
   exit 0
 fi
@@ -428,8 +464,11 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "Env file: $ENV_FILE"
   echo ""
 
-  echo "Arret des services existants..."
-  docker compose -f "$GEN_COMPOSE" down --remove-orphans 2>/dev/null || true
+  candidate=$(mktemp "./$GEN_COMPOSE.XXXXXX")
+  trap 'rm -f -- "$candidate"' EXIT
+  generate_compose "${SERVICES[@]}" > "$candidate"
+  docker compose -f "$candidate" config --quiet
+  lock_deployment "$candidate"
 
   echo ""
   echo "Installation des dependances..."
@@ -443,7 +482,7 @@ if [[ "$COMMAND" == "apply" ]]; then
 
   echo ""
   echo "Generation de $GEN_COMPOSE..."
-  generate_compose "${SERVICES[@]}" > "$GEN_COMPOSE"
+  replace_plan
 
   echo ""
   echo "Demarrage de tout (infra + services)..."
@@ -455,11 +494,11 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "======================================="
   echo ""
   echo "Services disponibles:"
-  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT} (${RABBITMQ_USER}/${RABBITMQ_PASSWORD})"
-  echo "  PostgreSQL:     localhost:${PG_PORT} (${PG_USER}/${PG_PASSWORD})"
-  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT} (${PGADMIN_EMAIL}/${PGADMIN_PASSWORD})"
+  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT}"
+  echo "  PostgreSQL:     localhost:${PG_PORT}"
+  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT}"
   echo "  MongoDB:        localhost:${MONGO_PORT}"
-  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER}/${MONGO_EXPRESS_PASSWORD})"
+  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT}"
   echo "  Ban Core API:   http://localhost:${PORT}"
   echo ""
   echo "Commandes utiles:"
@@ -472,8 +511,8 @@ fi
 
 # Aide
 echo "Usage:"
-echo "  $0 plan   # Affiche les Dockerfiles et le docker-compose qui sera genere"
-echo "  $0 apply  # Build les images en local et lance le docker-compose"
+echo "  $0 plan [--with-report]   # Affiche les Dockerfiles et le docker-compose qui sera genere"
+echo "  $0 apply [--with-report]  # Build les images en local et lance le docker-compose"
 echo "  $0 down   # Arrete tous les services"
 echo ""
 echo "Exemples:"

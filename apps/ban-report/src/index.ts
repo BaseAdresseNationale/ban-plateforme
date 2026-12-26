@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { createReportApp } from './app.js'
-import { reportConfiguration } from './config.js'
+import { reportConfiguration, reportEnabled } from './config.js'
 import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
 import { createReportReader } from './reads.js'
 import { createEventRepository } from './repository.js'
@@ -53,7 +53,11 @@ export async function startReportServer(environment = process.env) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href &&
+  reportEnabled(process.env)
+) {
   startReportServer()
     .then(({ server, stop }) => {
       const address = server.address()

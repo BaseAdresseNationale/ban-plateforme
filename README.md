@@ -15,6 +15,7 @@ Les données sont mises à disposition sous forme d’exports ou par API.
 - [Configuration de Biome](#configuration-de-biome)
 - [Architecture du monorepo](#architecture-du-monorepo)
 - [Service postal](#service-postal)
+- [Alertes et notifications](#alertes-et-notifications)
 - [Contexte administratif](#contexte-administratif)
 - [Clés de ciblage](#clés-de-ciblage)
 - [Parcours d’un fichier BAL](#parcours-dun-fichier-bal)
@@ -636,6 +637,15 @@ d’une base neuve. Pour une base externe, vérifier séparément son extension.
 Voir le [guide du service](apps/postal-code/README.md), les
 [formats et la procédure d’import](apps/postal-code/IMPORT.md) et le
 [contrat HTTP](apps/postal-code/openapi.yaml) pour préparer et utiliser les références.
+
+## Alertes et notifications
+
+Les alertes sont désactivées par défaut (`BAN_REPORT_ENABLED=0`). Avec
+`BAN_REPORT_ENABLED=1` ou l’option `--with-report`, les lanceurs Docker
+`scripts/deploy-dev.sh` et `scripts/deploy-prod.sh` démarrent le serveur interne
+de `ban-report` et le consommateur chargé des webhooks. Avant la première
+bascule, contrôler le [stockage RabbitMQ](RABBITMQ.md#conservation-des-messages-avec-docker)
+et suivre la [procédure de reprise](apps/ban-report/docs/deploiement.md).
 
 ## Contexte administratif
 

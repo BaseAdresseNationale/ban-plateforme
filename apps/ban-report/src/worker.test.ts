@@ -10,8 +10,12 @@ vi.mock('@ban/prisma-client', () => {
 })
 it('imports the worker without connecting and rejects incomplete runtime configuration', async () => {
   vi.stubEnv('PG_URL', '')
+  vi.stubEnv('BAN_REPORT_INTERNAL_TOKEN', undefined)
+  vi.stubEnv('RABBITMQ_PORT', undefined)
   try {
-    await expect(startReportWorker()).rejects.toThrow('configuration')
+    await expect(startReportWorker()).rejects.toThrow('database configuration')
+    vi.stubEnv('PG_URL', 'postgres://localhost:1/test')
+    await expect(startReportWorker()).rejects.toThrow('broker configuration')
   } finally {
     vi.unstubAllEnvs()
   }

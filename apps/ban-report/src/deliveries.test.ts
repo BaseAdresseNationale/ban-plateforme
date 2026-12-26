@@ -78,3 +78,19 @@ it('bounds work and persists a failure instead of reporting success when the sen
   expect(finish).toHaveBeenCalledWith(delivery, { ok: false, reason: 'transport_failure' })
   await expect(runDeliveryBatch({ claim, finish }, vi.fn(), -1)).rejects.toThrow('size')
 })
+
+it('finishes the current webhook without claiming another when stopping', async () => {
+  const stop = new AbortController()
+  const claim = vi.fn().mockResolvedValue(delivery)
+  const finish = vi.fn()
+  const send = vi.fn(async () => {
+    stop.abort()
+    await Promise.resolve()
+    return { ok: true as const, status: 204 }
+  })
+  expect(await runDeliveryBatch({ claim, finish }, send, 20, stop.signal)).toBe(1)
+  expect(finish).toHaveBeenCalledWith(delivery, { ok: true, status: 204 })
+  expect(await runDeliveryBatch({ claim, finish }, send, 20, stop.signal)).toBe(0)
+  expect(claim).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledOnce()
+})

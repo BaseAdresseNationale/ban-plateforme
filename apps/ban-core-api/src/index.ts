@@ -7,7 +7,7 @@ import { MongoClient } from 'mongodb'
 
 import type { CoreAppOptions } from './app.js'
 import { createCoreApp } from './app.js'
-import { readCoreApiConfig, readReportClientTokens } from './config.js'
+import { readCoreApiConfig, readReportClientTokens, readReportUrl } from './config.js'
 import { createLookupReader, createMongoLookupStore } from './lookup/repository.js'
 import { brokerAvailable, startBroker } from './rabbitmq.broker.js'
 import { createSessionReader, loadAccounts } from './routes/alerts/accounts.js'
@@ -81,7 +81,9 @@ async function loadLegacyRuntime(uploadDirectory?: string): Promise<LegacyRuntim
 export async function startCoreApi(runtime: Runtime = {}) {
   // Preserve the usual entry point's existing dotenv loading, only at explicit startup.
   if (runtime.env === undefined) await import('@ban/config')
-  const config = readCoreApiConfig(runtime.env ?? process.env)
+  const env = runtime.env ?? process.env
+  const config = readCoreApiConfig(env)
+  const reportUrl = readReportUrl(env)
   const report = runtime.report ?? ((event: string) => console.info(`[ban-core-api] ${event}`))
   let mongo: Awaited<ReturnType<NonNullable<Runtime['connectMongo']>>> | undefined
   let legacy: LegacyRuntime | undefined
@@ -111,10 +113,9 @@ export async function startCoreApi(runtime: Runtime = {}) {
     // the driver's connection lock and is a no-op on an already connected client.
     const { db, connect } = mongo
     const read = createLookupReader(createMongoLookupStore(db))
-    const env = runtime.env ?? process.env
-    const alertRoutes = env.BAN_REPORT_URL
+    const alertRoutes = reportUrl
       ? createAlertProxy({
-          baseUrl: env.BAN_REPORT_URL,
+          baseUrl: reportUrl,
           readSession: legacy.readSession,
           accounts: await loadAccounts(
             env.BAN_REPORT_ACCOUNTS_FILE,

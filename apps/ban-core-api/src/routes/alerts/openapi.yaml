@@ -1,6 +1,9 @@
 openapi: 3.1.0
 info:
   title: Alertes BAN
+  description: >-
+    Les routes publiques sont désactivées par défaut. Pour les monter, fournir
+    BAN_REPORT_ENABLED=1, BAN_REPORT_URL et le jeton interne à la façade.
   version: 1.0.0
 paths:
   /api/alerts/communes/{cog}/status:

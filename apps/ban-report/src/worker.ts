@@ -6,7 +6,7 @@ import rascal from 'rascal'
 import { shutdownFailedBroker } from '@ban/rabbitmq/pipeline'
 import { publishConfirmed } from '@ban/rabbitmq/report'
 
-import { reportConfiguration } from './config.js'
+import { reportDatabase, reportEnabled } from './config.js'
 import { createEventConsumer, listenForEvents } from './consumer.js'
 import { createDeliveryStore, runDeliveryBatch } from './deliveries.js'
 import { createDestinationPolicy, loadDestinationExceptions } from './destinations.js'
@@ -15,7 +15,7 @@ import { createEventRepository } from './repository.js'
 import { createWebhookSender } from './webhook.js'
 
 export async function startReportWorker() {
-  reportConfiguration(process.env)
+  reportDatabase(process.env)
   const required = (name: string) => {
     const value = process.env[name]
     if (!value) throw new Error('Missing report broker configuration')
@@ -61,9 +61,10 @@ export async function startReportWorker() {
     let running: Promise<unknown> | undefined
     const store = createDeliveryStore(database),
       sender = createWebhookSender(destination)
+    const shutdown = new AbortController()
     const timer = setInterval(() => {
       if (running !== undefined) return
-      running = runDeliveryBatch(store, sender)
+      running = runDeliveryBatch(store, sender, undefined, shutdown.signal)
         .catch(() => console.error('ban-report: delivery processing unavailable'))
         .finally(() => {
           running = undefined
@@ -72,6 +73,7 @@ export async function startReportWorker() {
     let stopping: Promise<void> | undefined
     return () =>
       (stopping ??= (async () => {
+        shutdown.abort()
         clearInterval(timer)
         await running
         try {
@@ -91,7 +93,11 @@ export async function startReportWorker() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href &&
+  reportEnabled(process.env)
+) {
   startReportWorker()
     .then((stop) => {
       console.info('ban-report: worker ready')
