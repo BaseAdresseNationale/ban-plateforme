@@ -2,6 +2,12 @@ Télécharger le fichier `gazetteer.sqlite` [ici](https://adresse.data.gouv.fr/d
 
 ## Pilote SQLite
 
+Le Dockerfile reçoit la version exacte de Node.js depuis `.nvmrc` via
+l’argument `NODE_VERSION`. Après `pnpm deploy --prod --legacy`, il recompile le
+pilote avec les sources verrouillées pour Alpine. Le module binaire de la machine
+de compilation peut être incompatible avec l’image. Une vérification charge le
+pilote avant de construire l’image finale sans les outils de compilation.
+
 Le Gazetteer lit la table historique `keyv` et ses valeurs JSON. Les versions de
 SQLite, de node-gyp et de tar sont coordonnées dans `pnpm-workspace.yaml` : le
 pilote asynchrone SQLite 6 utilise node-gyp 13 et tar 8 avec Node.js 26.

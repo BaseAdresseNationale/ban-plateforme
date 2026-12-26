@@ -254,7 +254,7 @@ EOF
   
   # Build l'image Docker
   echo "Building Docker image: ban-local/$svc_name:local"
-  docker build -t "ban-local/$svc_name:local" ./deploy
+  docker build --build-arg "NODE_VERSION=$NODE_VERSION" -t "ban-local/$svc_name:local" ./deploy
   
   # Nettoyer
   rm -rf deploy
