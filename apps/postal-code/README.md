@@ -63,6 +63,10 @@ Pour lancer le processus sur un environnement dédié, consultez le
 [guide d’enrichissement](ENRICHMENT.md) puis utilisez depuis la racine
 `pnpm --filter @ban/postal-code worker`.
 
+Dans le répertoire de l’application compilée, `node dist/index.js` démarre
+l’enrichissement, comme `pnpm dev` en développement. La consultation HTTP
+se lance séparément avec `node dist/server.js` ou le script `server` ci-dessous.
+
 ## Lancer la consultation
 
 Versions requises : [package.json racine](../../package.json), `engines` et `packageManager`.
@@ -71,7 +75,7 @@ Depuis la racine, dépendances et client Prisma préparés :
 ```sh
 pnpm --filter @ban/prisma-client build
 pnpm --filter @ban/postal-code build
-pnpm --filter @ban/postal-code dev
+pnpm --filter @ban/postal-code server
 ```
 
 Fournir `PG_URL` et `POSTAL_CODE_ADMIN_TOKEN` : jetons de 36 caractères sans espace,

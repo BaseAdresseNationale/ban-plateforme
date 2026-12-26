@@ -32,7 +32,7 @@ import {
   createAdministrativeRabbitConfig,
 } from '../../../ban-district-admin/src/rabbitmq.config.js'
 import { createDistrictRepository } from '../../../ban-district-admin/src/repository.js'
-import { startPostalWorker } from '../../../postal-code/src/worker.js'
+import { startPostalWorker } from '../../../postal-code/src/index.js'
 import { createConsumer as createTargetConsumer } from '../../../target-key/src/consumer.js'
 import {
   createRabbitConfig as createTargetRabbitConfig,

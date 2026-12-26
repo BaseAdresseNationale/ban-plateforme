@@ -9,6 +9,42 @@ La configuration d’exécution est volontairement séparée en deux niveaux :
 
 Le package `@ban/rabbitmq` n’est pas un framework RabbitMQ. Il ne démarre pas les consumers, ne masque pas `broker.publish()` ou `broker.subscribe()`, ne classe pas automatiquement les erreurs métier et ne charge pas toutes les queues dans toutes les applications.
 
+## Conservation des messages avec Docker
+
+Les plans de `scripts/deploy-dev.sh` et `scripts/deploy-prod.sh` utilisent le nom
+d’hôte stable `rabbitmq` et le volume `<projet>_rabbitmq_data` monté sur
+`/var/lib/rabbitmq`. Garder le même projet Compose et le même hôte Docker.
+Ne jamais utiliser `down -v` sur cette pile.
+Les identifiants par défaut de RabbitMQ servent à l’initialisation. Changer les
+variables ne remplace pas le mot de passe déjà enregistré.
+
+Avant un arrêt ou un remplacement, suspendre les producteurs, vérifier le
+courtier, ses montages et, dans chaque vhost, les messages prêts, non acquittés,
+en attente de reprise et en quarantaine. Les lanceurs refusent de supprimer
+un conteneur dont le stockage ou le nom d’hôte est incompatible. Pour un ancien
+volume anonyme, conserver le conteneur et son identité, sauvegarder les données
+et faire valider une vidange ou une migration supervisée avant la bascule.
+Aucune copie automatique. Vérifier les comptes après la reprise.
+
+Les deux lanceurs sérialisent `apply` et `down` par nom de projet Compose dans
+le même répertoire temporaire (`${TMPDIR:-/tmp}`). Après préparation des images,
+ils vérifient à nouveau le projet, l’identité du conteneur et son stockage.
+Une apparition, une disparition ou un remplacement du courtier annule la bascule.
+Garder un seul hôte de lancement et un répertoire temporaire commun pour le même
+projet. Si plusieurs hôtes ou opérateurs peuvent piloter Docker, sérialiser
+également les opérations en dehors du lanceur, y compris les commandes manuelles.
+
+Après une interruption brutale, vérifier avec l’exploitation qu’aucun lancement
+n’est en cours. Identifier le projet, son courtier et ses volumes avant de
+retirer avec `rmdir` uniquement le répertoire vide `ban-deploy-<projet>.lock`
+laissé dans le répertoire temporaire. Recontrôler le plan avant de reprendre.
+
+Seuls les messages persistants confirmés et routés vers des files durables
+peuvent être conservés ainsi. Avant le premier démarrage du consommateur, les
+files peuvent manquer. Le producteur doit garder les événements non confirmés
+ou retournés. Surveiller la profondeur et le disque pendant la pause. La
+persistance locale ne protège pas de la perte du volume.
+
 ## RabbitMQ en bref
 
 RabbitMQ est un broker de messages : les services ne s’appellent pas directement, ils publient des messages dans RabbitMQ et d’autres services les consomment plus tard.

@@ -231,6 +231,11 @@ les révisions visibles dans `administrativeContexts` et les rejets avant de rep
 
 ### Démarrer le worker
 
+Depuis le répertoire du service compilé, `node dist/index.js` écoute RabbitMQ
+et relaie les mises à jour. Pour une opération ponctuelle, utiliser
+`node dist/cli.js read --district "$DISTRICT_REVIEW_ID"` ou le script pnpm
+`district` décrit plus haut. La commande ponctuelle termine après son résultat.
+
 Depuis la racine du worktree, Node.js/pnpm selon le manifeste, dépendances installées et packages
 construits. La migration passe par le runner Prisma sur la destination vérifiée, pas au démarrage.
 Fournir explicitement `PG_URL`, `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`,

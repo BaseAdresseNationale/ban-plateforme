@@ -1,5 +1,10 @@
 Télécharger le fichier `gazetteer.sqlite` [ici](https://adresse.data.gouv.fr/data/db/gazetteer/2024) et le placer dans un dossier `/data` à la racine du service.
 
+Les lanceurs Docker utilisent `apps/old-district/data/gazetteer.sqlite` sur l’hôte
+et le montent en lecture seule dans `/app/data/gazetteer.sqlite`. Vérifier les
+droits de lecture et la présence de la table `keyv` avant tout démarrage.
+Le fichier reste externe à l’image.
+
 ## Pilote SQLite
 
 Le Dockerfile reçoit la version exacte de Node.js depuis `.nvmrc` via

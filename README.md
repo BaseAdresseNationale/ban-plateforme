@@ -349,15 +349,10 @@ Le lanceur redemande le démarrage de l’infrastructure, puis exécute les scri
 `dev` disponibles dans les applications et packages. Gardez ce terminal ouvert ;
 utilisez un **nouveau terminal à la racine** pour les commandes de contrôle.
 
-Pour traiter une BAL, lancez aussi le consommateur postal. Le script `dev`
-postal démarre uniquement le serveur HTTP. Dans un autre terminal à la racine,
-préparez [le référentiel postal et les variables PostgreSQL et RabbitMQ](apps/postal-code/ENRICHMENT.md)
-pour la même infrastructure, puis gardez le processus ouvert.
-
-```sh
-# Écoute des BAL contrôlées
-pnpm --filter @ban/postal-code worker
-```
+Les cinq enrichisseurs démarrent en mode `dev`. Préparez auparavant
+[les références postales et les connexions](apps/postal-code/ENRICHMENT.md).
+La consultation HTTP reste facultative. Pour l’activer dans un autre terminal,
+suivez le [guide du serveur postal](apps/postal-code/README.md#lancer-la-consultation).
 
 L’API utilise généralement `http://localhost:3000`. Un service doit être vérifié
 par ses logs et ses points de contrôle : le lanceur ne garantit pas à lui seul
@@ -610,21 +605,61 @@ Le serveur HTTP requiert un jeton `POSTAL_CODE_ADMIN_TOKEN` en plus de `PG_URL`.
 Il ne charge pas de `.env` lorsqu’il est lancé seul. Fournissez son environnement.
 Par défaut, il écoute sur `127.0.0.1` avec un port libre affiché au démarrage.
 
-Le lanceur `scripts/deploy-prod.sh` exclut par défaut le serveur HTTP postal,
-y compris pour revenir à un tag sans image postale. Pour le demander, ajouter
-`--with-postal` après `plan` puis après `apply` et fournir le jeton au processus
-hors du fichier partagé. Le service écoute alors sur `0.0.0.0:3000` dans son
-conteneur. Les autres services du réseau Docker peuvent joindre
-`http://postal-code:3000` avec le jeton. Aucun port postal n’est publié sur l’hôte.
+### Démarrage des cinq enrichisseurs avec Docker
 
-Pour revenir à un tag antérieur sans image postale, contrôler le plan sans
-`--with-postal`. Si le registre est inaccessible, choisir un tag de version fixe
-et vérifier les empreintes des images locales. Ajouter `--offline` après `plan`
-puis après `apply`. Le plan décrit les services. À l’application, le lanceur
-refuse `latest` et les tags finissant par `-latest`, vérifie toutes les images
-en cache avant tout arrêt et interdit le téléchargement au démarrage.
-Une image absente laisse le plan existant en place. Ce retour arrière concerne
-les conteneurs et ne restaure aucune donnée.
+Les cinq images démarrent leur consommateur RabbitMQ avec `node dist/index.js`.
+Dans les lanceurs Docker, réservez le nom `rabbitmq` au courtier du réseau privé.
+Seul le consommateur postal reçoit l’exception de transport décrite dans
+[son guide](apps/postal-code/ENRICHMENT.md). Les lanceurs montent le
+[Gazetteer](#6-préparer-le-gazetteer) en lecture seule. Contrôlez sa provenance,
+son format et ses droits pour l’utilisateur du conteneur avant la bascule.
+Avant tout arrêt, les deux lanceurs chargent l’index dans un conteneur temporaire
+sans réseau, avec le même fichier et le même pilote. Ce contrôle ne parcourt pas
+toutes les géométries. En développement, la génération du client Prisma et la
+construction des images précèdent aussi l’arrêt de la pile.
+
+| Application | Processus par défaut | Entrée séparée |
+| --- | --- | --- |
+| `ban-district-admin` | Contrôle communal et diffusion du contexte | `node dist/cli.js` pour `read` et `refresh` |
+| `postal-code` | Enrichissement des BAL | `node dist/server.js` pour la consultation HTTP |
+| `beautifier`, `target-key`, `old-district` | Calcul de leur contribution | — |
+
+Les deux lanceurs publient les ports sur `127.0.0.1` uniquement. Réservez l’hôte
+et le réseau Docker aux services de confiance. Les routes `POST /bal/file` et
+`POST /bal/text` peuvent déclencher une écriture et ne vérifient pas elles-mêmes
+les droits du déposant. Avant toute ouverture externe, placer une passerelle
+authentifiée devant l’API et refuser les dépôts sans habilitation. Pour exposer
+le seul Lookup, limiter cette passerelle aux routes de lecture du Lookup. Tester les deux
+refus depuis l’extérieur et vérifier qu’aucun message ne parvient au parseur.
+Le jeton de consultation postale ne protège pas les dépôts.
+
+Avant la première bascule, vérifier le
+[stockage du courtier](RABBITMQ.md#conservation-des-messages-avec-docker).
+Un ancien stockage anonyme doit être traité avec l’exploitation avant tout arrêt.
+
+Dans le plan de production, `postal-code-worker` fonctionne sans jeton.
+L’option `--with-postal` après `plan` puis après `apply` ajoute un second conteneur
+depuis la même image. Seul ce serveur reçoit `POSTAL_CODE_ADMIN_TOKEN`, fourni au
+lanceur hors du fichier partagé. Les deux lanceurs refusent ce jeton dans le
+fichier commun. Avec l’option HTTP, le lanceur de production valide son format
+dans l’image postale avant la bascule. Les clients internes conservent
+`http://postal-code:3000`. Aucun port postal n’est publié sur l’hôte.
+
+Avant de rouvrir les entrées, contrôler dans RabbitMQ les cinq consommateurs,
+puis vérifier sur une BAL de recette que le merger reçoit cinq réponses et publie
+`bal.ready`. Une réponse HTTP du serveur postal ne suffit pas à vérifier la file.
+
+Les anciennes commandes directes `node dist/worker.js` deviennent
+`node dist/index.js`. Les scripts pnpm `worker` et `district` restent disponibles.
+Avant tout arrêt, le lanceur de production contrôle les fichiers d’entrée des
+images communale et postale. Si un tag précède cette organisation, utiliser le
+lanceur correspondant à ce tag après [vidange des traitements](RABBITMQ.md#modifier-le-nombre-denrichisseurs).
+Omettre `--with-postal` ne retire pas l’enrichisseur.
+
+Hors ligne, choisir un tag fixe et vérifier les empreintes des images locales.
+Ajouter `--offline` après `plan` puis après `apply`. Le lanceur refuse `latest`
+et les tags finissant par `-latest`, vérifie les images en cache avant tout arrêt
+et interdit le téléchargement au démarrage. Le retour arrière ne restaure aucune donnée.
 
 Le [contrôle PostGIS](packages/prisma-client/migration.md) reste obligatoire avant
 les migrations même quand le serveur HTTP est désactivé. Le plan conserve

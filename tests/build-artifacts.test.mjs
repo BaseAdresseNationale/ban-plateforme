@@ -128,6 +128,21 @@ test('actual workspace archives exclude development content and preserve Prisma 
       .filter((name) => !name.includes('/node_modules/'))
     assert.ok(listing.includes('package/dist/index.js'), manifest.name)
     assert.deepEqual(productionEntries(listing), [], manifest.name)
+    if (manifest.name === '@ban/ban-district-admin' || manifest.name === '@ban/postal-code') {
+      const postal = manifest.name === '@ban/postal-code'
+      assert.ok(listing.includes(postal ? 'package/dist/server.js' : 'package/dist/cli.js'))
+      // Sans configuration, l'entrée de l'image doit refuser le démarrage du consommateur.
+      const probe = run(process.execPath, ['dist/index.js'], {
+        cwd: path.join(packed, 'deploy'),
+        env: { PATH: process.env.PATH },
+        failure: true,
+      })
+      assert.equal(probe.status, 1)
+      assert.match(
+        probe.stderr,
+        postal ? /postal-code.*Worker startup failed/ : /ban-district-admin.*worker startup failed/,
+      )
+    }
     if (manifest.name === '@ban/prisma-client') {
       assert.ok(listing.includes('package/prisma.config.ts'))
       assert.ok(listing.includes('package/prisma/schema.prisma'))

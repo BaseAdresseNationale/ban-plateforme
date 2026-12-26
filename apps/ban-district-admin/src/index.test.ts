@@ -1,74 +1,102 @@
-import { spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 
-import { Pool } from 'pg'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { configurePool, validateDatabaseUrl } from './index.js'
+import { startAdministrativeWorker } from './index.js'
 
-describe('district entry point', () => {
-  it.each([undefined, '', 'http://example.invalid', 'postgresql://host'])(
-    'rejects missing or invalid database destinations %#',
-    (value) => {
-      expect(() => validateDatabaseUrl(value)).toThrow('A valid PostgreSQL PG_URL is required')
-    },
-  )
+const environment = {
+  PG_URL: 'postgresql://synthetic:synthetic@127.0.0.1:1/synthetic',
+  DISTRICT_ADMIN_AMQP_PROTOCOL: undefined,
+  RABBITMQ_HOST: '127.0.0.1',
+  RABBITMQ_PORT: '1',
+  RABBITMQ_USER: 'synthetic',
+  RABBITMQ_PASSWORD: 'synthetic',
+}
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
 
-  it('validates PostgreSQL destinations without connecting or exposing credentials', () => {
-    const destination = 'postgresql://fake:fake@postgres.invalid:1/unit'
-    expect(() => validateDatabaseUrl(destination)).not.toThrow()
+describe('administrative worker startup', () => {
+  it('validates explicit configuration before loading the pool or starting any broker', async () => {
+    vi.stubEnv('PG_URL', '')
+    const loadDatabase = vi.fn()
+    const createBroker = vi.fn()
+    await expect(startAdministrativeWorker({ loadDatabase, createBroker })).rejects.toThrow()
+    expect(loadDatabase).not.toHaveBeenCalled()
+    expect(createBroker).not.toHaveBeenCalled()
   })
 
-  it('handles idle client errors without leaking connection details', async () => {
-    const pool = new Pool({ host: '127.0.0.1', port: 1 })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      configurePool(pool)
-      pool.emit('error', new Error('private connection detail'))
-      expect(warn).toHaveBeenCalledExactlyOnceWith('{"event":"district-idle-connection-lost"}')
-      expect(pool.options.connectionTimeoutMillis).toBe(5000)
-    } finally {
-      warn.mockRestore()
-      await pool.end()
-    }
-  })
-
-  it('imports every module without environment, network, database or listener at import', () => {
-    const code = `
-      import net from 'node:net'
-      import { pathToFileURL } from 'node:url'
-      net.Server.prototype.listen = () => { throw new Error('Unexpected listener') }
-      net.Socket.prototype.connect = () => { throw new Error('Unexpected connection') }
-      globalThis.fetch = () => { throw new Error('Unexpected fetch') }
-      for (const name of ['context', 'reference', 'repository', 'command', 'index', 'outbox', 'enrichment', 'consumer', 'rabbitmq.config', 'worker']) {
-        await import(pathToFileURL(process.cwd() + '/' + name + '.ts').href)
-      }
-      console.log('IMPORT_OK')
-    `
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' }
-    delete env.PG_URL
-    const result = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', '--input-type=module', '--eval', code],
-      { cwd: import.meta.dirname, env, encoding: 'utf8', timeout: 10000 },
-    )
-    expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout).toContain('IMPORT_OK')
-  })
-
-  it('fails safely for invalid arguments before database access', () => {
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '--disable-warning=DEP0205' }
-    delete env.PG_URL
-    const result = spawnSync(process.execPath, ['--import', 'tsx', 'index.ts', 'invalid'], {
-      cwd: import.meta.dirname,
-      env,
-      encoding: 'utf8',
-      timeout: 10000,
+  it('subscribes, polls the outbox and closes owned clients once', async () => {
+    for (const [key, value] of Object.entries(environment)) vi.stubEnv(key, value)
+    const query = vi.fn().mockResolvedValue({ rows: [] })
+    const end = vi.fn()
+    const database = { query, connect: vi.fn().mockResolvedValue({ query, release: vi.fn() }), end }
+    const subscription = new EventEmitter()
+    const broker = Object.assign(new EventEmitter(), {
+      config: {},
+      publish: vi.fn(),
+      subscribe: vi.fn().mockResolvedValue(subscription),
+      shutdown: vi.fn(),
     })
-    expect(result.status).toBe(1)
-    expect(JSON.parse(result.stderr.trim())).toEqual({
-      status: 'failed',
-      reason: 'invalid-command-or-configuration',
+    const createBroker = vi.fn().mockResolvedValue(broker)
+    const stop = await startAdministrativeWorker({
+      loadDatabase: async () => database,
+      createBroker,
+      report: vi.fn(),
     })
-    expect(result.stdout).toBe('')
+    await stop()
+    await stop()
+    expect(createBroker.mock.calls[0][0].vhosts['/'].connection.protocol).toBe('amqp')
+    expect(query).toHaveBeenCalledWith('BEGIN')
+    expect(broker.subscribe).toHaveBeenCalledWith('administrativeEnrich')
+    expect(broker.shutdown).toHaveBeenCalledOnce()
+    expect(end).toHaveBeenCalledOnce()
+  })
+
+  it('closes a partially initialized Rascal broker and the shared pool on startup failure', async () => {
+    for (const [key, value] of Object.entries(environment)) vi.stubEnv(key, value)
+    const shutdown = vi.fn()
+    const end = vi.fn()
+    const marker = Symbol('synthetic partial broker')
+    const failure = Object.assign(new Error('Synthetic broker failure'), {
+      broker: marker,
+      [marker]: { shutdown },
+    })
+    const database = { query: vi.fn(), connect: vi.fn(), end }
+    await expect(
+      startAdministrativeWorker({
+        loadDatabase: async () => database,
+        createBroker: vi.fn().mockRejectedValue(failure),
+      }),
+    ).rejects.toThrow('Administrative worker startup failed')
+    expect(shutdown).toHaveBeenCalledOnce()
+    expect(end).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['amqps', '5671'],
+    ['amqp', '5672'],
+  ])('honours the configured %s transport and port', async (protocol, port) => {
+    for (const [key, value] of Object.entries(environment)) vi.stubEnv(key, value)
+    vi.stubEnv('DISTRICT_ADMIN_AMQP_PROTOCOL', protocol)
+    vi.stubEnv('RABBITMQ_PORT', port)
+    const createBroker = vi.fn().mockRejectedValue(new Error('synthetic'))
+    const database = { query: vi.fn(), connect: vi.fn(), end: vi.fn() }
+    await expect(
+      startAdministrativeWorker({ loadDatabase: async () => database, createBroker }),
+    ).rejects.toThrow('Administrative worker startup failed')
+    expect(createBroker.mock.calls[0][0].vhosts['/'].connection).toMatchObject({
+      protocol,
+      port: Number(port),
+    })
+  })
+
+  it('rejects invalid protocols before loading the pool', async () => {
+    for (const [key, value] of Object.entries(environment)) vi.stubEnv(key, value)
+    vi.stubEnv('DISTRICT_ADMIN_AMQP_PROTOCOL', 'http')
+    const loadDatabase = vi.fn()
+    await expect(startAdministrativeWorker({ loadDatabase })).rejects.toThrow(/protocol/)
+    expect(loadDatabase).not.toHaveBeenCalled()
   })
 })

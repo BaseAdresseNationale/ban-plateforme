@@ -31,12 +31,17 @@ else
   exit 1
 fi
 
+SCRIPTPATH="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "$SCRIPTPATH/docker-compose.sh"
+if [[ "$COMMAND" != "down" ]]; then
+  check_shared_env "$ENV_FILE"
+fi
+
 # Charger les variables depuis le fichier .env
 set -a
 source "$ENV_FILE"
 set +a
 
-SCRIPTPATH="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 NODE_VERSION="$(bash "$SCRIPTPATH/node-version.sh")"
 
 # Vérifier que les variables essentielles sont définies
@@ -55,6 +60,7 @@ fi
 : "${MONGO_EXPRESS_PASSWORD:=admin}"
 : "${RABBITMQ_MANAGEMENT_PORT:=15672}"
 : "${PORT:=3000}"
+export PORT
 
 # Detection des services depuis le repo local
 detect_services() {
@@ -68,6 +74,14 @@ detect_services() {
   find apps -mindepth 1 -maxdepth 1 -type d -exec test -f "{}/package.json" ';' -print | sort
 }
 
+# Compatible avec le Bash livré sur macOS.
+collect_services() {
+  SERVICES=()
+  while IFS= read -r svc; do
+    SERVICES+=("$svc")
+  done < <(detect_services)
+}
+
 # Generer le docker-compose complet (infra + services)
 generate_compose() {
   local services=("$@")
@@ -77,9 +91,13 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: rabbitmq
+    hostname: rabbitmq
+    stop_grace_period: 60s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     ports:
-      - "${RABBITMQ_PORT}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT}:15672"
+      - "127.0.0.1:${RABBITMQ_PORT}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT}:15672"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -93,14 +111,14 @@ services:
       - ban-network
 
   postgres:
-    image: postgres:15
+    image: postgis/postgis:15-3.4
     container_name: postgres
     environment:
       POSTGRES_USER: ${PG_USER}
       POSTGRES_PASSWORD: ${PG_PASSWORD}
       POSTGRES_DB: ${PG_DB}
     ports:
-      - "${PG_PORT}:5432"
+      - "127.0.0.1:${PG_PORT}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -116,7 +134,7 @@ services:
     image: dpage/pgadmin4
     container_name: pgadmin
     ports:
-      - "${PGADMIN_PORT}:80"
+      - "127.0.0.1:${PGADMIN_PORT}:80"
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
@@ -130,7 +148,7 @@ services:
     image: mongo:6
     container_name: mongo
     ports:
-      - "${MONGO_PORT}:27017"
+      - "127.0.0.1:${MONGO_PORT}:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -146,7 +164,7 @@ services:
     image: mongo-express
     container_name: mongo-express
     ports:
-      - "${MONGO_EXPRESS_PORT}:8081"
+      - "127.0.0.1:${MONGO_EXPRESS_PORT}:8081"
     environment:
       ME_CONFIG_MONGODB_SERVER: mongo
       ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USER}
@@ -167,15 +185,33 @@ COMPOSEEOF
   $svc_name:
     image: $image
     container_name: $svc_name
-    command: ["sh", "-c", "node dist/index.js"]
+    command: ["node", "dist/index.js"]
     env_file: $ENV_FILE
 COMPOSEEOF
+
+    if [[ "$svc_name" == postal-code ]]; then
+      echo '    environment:'
+      echo '      POSTAL_CODE_DOCKER_AMQP: "1"'
+    fi
+    if [[ "$svc_name" == old-district ]]; then
+      cat <<'COMPOSEEOF'
+    volumes:
+      - type: bind
+        source: ./apps/old-district/data/gazetteer.sqlite
+        target: /app/data/gazetteer.sqlite
+        read_only: true
+        bind:
+          create_host_path: false
+COMPOSEEOF
+    fi
 
     # Exposer le port seulement pour ban-core-api
     if [[ "$svc_name" == "ban-core-api" ]]; then
       cat <<COMPOSEEOF
+    environment:
+      BAN_CORE_API_PORT: "\${PORT}"
     ports:
-      - "\${PORT}:\${PORT}"
+      - "127.0.0.1:\${PORT}:\${PORT}"
 COMPOSEEOF
     fi
 
@@ -196,6 +232,7 @@ COMPOSEEOF
   
   cat <<'COMPOSEEOF'
 volumes:
+  rabbitmq_data:
   postgres_data:
   mongo_data:
 
@@ -269,7 +306,7 @@ if [[ "$COMMAND" == "dockerfiles" ]]; then
   echo "=========================================="
   echo ""
   
-  mapfile -t SERVICES < <(detect_services)
+  collect_services
   
   if [[ ${#SERVICES[@]} -eq 0 ]]; then
     echo "Erreur: Aucun service detecte dans apps/"
@@ -319,6 +356,7 @@ if [[ "$COMMAND" == "down" ]]; then
     exit 1
   fi
   
+  lock_deployment "$GEN_COMPOSE"
   echo "Arret et suppression des containers..."
   docker compose -f "$GEN_COMPOSE" down --remove-orphans
   
@@ -330,7 +368,7 @@ fi
 
 # Detection des services
 echo "Detection des services disponibles..."
-mapfile -t SERVICES < <(detect_services)
+collect_services
 
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
   echo "Erreur: Aucun service detecte dans apps/"
@@ -410,7 +448,7 @@ EOF
   echo ""
   echo "Fichier: $GEN_COMPOSE"
   echo ""
-  generate_compose "${SERVICES[@]}"
+  generate_compose "${SERVICES[@]}" | sed -E 's/^([[:space:]]*[A-Z_]*PASS(WORD)?:).*/\1 [masqué]/'
   echo ""
   echo "Pour appliquer, lancez:"
   echo "  $0 apply"
@@ -428,12 +466,11 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "Env file: $ENV_FILE"
   echo ""
 
-  echo "Arret des services existants..."
-  docker compose -f "$GEN_COMPOSE" down --remove-orphans 2>/dev/null || true
-
-  echo ""
+  check_gazetteer_file
+  prepare_plan
   echo "Installation des dependances..."
   pnpm install --frozen-lockfile
+  pnpm db:generate
 
   echo ""
   echo "Build de tous les services..."
@@ -442,8 +479,9 @@ if [[ "$COMMAND" == "apply" ]]; then
   done
 
   echo ""
-  echo "Generation de $GEN_COMPOSE..."
-  generate_compose "${SERVICES[@]}" > "$GEN_COMPOSE"
+  check_gazetteer_image ban-local/old-district:local
+
+  replace_plan
 
   echo ""
   echo "Demarrage de tout (infra + services)..."
@@ -455,11 +493,11 @@ if [[ "$COMMAND" == "apply" ]]; then
   echo "======================================="
   echo ""
   echo "Services disponibles:"
-  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT} (${RABBITMQ_USER}/${RABBITMQ_PASSWORD})"
-  echo "  PostgreSQL:     localhost:${PG_PORT} (${PG_USER}/${PG_PASSWORD})"
-  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT} (${PGADMIN_EMAIL}/${PGADMIN_PASSWORD})"
+  echo "  RabbitMQ UI:    http://localhost:${RABBITMQ_MANAGEMENT_PORT}"
+  echo "  PostgreSQL:     localhost:${PG_PORT}"
+  echo "  pgAdmin:        http://localhost:${PGADMIN_PORT}"
   echo "  MongoDB:        localhost:${MONGO_PORT}"
-  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT} (${MONGO_EXPRESS_USER}/${MONGO_EXPRESS_PASSWORD})"
+  echo "  Mongo Express:  http://localhost:${MONGO_EXPRESS_PORT}"
   echo "  Ban Core API:   http://localhost:${PORT}"
   echo ""
   echo "Commandes utiles:"

@@ -15,9 +15,9 @@ import { publishConfirmed } from '@ban/rabbitmq/pipeline'
 
 import { getBanObjectsFromBalRows } from '../../ban-core-writer/src/helper.js'
 import type { PostalEnrichment, PostalMessage } from '../src/enrichment.js'
+import { startPostalWorker, withPostalSnapshot } from '../src/index.js'
 import { createPostalRabbitConfig, publications } from '../src/rabbitmq.config.js'
 import { createPostalRepository } from '../src/repository.js'
-import { startPostalWorker, withPostalSnapshot } from '../src/worker.js'
 
 const enabled = process.env.RUN_POSTAL_PIPELINE_TESTS === '1'
 const suffix = randomBytes(6).toString('hex')
